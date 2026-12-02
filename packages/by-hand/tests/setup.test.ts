@@ -4,7 +4,7 @@
 import './guard.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, type Hex } from 'viem';
+import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, toHex, type Hex } from 'viem';
 import * as W from '../src/words.js';
 import { MAKER, MAKER_LABEL, PASSWORD, SET, STRANGER, keystoresFlag, type Example } from './example.js';
 import { FAKE_ABI, type SentTransaction } from './fake-chain.js';
@@ -197,7 +197,7 @@ describe('setup', () => {
       const { code, out } = await runWith(e, [PASSWORD, 'yes'], args(e), { onSleep: (w) => finalize(w) });
       assert.equal(code, 1, out);
       const hash = e.chain.sends[0]!.hash;
-      assert.ok(out.endsWith(`${W.S10(hash)}\n${W.S15(hash, e.chain.finalized.toLocaleString('en-US'))}\n`), out);
+      assert.ok(out.endsWith(`${W.S10(hash)}\n${W.S15(hash, e.chain.finalized.toLocaleString('en-US'))}\n${W.S20('0.002275')}\n`), out);
     });
     await withExample(async (e) => {
       fresh(e, { registered: true });
@@ -231,20 +231,49 @@ describe('setup', () => {
     });
   });
 
+  it('after each final-block outcome, the fee its receipt shows: gas used times the effective price, exact; none where nothing was sent', async () => {
+    await withExample(async (e) => {
+      fresh(e);
+      const finalize = mining(e, {
+        after: (tx) => {
+          const r = e.chain.receipts.get(tx.hash)!;
+          r.gasUsed = toHex(46_321n);
+          r.effectiveGasPrice = toHex(33_123_456_789n);
+        },
+      });
+      const { code, out } = await runWith(e, [PASSWORD, 'yes', 'yes'], args(e), { onSleep: (w) => finalize(w) });
+      assert.equal(rawSends(e), 2);
+      assert.equal(code, 0, out);
+      const fee = W.S20('0.001534311641923269');
+      const lines = out.split('\n');
+      const outcomes = lines.flatMap((l, i) => (l.startsWith('In final block ') ? [i] : []));
+      assert.equal(outcomes.length, 2, out);
+      for (const i of outcomes) assert.equal(lines[i + 1], fee, out);
+      assert.equal(lines.filter((l) => l.startsWith('Fee paid')).length, 2, out);
+    });
+    await withExample(async (e) => {
+      fresh(e, { allowance: 50_000n, registered: true });
+      const { code, out } = await runWith(e, [PASSWORD], args(e));
+      assert.equal(rawSends(e), 0);
+      assert.equal(code, 0, out);
+      assert.equal(out.includes('Fee paid'), false, out);
+    });
+  });
+
   it('a final block that does not show the effect is S18, exit 1', async () => {
     await withExample(async (e) => {
       fresh(e, { registered: true });
       const finalize = mining(e, { after: () => (e.chain.accounts.get(MAKER.address.toLowerCase())!.allowance = 49_999n) });
       const { code, out } = await runWith(e, [PASSWORD, 'yes'], args(e), { onSleep: (w) => finalize(w) });
       assert.equal(code, 1);
-      assert.ok(out.endsWith(`${W.S18Approval(e.chain.finalized.toLocaleString('en-US'), '0.049999')}\n`), out);
+      assert.ok(out.endsWith(`${W.S18Approval(e.chain.finalized.toLocaleString('en-US'), '0.049999')}\n${W.S20('0.002275')}\n`), out);
     });
     await withExample(async (e) => {
       fresh(e, { allowance: 50_000n });
       const finalize = mining(e, { after: () => (e.chain.accounts.get(MAKER.address.toLowerCase())!.registered = false) });
       const { code, out } = await runWith(e, [PASSWORD, 'yes'], args(e), { onSleep: (w) => finalize(w) });
       assert.equal(code, 1);
-      assert.ok(out.endsWith(`${W.S18Registration(e.chain.finalized.toLocaleString('en-US'))}\n`), out);
+      assert.ok(out.endsWith(`${W.S18Registration(e.chain.finalized.toLocaleString('en-US'))}\n${W.S20('0.002275')}\n`), out);
     });
   });
 
@@ -273,6 +302,28 @@ describe('setup', () => {
       const hash = e.chain.sends[0]!.hash;
       assert.ok(out.endsWith(`${W.S10(hash)}\n${W.S17(hash)}\n`), out);
       assert.equal(/ospex-by-hand setup|[Rr]un setup/.test(W.S17(hash)), false);
+    });
+  });
+
+  it('Ctrl+C while the send is in flight is S17, exit 130, after one physical send; Ctrl+C at the yes sends nothing and prints no S17', async () => {
+    await withExample(async (e) => {
+      fresh(e, { registered: true });
+      let w1!: World;
+      e.chain.onSend = () => w1.controller.abort();
+      const { w, code, out } = await runWith(e, [PASSWORD, 'yes'], args(e), { onTrace: (x, ev) => ev === 'send' && (w1 = x) });
+      assert.equal(rawSends(e), 1);
+      assert.equal(w.trace.filter((t) => t === 'send').length, 1);
+      assert.equal(code, 130);
+      const hash = e.chain.sends[0]!.hash;
+      assert.ok(out.endsWith(`${W.S10a(hash)}\n${W.S17(hash)}\n`), out);
+    });
+    await withExample(async (e) => {
+      fresh(e, { registered: true });
+      const { w, code, out } = await runWith(e, [PASSWORD, { ctrlC: true }], args(e));
+      assert.equal(rawSends(e), 0);
+      assert.equal(w.trace.includes('sign'), false);
+      assert.equal(code, 130);
+      assert.equal(out.includes('Stopped waiting.'), false, out);
     });
   });
 

@@ -10,10 +10,14 @@ import { after, before, describe, it } from 'node:test';
 import { KeystoreSigner } from '@ospex/sdk/signers/keystore';
 import { Halt, Interrupted } from '../src/context.js';
 import { keystoresFolder, readKeystore, unlock } from '../src/keystore.js';
+import { Protected } from '../src/render.js';
 import * as W from '../src/words.js';
 import { BETTOR, MAKER, MAKER_KEY, PASSWORD } from './keys.js';
 import { keystoresFolder as tempFolder, keystoreText, makeKeystore, type Folder } from './keystore-maker.js';
 import { tempHome, world } from './world.js';
+
+/** Nothing protected beyond what the unlock adds: these tests read no text from outside. */
+const none = (): Protected => new Protected([]);
 
 const reversed = (o: unknown): unknown => {
   if (typeof o !== 'object' || o === null || Array.isArray(o)) return o;
@@ -46,7 +50,7 @@ describe('keystore', () => {
     await folder.write('maker', keystoreText(MAKER_KEY, PASSWORD));
     const w = world({ env: {}, origins: [], typed: ['not-the-password', PASSWORD] });
     const text = await readKeystore(w.ctx, folder.path, 'maker');
-    const key = await unlock(w.ctx, 'maker', text);
+    const key = await unlock(w.ctx, 'maker', text, none());
     assert.equal(key.address, MAKER.address);
     assert.equal(w.stdout(), `${W.U2('maker')}\n${W.U4('maker', MAKER.address)}\n`);
     assert.equal(w.stderr(), `${W.U1('maker')}\n${W.U1('maker')}\n`);
@@ -59,9 +63,9 @@ describe('keystore', () => {
     await folder.write('right', keystoreText(MAKER_KEY, PASSWORD, { address: MAKER.address.slice(2).toLowerCase() }));
     await folder.write('wrong', keystoreText(MAKER_KEY, PASSWORD, { address: BETTOR.address.slice(2).toLowerCase() }));
     const ok = world({ env: {}, origins: [], typed: [PASSWORD] });
-    assert.equal((await unlock(ok.ctx, 'right', await readKeystore(ok.ctx, folder.path, 'right'))).address, MAKER.address);
+    assert.equal((await unlock(ok.ctx, 'right', await readKeystore(ok.ctx, folder.path, 'right'), none())).address, MAKER.address);
     const bad = world({ env: {}, origins: [], typed: [PASSWORD, PASSWORD] });
-    await assert.rejects(unlock(bad.ctx, 'wrong', await readKeystore(bad.ctx, folder.path, 'wrong')), (e) => e instanceof Halt && e.code === 1);
+    await assert.rejects(unlock(bad.ctx, 'wrong', await readKeystore(bad.ctx, folder.path, 'wrong'), none()), (e) => e instanceof Halt && e.code === 1);
     assert.equal(bad.stdout(), `${W.U6('wrong')}\n`);
     assert.equal(bad.terminal.hiddenReads, 1);
   });
@@ -91,13 +95,13 @@ describe('keystore', () => {
       const bad = change(good);
       await folder.write('broken', typeof bad === 'string' ? bad : JSON.stringify(bad));
       const w = world({ env: {}, origins: [], typed: [PASSWORD, PASSWORD] });
-      const result = (async () => unlock(w.ctx, 'broken', await readKeystore(w.ctx, folder.path, 'broken')))();
+      const result = (async () => unlock(w.ctx, 'broken', await readKeystore(w.ctx, folder.path, 'broken'), none()))();
       await assert.rejects(result, (e) => e instanceof Halt && e.code === 1);
       assert.equal(w.stdout(), `${W.U6('broken')}\n`);
       assert.equal(w.screen().includes(folder.path), false);
       await folder.write('fine', JSON.stringify(good));
       const ok = world({ env: {}, origins: [], typed: [PASSWORD] });
-      assert.equal((await unlock(ok.ctx, 'fine', await readKeystore(ok.ctx, folder.path, 'fine'))).address, MAKER.address);
+      assert.equal((await unlock(ok.ctx, 'fine', await readKeystore(ok.ctx, folder.path, 'fine'), none())).address, MAKER.address);
     });
   }
 
@@ -105,7 +109,7 @@ describe('keystore', () => {
     const k = makeKeystore(MAKER_KEY, PASSWORD);
     await folder.write('tampered', JSON.stringify({ ...k, crypto: { ...(k.crypto as object), mac: 'ab'.repeat(32) } }));
     const w = world({ env: {}, origins: [], typed: [PASSWORD, { ctrlC: true }] });
-    await assert.rejects((async () => unlock(w.ctx, 'tampered', await readKeystore(w.ctx, folder.path, 'tampered')))(), (e) => e instanceof Interrupted);
+    await assert.rejects((async () => unlock(w.ctx, 'tampered', await readKeystore(w.ctx, folder.path, 'tampered'), none()))(), (e) => e instanceof Interrupted);
     assert.equal(w.stdout(), `${W.U2('tampered')}
 `);
   });
@@ -131,7 +135,7 @@ describe('keystore', () => {
       const w = world({ env: {}, origins: [], typed: [PASSWORD], home: home.path });
       const folderPath = keystoresFolder(w.ctx, undefined);
       assert.equal(folderPath, join(home.path, 'ospex-keystores'));
-      assert.equal((await unlock(w.ctx, 'maker', await readKeystore(w.ctx, folderPath, 'maker'))).address, MAKER.address);
+      assert.equal((await unlock(w.ctx, 'maker', await readKeystore(w.ctx, folderPath, 'maker'), none())).address, MAKER.address);
       assert.equal(keystoresFolder(w.ctx, 'elsewhere'), 'elsewhere');
     } finally {
       await home.remove();

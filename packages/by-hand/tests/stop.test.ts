@@ -7,11 +7,12 @@ import { describe, it } from 'node:test';
 import { getAddress, recoverTypedDataAddress, type Hex } from 'viem';
 import * as W from '../src/words.js';
 import { BETTOR, MAKER, MAKER_LABEL, PASSWORD, SET, keystoresFlag, type Example } from './example.js';
-import { record } from './fake-courier.js';
-import { exampleQuoteOrder, runWith, signatures, withExample } from './runs.js';
+import { fakeOrderHash } from './fake-chain.js';
+import { record, wireOrder } from './fake-courier.js';
+import { exampleQuoteHash, exampleQuoteOrder, runWith, signatures, withExample } from './runs.js';
 import type { Reply } from './server.js';
 
-const HASH = `0x${'ab'.repeat(32)}` as Hex;
+const HASH = exampleQuoteHash();
 const QUOTE = exampleQuoteOrder() as unknown as Record<string, unknown>;
 
 /** The test's own copy of the stop's type and domain, from the courier's source. */
@@ -124,6 +125,83 @@ describe('stop', () => {
         assert.ok(out.endsWith(`${W.T6(MAKER_LABEL)}\n`), out);
         assert.equal(w.trace.includes('sign'), false);
         assert.equal(e.courier.stopPosts.length, 0);
+      });
+    }
+  });
+
+  /** Serves a record of these fields under a hash, and stops that hash. */
+  async function stopAs(e: Example, hash: Hex, fields: Record<string, unknown>, typed: string[] = [PASSWORD, 'yes']) {
+    e.courier.serveRecords(hash, [{ status: 200, body: record(hash, 'rest', fields, 'resting') }]);
+    return runWith(e, typed, ['stop', MAKER_LABEL, hash, ...keystoresFlag(e)]);
+  }
+
+  // Quote B: the same account's other quote, offering the bettor -300 for 1 USDC.
+  const QUOTE_B = { ...QUOTE, oddsTick: 400, riskAmount: 1_000_000n, nonce: (QUOTE.nonce as bigint) + 1n };
+  const HASH_B = fakeOrderHash(wireOrder(QUOTE_B));
+
+  it("quote A's fields under quote B's hash are X4, exit 2, before anything is shown or signed; each quote under its own hash is shown and stopped", async () => {
+    for (const [hash, fields] of [
+      [HASH_B, QUOTE],
+      [HASH, QUOTE_B],
+      [HASH, { ...QUOTE, nonce: (QUOTE.nonce as bigint) + 1n }],
+    ] as const) {
+      await withExample(async (e) => {
+        const { w, code, out } = await stopAs(e, hash, fields);
+        assert.equal(w.trace.includes('sign'), false);
+        assert.equal(e.courier.stopPosts.length, 0);
+        assert.equal(code, 2);
+        assert.ok(out.endsWith(`${W.X4(hash)}\n`), out);
+        assert.equal(out.includes(W.T1), false, out);
+      });
+    }
+    for (const [hash, fields, price, stake] of [
+      [HASH, QUOTE, '+149', '0.03'],
+      [HASH_B, QUOTE_B, '-300', '1'],
+    ] as const) {
+      await withExample(async (e) => {
+        const { code, out } = await stopAs(e, hash, fields);
+        assert.equal(code, 0, out);
+        assert.ok(out.includes(W.T2(hash, 'Portland Trail Blazers', price, stake, 'Tue 12/1 10:00 PM CST')), out);
+        assert.deepEqual(e.courier.stopPosts.map((p) => p.orderHashes), [[hash]]);
+      });
+    }
+  });
+
+  it('fields the rules refuse, or an end no date can show, are X6 with its read line, exit 2, before anything is shown or signed', async () => {
+    const cases: Array<{ hash: Hex; fields: Record<string, unknown> }> = [
+      { hash: HASH, fields: { ...QUOTE, oddsTick: 100 } },
+      { hash: HASH, fields: { ...QUOTE, oddsTick: 10_101 } },
+      { hash: HASH, fields: { ...QUOTE, riskAmount: 0n } },
+      { hash: HASH, fields: { ...QUOTE, minFill: (QUOTE.riskAmount as bigint) + 100n } },
+    ];
+    const far = { ...QUOTE, expiry: 8_640_000_000_001n };
+    cases.push({ hash: fakeOrderHash(wireOrder(far)), fields: far });
+    for (const c of cases) {
+      await withExample(async (e) => {
+        const { w, code, out } = await stopAs(e, c.hash, c.fields);
+        assert.equal(w.trace.includes('sign'), false);
+        assert.equal(e.courier.stopPosts.length, 0);
+        assert.equal(code, 2);
+        assert.ok(out.endsWith(`${W.X6('GET /v1/orders/{hash}')}\n${W.X6Read(c.hash)}\n`), out);
+        assert.equal(out.includes(W.T1), false, out);
+      });
+    }
+  });
+
+  it("this account's quote on another scorer or line, under its own hash, is T8, exit 1, before anything is shown or signed", async () => {
+    for (const fields of [
+      { ...QUOTE, scorer: SET.spread, lineTicks: -35 },
+      { ...QUOTE, scorer: SET.spread },
+      { ...QUOTE, scorer: SET.total },
+      { ...QUOTE, lineTicks: 5 },
+    ]) {
+      await withExample(async (e) => {
+        const { w, code, out } = await stopAs(e, fakeOrderHash(wireOrder(fields)), fields);
+        assert.equal(w.trace.includes('sign'), false);
+        assert.equal(e.courier.stopPosts.length, 0);
+        assert.equal(code, 1);
+        assert.ok(out.endsWith(`${W.T8}\n`), out);
+        assert.equal(out.includes(W.T1), false, out);
       });
     }
   });

@@ -9,13 +9,15 @@ import { toFunctionSelector, type Hex } from 'viem';
 import * as W from '../src/words.js';
 import { PASSWORD, type Example } from './example.js';
 import { afterYesBlock, betArgs, bookQuote, finalPastEnd, movingHead, runWith, scriptBets, signatures, withExample, type Step } from './runs.js';
+import type { Typed } from './world.js';
 
 const TX = `0x${'77'.repeat(32)}` as Hex;
 const CONFIRMED: Step = { state: 'confirmed', cross: { state: 'confirmed', handOffs: 1, txHash: TX } };
 const FILLED_RISK = toFunctionSelector('s_filledRisk(bytes32)');
+const GET_ORDER_HASH = toFunctionSelector('getOrderHash((address,uint256,address,int32,uint8,uint16,uint256,uint256,uint256,uint256))');
 
 /** The first bet ends as `first` says; any second bet is confirmed. */
-async function replaceRun(e: Example, first: Step[], typed = [PASSWORD, 'yes', 'yes'], filled?: (h: Hex) => bigint) {
+async function replaceRun(e: Example, first: Step[], typed: Typed[] = [PASSWORD, 'yes', 'yes'], filled?: (h: Hex) => bigint) {
   bookQuote(e);
   const hashes = scriptBets(e, (n) => (n === 0 ? first : [CONFIRMED]));
   const proof = finalPastEnd(e, filled);
@@ -114,6 +116,57 @@ describe('the replacement bet', () => {
       assert.equal(signatures(w), 2);
       assert.ok(out.includes(`${W.B13Code('EXPIRED')}\n${W.B13Proof}\n${W.B14('9:05:42 PM CST')}\n`), out);
       void accept;
+    });
+  });
+
+  it('after the proof, only the new bet is named, and only once posted: Ctrl+C and an error, before and after the new POST', async () => {
+    await withExample(async (e) => {
+      const { w, code, out } = await replaceRun(e, [{ state: 'refused', verdict: { code: 'EXPIRED' } }], [PASSWORD, 'yes', { ctrlC: true }]);
+      assert.equal(signatures(w), 1);
+      assert.equal(e.courier.orderPosts.length, 1);
+      assert.equal(code, 130);
+      assert.ok(out.endsWith(`${W.B16}\n`), out);
+    });
+    await withExample(async (e) => {
+      bookQuote(e);
+      scriptBets(e, () => [{ state: 'refused', verdict: { code: 'EXPIRED' } }]);
+      const proof = finalPastEnd(e);
+      let checks = 0;
+      e.chain.intercept = (method, params) =>
+        method === 'eth_call' && (params[0] as { data: string }).data.startsWith(GET_ORDER_HASH) && ++checks === 2
+          ? { error: { code: 3, message: 'execution reverted', data: '0xdeadbeef' } }
+          : undefined;
+      const { w, code, out } = await runWith(e, [PASSWORD, 'yes', 'yes'], betArgs(e), { onTrace: movingHead(e), onSleep: (x) => proof(x) });
+      assert.equal(signatures(w), 2);
+      assert.equal(e.courier.orderPosts.length, 1);
+      assert.equal(code, 2);
+      assert.ok(out.endsWith(`${W.E1}\n`), out);
+    });
+    await withExample(async (e) => {
+      bookQuote(e);
+      const hashes = scriptBets(e, (n) => (n === 0 ? [{ state: 'refused', verdict: { code: 'EXPIRED' } }] : [{ state: 'queued', turn: 'waiting' }]));
+      const proof = finalPastEnd(e);
+      const { w, code, out } = await runWith(e, [PASSWORD, 'yes', 'yes'], betArgs(e), {
+        onTrace: movingHead(e),
+        onSleep: (x) => {
+          proof(x);
+          if (e.courier.orderPosts.length === 2) x.controller.abort();
+        },
+      });
+      assert.equal(signatures(w), 2);
+      assert.equal(e.courier.orderPosts.length, 2);
+      assert.equal(code, 130);
+      assert.ok(out.endsWith(`${W.B18(hashes[1]!)}\n`), out);
+    });
+    await withExample(async (e) => {
+      bookQuote(e);
+      const hashes = scriptBets(e, (n) => (n === 0 ? [{ state: 'refused', verdict: { code: 'EXPIRED' } }] : [{ status: 404, body: { code: 'UNKNOWN_ORDER' } }]));
+      const proof = finalPastEnd(e);
+      const { w, code, out } = await runWith(e, [PASSWORD, 'yes', 'yes'], betArgs(e), { onTrace: movingHead(e), onSleep: (x) => proof(x) });
+      assert.equal(signatures(w), 2);
+      assert.equal(e.courier.orderPosts.length, 2);
+      assert.equal(code, 2);
+      assert.ok(out.endsWith(`${W.E1}\n${W.E1Order(hashes[1]!)}\n`), out);
     });
   });
 

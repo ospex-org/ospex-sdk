@@ -119,6 +119,10 @@ export async function bet(ctx: Context, run: RunState, args: BetArgs): Promise<n
     const outcome = await oneBet(ctx, run, opened, args, replacement, history);
     if (outcome.kind === 'done') return outcome.code;
     await proveUnfilled(ctx, opened, outcome.hash, outcome.expiry);
+    // The proved bet is over: until the new one is signed and posted, no line names it or any hash as posted.
+    run.posted = false;
+    run.signedOrder = null;
+    run.knownHash = null;
     replacement = true;
   }
 }

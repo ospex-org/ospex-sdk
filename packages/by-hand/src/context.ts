@@ -71,16 +71,14 @@ export interface RunState {
   posted: boolean;
   /** Whether the run is following a record: Ctrl+C then prints B18. */
   following: boolean;
-  /** The local hash of a set-up transaction whose send was attempted, until it is final. */
+  /** The local hash of a set-up transaction whose send was attempted, until it is final: Ctrl+C then prints S17. */
   sentTransaction: Hex | null;
-  /** Whether a send is waiting for finality: Ctrl+C then prints S17. */
-  waitingForFinality: boolean;
   /** Whether X10 has been printed in this command. */
   proseNoted: boolean;
 }
 
 export function newRunState(): RunState {
-  return { signedOrder: null, knownHash: null, posted: false, following: false, sentTransaction: null, waitingForFinality: false, proseNoted: false };
+  return { signedOrder: null, knownHash: null, posted: false, following: false, sentTransaction: null, proseNoted: false };
 }
 
 /** The command has printed what it must, and ends with this code. */

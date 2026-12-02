@@ -10,7 +10,7 @@ import { Courier, CourierSilent, CourierUnreadable, type CourierSet } from './co
 import { readKeystore, unlock, keystoresFolder, LABEL, type Unlocked } from './keystore.js';
 import { parseAmerican, parseDecimal, type Odds, type Typed } from './price.js';
 import { canHideTyping } from './prompt.js';
-import { commas, say, settingSecrets } from './render.js';
+import { commas, Protected, say } from './render.js';
 import { CHAIN_ID, ENTRY, readSet, SetRefused, SIGNPOST, type BettingSet } from './set.js';
 import { COURIER_SETTING, NODE_SETTING, readSetting } from './settings.js';
 import * as W from './words.js';
@@ -143,8 +143,8 @@ export interface Opened {
   courier: Courier;
   set: BettingSet;
   key: Unlocked;
-  /** The configured addresses and hosts, which no printed text may hold. */
-  secrets: string[];
+  /** What no printed text from outside may hold in this run. */
+  secrets: Protected;
 }
 
 /** The two settings, or A1/A2. */
@@ -201,7 +201,7 @@ export async function openSigning(ctx: Context, label: string, keystoresFlag: st
   const [nodeUrl, courierUrl] = settings(ctx, [NODE_SETTING, COURIER_SETTING]) as [string, string];
   const node = new Node(ctx, nodeUrl);
   const courier = new Courier(ctx, courierUrl);
-  const secrets = settingSecrets([nodeUrl, courierUrl]);
+  const secrets = new Protected([nodeUrl, courierUrl]);
 
   const chainId = await node.chainId();
   if (chainId !== BigInt(CHAIN_ID)) {
@@ -219,7 +219,7 @@ export async function openSigning(ctx: Context, label: string, keystoresFlag: st
   say(ctx, W.G2);
 
   const keystore = await readKeystore(ctx, keystoresFolder(ctx, keystoresFlag), label);
-  const key = await unlock(ctx, label, keystore);
+  const key = await unlock(ctx, label, keystore, secrets);
   return { node, courier, set, key, secrets };
 }
 
@@ -283,7 +283,7 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
 export function ending(ctx: Context, state: RunState, err: unknown): number {
   if (err instanceof Halt) return err.code;
   if (err instanceof Interrupted) {
-    if (state.waitingForFinality && state.sentTransaction !== null) say(ctx, W.S17(state.sentTransaction));
+    if (state.sentTransaction !== null) say(ctx, W.S17(state.sentTransaction));
     else if ((state.posted || state.following) && state.knownHash !== null) say(ctx, W.B18(state.knownHash));
     return 130;
   }

@@ -5,7 +5,7 @@
 import type { Address } from 'viem';
 import { Unexpected, isRevert, revertIs, type Block, type Node } from './chain.js';
 import { Halt, type Context } from './context.js';
-import { checkText, dayTime, say, usdc } from './render.js';
+import { checkText, dayTime, say, usdc, type Protected } from './render.js';
 import { COIN_ABI, GAMES_ABI, MATCHING_ABI, type BettingSet } from './set.js';
 import { K1, K2, K3, K3b, K4, K5, K6, K7 } from './words.js';
 
@@ -29,7 +29,7 @@ export interface Prechecked {
 type Identity = readonly [string, string, string, bigint, readonly unknown[]];
 
 /** The game's names, checked for the screen. */
-export async function readIdentity(ctx: Context, node: Node, set: BettingSet, id: bigint, at: bigint | 'latest', secrets: readonly string[]) {
+export async function readIdentity(ctx: Context, node: Node, set: BettingSet, id: bigint, at: bigint | 'latest', secrets: Protected) {
   const [league, home, away] = await node.view<Identity>(GAMES_ABI, set.games, 'getGameIdentity', [id], at);
   for (const text of [league, home, away]) {
     if (!checkText(ctx, text, secrets)) throw new Unexpected('getGameIdentity');
@@ -68,7 +68,7 @@ export async function precheck(
   ctx: Context,
   node: Node,
   set: BettingSet,
-  args: { id: bigint; account: Address; label: string; stake: bigint; role: 'rest' | 'take'; secrets: readonly string[] },
+  args: { id: bigint; account: Address; label: string; stake: bigint; role: 'rest' | 'take'; secrets: Protected },
 ): Promise<Prechecked> {
   const block = await node.block('latest');
   const at = block.number;

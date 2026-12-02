@@ -2,13 +2,14 @@
 // on the chain. The stop is signed under the courier's own domain, recovered with this tool's own copy of its type,
 // and the answer must name the account and exactly the one hash asked for.
 
-import { signStop } from '@ospex/rules';
+import { signStop, type OspexOrder } from '@ospex/rules';
 import { getAddress, recoverTypedDataAddress, type Address, type Hex } from 'viem';
 import { Halt, type Context, type RunState } from './context.js';
+import { CourierUnreadable, ROUTES } from './courier.js';
 import { readIdentity } from './game.js';
 import type { Args } from './main.js';
 import { openSigning } from './main.js';
-import { isChainSignature, readOrderShape } from './order.js';
+import { hashOf, isChainSignature, readOrderShape } from './order.js';
 import { bettorPrice } from './price.js';
 import { promptYes } from './prompt.js';
 import { dayTime, noteProse, say, usdc } from './render.js';
@@ -46,6 +47,18 @@ export async function stopSigner(account: Address, orderHashes: readonly Hex[], 
   }
 }
 
+/** The latest end a date can show: JavaScript's last date, in seconds. */
+const LAST_SHOWN_TIME = 8_640_000_000_000n;
+
+/** The ten fields' hash under the matching contract, or null for fields the rules package refuses. */
+function rehash(order: OspexOrder, matching: Address): Hex | null {
+  try {
+    return hashOf(order, matching);
+  } catch {
+    return null;
+  }
+}
+
 export async function stop(ctx: Context, run: RunState, args: StopArgs): Promise<number> {
   const { node, courier, set, key, secrets } = await openSigning(ctx, args.label, args.keystores);
   const hash = args.hash;
@@ -63,6 +76,19 @@ export async function stop(ctx: Context, run: RunState, args: StopArgs): Promise
   const order = readOrderShape(record.order);
   if (record.role !== 'rest' || order === null || getAddress(order.account) !== key.address) {
     say(ctx, W.T6(args.label));
+    return 1;
+  }
+  // Before anything is shown: fields the rules package refuses, or an end no date can show, are not read.
+  const recomputed = rehash(order, set.matching);
+  if (recomputed === null || order.expiry > LAST_SHOWN_TIME) throw new CourierUnreadable(ROUTES.record);
+  // The fields shown must be the fields of the hash the stop names.
+  if (recomputed.toLowerCase() !== hash.toLowerCase()) {
+    say(ctx, W.X4(hash));
+    return 2;
+  }
+  // This tool's quotes are moneyline quotes at a line of 0, and T2 shows only those.
+  if (getAddress(order.scorer) !== set.moneyline || order.lineTicks !== 0) {
+    say(ctx, W.T8);
     return 1;
   }
   if (record.prose) noteProse(ctx, run);

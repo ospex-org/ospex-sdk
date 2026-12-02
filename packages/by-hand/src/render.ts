@@ -3,6 +3,9 @@
 // from the chain only after checkText. The courier's own prose (`error`, `verdict.error`, `cross.message`) is never
 // shown: X10 says, once a command, that some was held back.
 
+import { createHmac, randomBytes } from 'node:crypto';
+import type { Address } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import type { Context, RunState } from './context.js';
 import { X10 } from './words.js';
 
@@ -24,34 +27,117 @@ export function noteProse(ctx: Context, run: RunState): void {
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028-\u2029\u202a-\u202e\u2066-\u2069]/u;
 
 /**
- * Whether a string from outside may be printed: no control sequence, and nothing that would show a configured
- * address. A string that fails is never printed, and never changed to make it pass.
+ * Whether a string from outside may be printed: no control sequence, and no protected value. A string that fails is
+ * never printed, and never changed to make it pass.
  */
-export function checkText(ctx: Context, text: string, secrets: readonly string[]): boolean {
+export function checkText(ctx: Context, text: string, secrets: Protected): boolean {
   if (text.length === 0 || text.length > 200) return false;
   if (CONTROL.test(text)) return false;
-  const lower = text.toLowerCase();
-  for (const s of secrets) {
-    if (s.length > 0 && lower.includes(s.toLowerCase())) return false;
-  }
+  if (secrets.heldIn(text)) return false;
   void ctx;
   return true;
 }
 
-/** The configured addresses and their hosts: what checkText keeps off the screen. */
+/**
+ * What no text from outside may hold in this run, compared without regard to case: the parts of the two configured
+ * addresses (settingSecrets); each password typed at the prompt, from when it is typed; and the unlocked key's hex,
+ * with or without 0x, from the unlock. Neither the password nor the key is kept. A typed password is kept only as its
+ * length and a digest keyed by a random value made for this run. The key is found by deriving the account of each run
+ * of 64 hex digits in the text.
+ */
+export class Protected {
+  private readonly parts: readonly string[];
+  private readonly salt = randomBytes(32);
+  private readonly typed: Array<{ length: number; digest: string }> = [];
+  private account: Address | null = null;
+
+  constructor(urls: readonly string[]) {
+    this.parts = settingSecrets(urls);
+  }
+
+  /** A password as typed at the prompt. */
+  password(typed: string): void {
+    const lower = typed.toLowerCase();
+    if (lower.length > 0) this.typed.push({ length: lower.length, digest: this.digest(lower) });
+  }
+
+  /** The unlocked account: from here, text holding its key's hex is refused. */
+  key(account: Address): void {
+    this.account = account;
+  }
+
+  /** Whether a text holds any protected value. */
+  heldIn(text: string): boolean {
+    const lower = text.toLowerCase();
+    if (this.parts.some((s) => lower.includes(s.toLowerCase()))) return true;
+    for (const { length, digest } of this.typed) {
+      for (let i = 0; i + length <= lower.length; i++) if (this.digest(lower.slice(i, i + length)) === digest) return true;
+    }
+    if (this.account !== null) {
+      for (const run of lower.match(/[0-9a-f]{64,}/g) ?? []) {
+        for (let i = 0; i + 64 <= run.length; i++) if (isKeyOf(run.slice(i, i + 64), this.account)) return true;
+      }
+    }
+    return false;
+  }
+
+  private digest(s: string): string {
+    return createHmac('sha256', this.salt).update(s, 'utf8').digest('hex');
+  }
+}
+
+/** Whether 64 hex digits are the private key of an account. */
+function isKeyOf(hex: string, account: Address): boolean {
+  try {
+    return privateKeyToAccount(`0x${hex}`).address === account;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The parts of the configured addresses, each as written and percent-decoded: the whole address and its host; its
+ * user name and password; its query, and each query value; its path when it is not "/", and each path segment of 8
+ * characters or more. A shorter path segment is treated as a route word, such as "v2", and is not matched alone: this
+ * is a rule with a named limit, not a proof that no short credential can pass.
+ */
 export function settingSecrets(urls: readonly string[]): string[] {
-  const out: string[] = [];
+  const out = new Set<string>();
+  const add = (s: string, min = 1): void => {
+    for (const v of [s, decoded(s)]) if (v.length >= min) out.add(v);
+  };
   for (const u of urls) {
-    out.push(u);
+    out.add(u);
     try {
       const parsed = new URL(u);
-      if (parsed.host !== '') out.push(parsed.host);
-      if (parsed.hostname !== '' && parsed.hostname !== parsed.host) out.push(parsed.hostname);
+      add(parsed.host);
+      add(parsed.hostname);
+      add(parsed.username);
+      add(parsed.password);
+      add(parsed.search);
+      for (const pair of parsed.search.slice(1).split('&')) {
+        const at = pair.indexOf('=');
+        if (at < 0) continue;
+        const value = pair.slice(at + 1);
+        add(value);
+        add(value.replace(/\+/g, ' '));
+      }
+      if (parsed.pathname !== '/') add(parsed.pathname);
+      for (const segment of parsed.pathname.split('/')) add(segment, 8);
     } catch {
       /* a setting that does not parse is refused before it is used */
     }
   }
-  return out;
+  return [...out];
+}
+
+/** A URL part with its escapes decoded, or as written where they do not decode. */
+function decoded(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }
 
 // ── Numbers ─────────────────────────────────────────────────────────────

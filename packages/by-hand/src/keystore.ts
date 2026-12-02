@@ -13,7 +13,7 @@ import { getAddress } from 'viem';
 import type { TypedDataArgs, TypedDataSigner } from '@ospex/rules';
 import { Halt, type Context } from './context.js';
 import { promptHidden } from './prompt.js';
-import { say } from './render.js';
+import { say, type Protected } from './render.js';
 import { U1, U2, U4, U5, U6 } from './words.js';
 
 export const LABEL = /^[A-Za-z0-9-]{1,64}$/;
@@ -129,11 +129,12 @@ async function attemptUnlock(keystore: string, password: string): Promise<Attemp
  * U1 and the unlock, again at U2 until the password opens it or Ctrl+C. U6 if the file is one the unlock cannot open
  * for another reason (an address that is not the key's, or data it cannot decrypt). Then U4.
  */
-export async function unlock(ctx: Context, label: string, keystore: string): Promise<Unlocked> {
+export async function unlock(ctx: Context, label: string, keystore: string, secrets: Protected): Promise<Unlocked> {
   let text: string | null = keystore;
   for (;;) {
     ctx.trace?.('prompt');
     let password: string | null = await promptHidden(ctx, U1(label));
+    secrets.password(password);
     ctx.trace?.('unlock');
     const attempt = await attemptUnlock(text, password);
     password = null;
@@ -141,6 +142,7 @@ export async function unlock(ctx: Context, label: string, keystore: string): Pro
       text = null;
       const ks = attempt.signer;
       const address = getAddress(await ks.getAddress());
+      secrets.key(address);
       say(ctx, U4(label, address));
       return {
         address,

@@ -5,7 +5,8 @@
 import { packNonce, type OspexOrder } from '@ospex/rules';
 import type { Hex } from 'viem';
 import { example, keystoresFlag, BETTOR_LABEL, GAME, MAKER, MAKER_LABEL, SET, START, type Example } from './example.js';
-import { record, wireQuote } from './fake-courier.js';
+import { fakeOrderHash } from './fake-chain.js';
+import { record, wireOrder, wireQuote } from './fake-courier.js';
 import type { Reply } from './server.js';
 import { command, type World } from './world.js';
 
@@ -66,6 +67,9 @@ export function exampleQuoteOrder(): OspexOrder {
     minFill: 0n,
   };
 }
+
+/** The example quote's hash, by the tests' own copy of the order's typed data. */
+export const exampleQuoteHash = (): Hex => fakeOrderHash(wireOrder(exampleQuoteOrder() as unknown as Record<string, unknown>));
 
 export const BOOK_QUOTE = `0x${'51'.repeat(32)}` as Hex;
 

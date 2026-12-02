@@ -134,6 +134,8 @@ async function readOnce(node: Node): Promise<BettingSet | 'moved'> {
   const coin = getAddress(entry.coin);
   if (coin.toLowerCase() === ZERO || (await node.code(coin, at)) === '0x') throw new SetRefused('eth_getCode(coin)');
   const coinDecimals = Number(await node.view<number>(COIN_ABI, coin, 'decimals', [], at));
+  // Every amount the tool shows, signs and sends is in units of 10^-6.
+  if (coinDecimals !== 6) throw new SetRefused('coin.decimals');
 
   const core = contracts[0] as Address;
   if (!(await node.view<boolean>(CORE_ABI, core, 's_finalized', [], at))) throw new SetRefused('core.s_finalized');

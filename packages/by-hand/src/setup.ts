@@ -181,28 +181,32 @@ async function sendOne(ctx: Context, run: RunState, node: Node, set: BettingSet,
   }
   say(ctx, W.S10(hash));
 
-  run.waitingForFinality = true;
   const final = await waitForFinal(ctx, node, set, hash, shown);
-  run.waitingForFinality = false;
   run.sentTransaction = null;
   const n = commas(final.block.number);
+  // Each final-block outcome is followed by the fee its receipt shows was paid.
+  const fee = W.S20(pol(final.fee));
   if (final.status === 0) {
     say(ctx, W.S15(hash, n));
+    say(ctx, fee);
     throw new Halt(1);
   }
   if (kind === 'approval') {
     if (final.allowance !== APPROVAL) {
       say(ctx, W.S18Approval(n, usdc(final.allowance)));
+      say(ctx, fee);
       throw new Halt(1);
     }
     say(ctx, W.S11Approval(n));
   } else {
     if (!final.registered) {
       say(ctx, W.S18Registration(n));
+      say(ctx, fee);
       throw new Halt(1);
     }
     say(ctx, W.S11Registration(n));
   }
+  say(ctx, fee);
 }
 
 interface Final {
@@ -210,6 +214,8 @@ interface Final {
   status: 0 | 1;
   allowance: bigint;
   registered: boolean;
+  /** What the sender paid, from the final receipt: gas used times the effective gas price, in wei. */
+  fee: bigint;
 }
 
 /**
@@ -240,7 +246,7 @@ async function waitForFinal(ctx: Context, node: Node, set: BettingSet, hash: Hex
         final = null;
         continue;
       }
-      return { block: final, status: receipt.status, allowance, registered };
+      return { block: final, status: receipt.status, allowance, registered, fee: receipt.gasUsed * receipt.effectiveGasPrice };
     } catch (err) {
       if (err instanceof NodeSilent) continue;
       throw err;

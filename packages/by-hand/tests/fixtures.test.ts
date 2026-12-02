@@ -36,7 +36,7 @@ import { FAKE_ABI } from './fake-chain.js';
 import { record, statusSet } from './fake-courier.js';
 import { MAKER_KEY } from './keys.js';
 import { makeKeystore } from './keystore-maker.js';
-import { betArgs, bookQuote, exampleQuoteOrder, lastPostedHash, quoteArgs, rawSends, runWith, signatures, withExample } from './runs.js';
+import { betArgs, bookQuote, exampleQuoteHash, exampleQuoteOrder, lastPostedHash, quoteArgs, rawSends, runWith, signatures, withExample } from './runs.js';
 import type { Reply } from './server.js';
 
 type Json = { [key: string]: unknown };
@@ -336,7 +336,7 @@ describe('probes: the book', () => {
 // ── The stop result ──────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('probes: the stop result', () => {
-  const STOPPED = `0x${'ab'.repeat(32)}` as Hex;
+  const STOPPED = exampleQuoteHash();
   async function stop(e: Example, change: ((b: unknown) => unknown) | null, handOff = false) {
     e.courier.serveRecords(STOPPED, [{ status: 200, body: record(STOPPED, 'rest', QUOTE, 'resting') }]);
     e.courier.postStop = (b) => {

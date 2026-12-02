@@ -152,6 +152,7 @@ export const S17 = (hash: string): string => `Stopped waiting. Transaction ${has
 export const S18Approval = (block: string, allowance: string): string => `In final block ${block} the allowance reads ${allowance} USDC, not 0.05. Stop and report it.`;
 export const S18Registration = (block: string): string => `In final block ${block} the relay is not registered. Stop and report it.`;
 export const S19 = 'The signed transaction is not the one shown. This transaction was not sent. Report it.';
+export const S20 = (cost: string): string => `Fee paid: ${cost} POL.`;
 
 // ── The stop ────────────────────────────────────────────────────────────
 
@@ -166,6 +167,7 @@ export const T5HandOff = 'A fill already handed to the chain may still land; thi
 export const T6 = (label: string): string => `This order is not a quote of ${label}. Nothing was signed.`;
 export const T7 = (hash: string): string =>
   `The courier's answer did not arrive. Read the quote's record first: ospex-by-hand record ${hash}. Repeating this stop does not undo a fill already handed to the chain.`;
+export const T8 = 'This quote is not a moneyline quote with a line of 0. This tool stops only those. Nothing was signed.';
 
 // ── A record ────────────────────────────────────────────────────────────
 

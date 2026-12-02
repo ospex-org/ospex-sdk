@@ -110,6 +110,7 @@ yes
 Prepared transaction {tx1}. No send has been attempted.
 Sent: {tx1}. Waiting for it in a final block.
 In final block 98,320,912: the allowance is 0.05 USDC.
+Fee paid: 0.002275 POL.
 
 2 of 2. The registration.
 This names our relay, 0x65b448b2664b3a4bF0233254e9Ab30485Efcc7fc, as a courier this account allows.
@@ -120,6 +121,7 @@ yes
 Prepared transaction {tx2}. No send has been attempted.
 Sent: {tx2}. Waiting for it in a final block.
 In final block 98,320,931: the relay is registered.
+Fee paid: 0.002275 POL.
 Set-up is done for ospex-test-maker.
 `;
 

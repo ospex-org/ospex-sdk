@@ -21,6 +21,27 @@ const other = getAddress(`0x${'0'.repeat(32)}c0551fff`);
 const recode = (e: Example, a: Address): void => void e.chain.code.set(a.toLowerCase(), toHex(toBytes('other code')));
 
 describe('the betting set', () => {
+  it('a coin whose decimals are not 6 is X1, before the password, even where the courier agrees; 6 passes', async () => {
+    for (const decimals of [2, 18]) {
+      await withExample(async (e) => {
+        e.chain.coinDecimals = decimals;
+        e.courier.status = () => ({ status: 200, body: { run: null, set: { ...statusSet(), coinDecimals: decimals } } });
+        const { w, code, out } = await open(e);
+        assert.equal(w.trace.includes('prompt'), false);
+        assert.equal(w.terminal.hiddenReads, 0);
+        assert.equal(e.courier.orderPosts.length, 0);
+        assert.equal(code, 1);
+        assert.equal(out, `${W.X1('coin.decimals')}\n`);
+      });
+    }
+    await withExample(async (e) => {
+      const { w, out } = await open(e);
+      assert.equal(e.chain.coinDecimals, 6);
+      assert.ok(out.startsWith(`${W.G1('building', '98,321,550')}\n${W.G2}\n`), out);
+      assert.equal(w.terminal.hiddenReads, 1);
+    });
+  });
+
   it('the example set passes: G1 and G2, then the prompt', async () => {
     await withExample(async (e) => {
       const { w, out } = await open(e);

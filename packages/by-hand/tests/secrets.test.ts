@@ -11,10 +11,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import type { Hex } from 'viem';
+import * as W from '../src/words.js';
 import { BETTOR_KEY, MAKER_KEY, STRANGER_KEY } from './keys.js';
 import { BETTOR_LABEL, MAKER, MAKER_LABEL, PASSWORD, STRANGER_LABEL, keystoresFlag, type Example } from './example.js';
 import { record } from './fake-courier.js';
-import { betArgs, bookQuote, exampleQuoteOrder, lastPostedHash, movingHead, quoteArgs, runWith, scriptBets, withExample, type Hooks } from './runs.js';
+import { betArgs, bookQuote, exampleQuoteHash, exampleQuoteOrder, lastPostedHash, movingHead, quoteArgs, runWith, scriptBets, withExample, type Hooks } from './runs.js';
 import type { World } from './world.js';
 
 const MARKER = 'hostile-marker-in-returned-prose';
@@ -153,7 +154,7 @@ describe('where secrets may go', () => {
 
   it('a stop posted, with hostile prose in the answer', async () => {
     await withExample(async (e) => {
-      const hash = `0x${'ab'.repeat(32)}` as Hex;
+      const hash = exampleQuoteHash();
       e.courier.serveRecords(hash, [{ status: 200, body: record(hash, 'rest', exampleQuoteOrder() as unknown as Record<string, unknown>, 'resting', { message: hostile(e) }) }]);
       e.courier.postStop = (b) => ({ status: 200, body: { account: b.account, results: [{ orderHash: hash, status: 'stopped', error: hostile(e) }] } });
       const { code } = await run(e, [PASSWORD, 'yes'], ['stop', MAKER_LABEL, hash, ...keystoresFlag(e)]);
@@ -192,6 +193,69 @@ describe('where secrets may go', () => {
       const { code } = await run(e, [PASSWORD, 'yes'], ['setup', MAKER_LABEL, ...keystoresFlag(e)], { onSleep: (w) => ++sleeps === 3 && w.controller.abort() });
       assert.equal(code, 130);
     });
+  });
+
+  // A protected value as the home team's name, on answers that succeed. Each case is refused with E1 before anything is
+  // signed, and its control, the same settings with a harmless name, posts once. Each address case is caught by one
+  // part alone: the whole address, the path, a long segment, the query, a query value, the user, the password, a
+  // decoded segment.
+  const KEY = 'k3y-in-the-address-0123456789';
+  const HARMLESS = 'Portland Trail Blazers';
+  const base = (e: Example): string => e.env.POLYGON_RPC_URL as string;
+  const protectedNames: Array<{ name: string; node?: (e: Example) => string; home: (e: Example) => string }> = [
+    { name: 'the whole address', home: (e) => `Team ${base(e)}` },
+    { name: 'the path', node: (e) => `${base(e)}/ab12/cd34/ef56`, home: () => 'Team /ab12/cd34/ef56' },
+    { name: 'a path segment of 8 or more', node: (e) => `${base(e)}/v2/${KEY}`, home: () => `Team ${KEY}` },
+    { name: 'the query', node: (e) => `${base(e)}/?ab12cd34`, home: () => 'Team ?ab12cd34' },
+    { name: 'a query value', node: (e) => `${base(e)}/?apikey=${KEY}`, home: () => KEY },
+    { name: 'a short query value', node: (e) => `${base(e)}/?k=x7`, home: () => 'Team x7' },
+    { name: 'the user', node: (e) => base(e).replace('http://', `http://${KEY}:pw@`), home: () => KEY },
+    { name: 'the password in the address', node: (e) => base(e).replace('http://', `http://user:${KEY}@`), home: () => KEY },
+    { name: 'a decoded segment', node: (e) => `${base(e)}/v2/k%C3%A9y-in-the-address`, home: () => 'kéy-in-the-address' },
+    { name: 'the typed password', home: () => `Team ${PASSWORD}` },
+    { name: 'the typed password, in capitals', home: () => PASSWORD.toUpperCase() },
+    { name: "the unlocked key's hex with 0x", home: () => MAKER_KEY },
+    { name: "the unlocked key's hex without 0x, in capitals", home: () => `Team ${MAKER_KEY.slice(2).toUpperCase()}` },
+  ];
+  for (const c of protectedNames) {
+    it(`a name holding ${c.name} is E1, exit 2, with nothing signed or posted; a harmless name with the same settings posts`, async () => {
+      for (const [home, refused] of [
+        [c.home, true],
+        [() => HARMLESS, false],
+      ] as const) {
+        await withExample(async (e) => {
+          const name = home(e);
+          e.chain.games.get(431n)!.home = name;
+          const env = c.node === undefined ? e.env : { ...e.env, POLYGON_RPC_URL: c.node(e) };
+          const { w, code, out } = await runWith(e, [PASSWORD, 'yes'], quoteArgs(e), {}, { env });
+          const shown = c.home(e).toLowerCase();
+          assert.equal(out.toLowerCase().includes(shown), false, out);
+          if (refused) {
+            assert.equal(w.trace.includes('sign'), false);
+            assert.equal(e.courier.orderPosts.length, 0);
+            assert.equal(code, 2, out);
+            assert.ok(out.endsWith(`${W.E1}\n`), out);
+          } else {
+            assert.equal(code, 0, out);
+            assert.equal(e.courier.orderPosts.length, 1);
+            assert.ok(out.includes(`${name} (home)`), out);
+          }
+        });
+      }
+    });
+  }
+
+  it("a short path segment is a route word, not matched alone; another key's hex is not this key's", async () => {
+    for (const home of ['Brooklyn Nets v2', `Team ${BETTOR_KEY.slice(2)}`]) {
+      await withExample(async (e) => {
+        e.chain.games.get(431n)!.home = home;
+        const { code, out } = await runWith(e, [PASSWORD, 'yes'], quoteArgs(e), {}, { env: { ...e.env, POLYGON_RPC_URL: `${base(e)}/v2/${KEY}` } });
+        assert.equal(code, 0, out);
+        assert.ok(out.includes(`${home} (home)`), out);
+        assert.equal(out.includes(KEY), false, out);
+        assert.equal(e.courier.orderPosts.length, 1);
+      });
+    }
   });
 
   it('the scan finds each marker it looks for', () => {
