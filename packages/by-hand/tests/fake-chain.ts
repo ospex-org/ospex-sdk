@@ -483,3 +483,6 @@ export function fakeOrderHash(o: Record<string, unknown>): Hex {
 
 /** The fake's ABIs, for tests that encode what the tool should send. */
 export const FAKE_ABI = { COIN, MATCHING } as const;
+
+/** The fake's own copy of the order's type, for a test that signs an order itself. */
+export const FAKE_ORDER_TYPE = ORDER_TYPE;
