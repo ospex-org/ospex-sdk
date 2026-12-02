@@ -9,6 +9,7 @@ This repo is a Yarn 1 workspaces monorepo with three packages:
 - [`@ospex/sdk`](./packages/sdk) — the public TypeScript SDK.
 - [`@ospex/cli`](./packages/cli) — the `ospex` binary, built on top of the SDK.
 - [`@ospex/rules`](./packages/rules) — builds and checks the two permissions an Ospex smart account signs so a worker can place bets for it. Independent of the SDK, and released on its own tag.
+- [`@ospex/by-hand`](./packages/by-hand) — a small command that shows, signs and posts one v3 order by hand, from a keystore. Not released.
 
 > **Experimental software.** Ospex is experimental, ships without warranty, and involves financial risk. You control your own wallet and approvals; transactions are final. See [Disclaimers](#disclaimers) below before using on mainnet.
 
