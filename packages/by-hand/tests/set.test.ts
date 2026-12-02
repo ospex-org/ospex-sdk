@@ -135,12 +135,12 @@ describe('the betting set', () => {
         await withExample(async (e) => {
           e.courier.status = () => ({ status: 200, body: { run: null, set: { ...statusSet(), [field]: other } } });
           const { w, code, out } = await open(e, []);
+          assert.equal(w.trace.includes('prompt'), false);
+          assert.equal(w.terminal.hiddenReads, 0);
+          assert.equal(e.courier.orderPosts.length, 0);
           assert.equal(code, 1);
           const ours = field === 'signpost' ? SET.signpost : SET[field];
           assert.equal(out, `${W.G1('building', '98,321,550')}\n${W.X2(field, other, ours)}\n`);
-          assert.equal(w.terminal.hiddenReads, 0);
-          assert.equal(w.trace.includes('prompt'), false);
-          assert.equal(e.courier.orderPosts.length, 0);
         });
       });
     }

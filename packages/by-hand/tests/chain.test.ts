@@ -15,10 +15,10 @@ describe('the network', () => {
       const before = refused.length;
       e.chain.intercept = (method) => (method === 'eth_chainId' ? { reply: { redirect: 'https://node.invalid/' } } : undefined);
       const { code, out } = await runWith(e, [], quoteArgs(e));
+      assert.deepEqual(refused.slice(before), []);
       assert.equal(code, 1);
       assert.equal(out, `${W.X3('eth_chainId')}\n`);
       assert.equal(e.chain.requests.length, 2);
-      assert.deepEqual(refused.slice(before), []);
     });
   });
 
@@ -27,10 +27,10 @@ describe('the network', () => {
       const before = refused.length;
       e.courier.status = () => ({ redirect: 'https://courier.invalid/v1/status' });
       const { code, out } = await runWith(e, [], quoteArgs(e));
+      assert.deepEqual(refused.slice(before), []);
       assert.equal(code, 2);
       assert.ok(out.endsWith(`${W.X3b('GET /v1/status')}\n`), out);
       assert.equal(e.courier.received.length, 2);
-      assert.deepEqual(refused.slice(before), []);
     });
   });
 

@@ -88,6 +88,7 @@ const RECORDS: Record<string, Json> = {
   resting: record(HASH, 'rest', QUOTE, 'resting'),
   queued: record(HASH, 'take', BET, 'queued', { turn: 'waiting' }),
   refused: record(HASH, 'take', BET, 'refused', { verdict: { code: 'EXPIRED', block: null, at: '2026-12-02T05:00:00.000Z' } }),
+  stopped: record(HASH, 'take', BET, 'stopped', { verdict: { code: 'STOPPED', block: null, at: '2026-12-02T05:00:00.000Z' } }),
   'not sent': record(HASH, 'take', BET, 'not sent', { cross: { state: 'not sent', handOffs: 0, reason: 'COURIER_RESTARTED', reconciled: true, legs: [] } }),
   sent: record(HASH, 'take', BET, 'sent', { cross: { state: 'sent', handOffs: 1, txHash: TX, answer: { kind: 'taken' }, reconciled: true, legs: [] } }),
 };
@@ -108,6 +109,7 @@ describe('probes: the order record, its verdict and its Cross', () => {
     ['queued', ['turn']],
     ['refused', ['verdict']],
     ['refused', ['verdict', 'code']],
+    ['stopped', ['verdict']],
     ['not sent', ['cross']],
     ['not sent', ['cross', 'state']],
     ['not sent', ['cross', 'handOffs']],

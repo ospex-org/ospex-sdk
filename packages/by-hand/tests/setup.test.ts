@@ -143,10 +143,11 @@ describe('setup', () => {
       const right = await MAKER.signTransaction(approval());
       await withExample(async (e) => {
         fresh(e);
-        const { code, out } = await runWith(e, [PASSWORD, 'yes'], args(e), {}, { seams: { afterTransactionSignature: () => replaced } });
+        // Nothing is sent, so nothing is waited for: a wait would follow a send, and is stopped at once.
+        const { code, out } = await runWith(e, [PASSWORD, 'yes'], args(e), { onSleep: (w) => w.controller.abort() }, { seams: { afterTransactionSignature: () => replaced } });
+        assert.equal(rawSends(e), 0);
         assert.equal(code, 1);
         assert.ok(out.endsWith(`${W.S9}\nyes\n${W.S19}\n`), out);
-        assert.equal(rawSends(e), 0);
       });
       await withExample(async (e) => {
         fresh(e, { registered: true });
@@ -224,8 +225,8 @@ describe('setup', () => {
           if (sleeps === 5) e.chain.final(e.chain.latest + 3n, e.chain.blocks.get(e.chain.latest)!.timestamp + 6n);
         },
       });
-      assert.equal(code, 0, out);
       assert.equal(out.includes('the chain refused it'), false);
+      assert.equal(code, 0, out);
       assert.ok(out.includes(W.S11Approval(e.chain.finalized.toLocaleString('en-US'))), out);
     });
   });
@@ -296,11 +297,12 @@ describe('setup', () => {
     for (const answer of ['y', 'no']) {
       await withExample(async (e) => {
         fresh(e);
-        const { w, code, out } = await runWith(e, [PASSWORD, answer], args(e));
-        assert.equal(code, 1);
-        assert.ok(out.endsWith(`${W.S9}\n${answer}\n${W.Q11}\n`), out);
+        // Nothing is sent, so nothing is waited for: a wait would follow a send, and is stopped at once.
+        const { w, code, out } = await runWith(e, [PASSWORD, answer], args(e), { onSleep: (x) => x.controller.abort() });
         assert.equal(w.trace.includes('sign'), false);
         assert.equal(rawSends(e), 0);
+        assert.equal(code, 1);
+        assert.ok(out.endsWith(`${W.S9}\n${answer}\n${W.Q11}\n`), out);
       });
     }
   });

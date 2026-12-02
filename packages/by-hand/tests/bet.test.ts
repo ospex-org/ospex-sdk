@@ -15,7 +15,8 @@ import * as W from '../src/words.js';
 import { BETTOR, BETTOR_LABEL, PASSWORD, START, type Example } from './example.js';
 import { record, wireQuote } from './fake-courier.js';
 import { BOOK_QUOTE, betArgs, bookQuote, go, scriptBets, signatures, withExample } from './runs.js';
-import { MAKER } from './keys.js';
+import { BETTOR_KEY, MAKER } from './keys.js';
+import { keystoreText } from './keystore-maker.js';
 
 const TX = `0x${'77'.repeat(32)}`;
 const CONFIRMED = { state: 'confirmed', cross: { state: 'confirmed', handOffs: 1, txHash: TX } };
@@ -83,9 +84,22 @@ describe('bet', () => {
           if (ev === 'read-after-yes') e.chain.head(98_321_590n, 1_796_180_712n);
         },
       });
-      assert.equal(await go(w, betArgs(e)), 0);
+      const code = await go(w, betArgs(e));
       assert.equal(w.terminal.hiddenReads, 1);
       assert.equal(w.trace.filter((t) => t === 'prompt').length, 1);
+      assert.equal(code, 0);
+    });
+  });
+
+  it('asks for the password and unlocks before anything is built, with a keystore that names its address too', async () => {
+    await withExample(async (e) => {
+      await e.keystores.write(BETTOR_LABEL, keystoreText(BETTOR_KEY, PASSWORD, { address: BETTOR.address.slice(2).toLowerCase() }));
+      bookQuote(e);
+      scriptBets(e, () => [CONFIRMED]);
+      const { w, code } = await runBet(e);
+      assert.deepEqual(w.trace.slice(0, 3), ['prompt', 'unlock', 'build']);
+      assert.deepEqual(w.trace, ['prompt', 'unlock', 'build', 'read-after-yes', 'sign', 'post']);
+      assert.equal(code, 0);
     });
   });
 
@@ -104,12 +118,13 @@ describe('bet', () => {
             if (ev === 'read-after-yes') e.chain.head(98_321_590n, 1_796_180_712n);
           },
         });
-        assert.equal(await go(w, betArgs(e)), 0);
-        assert.equal(w.terminal.hiddenReads, 1);
+        const code = await go(w, betArgs(e));
         assert.deepEqual(
           since(mark).filter((t) => t.target.includes('password')),
           [],
         );
+        assert.equal(w.terminal.hiddenReads, 1);
+        assert.equal(code, 0);
         // The one file the run reads is the keystore.
         assert.deepEqual(
           since(mark).map((t) => `${t.kind} ${t.target}`),
@@ -126,11 +141,11 @@ describe('bet', () => {
       await withExample(async (e) => {
         bookQuote(e);
         const { w, code, out } = await runBet(e, {}, [PASSWORD, answer]);
-        assert.equal(code, 1);
-        assert.ok(out.endsWith(`${W.B8}\n${answer}\n${W.Q11}\n`), out);
         assert.equal(signatures(w), 0);
         assert.equal(e.courier.orderPosts.length, 0);
         assert.equal(w.trace.includes('read-after-yes'), false);
+        assert.equal(code, 1);
+        assert.ok(out.endsWith(`${W.B8}\n${answer}\n${W.Q11}\n`), out);
       });
     }
     await withExample(async (e) => {

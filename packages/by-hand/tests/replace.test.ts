@@ -92,11 +92,11 @@ describe('the replacement bet', () => {
     it(`${c.name}: the bet's end, exit 1, no second signature`, async () => {
       await withExample(async (e) => {
         const { w, code, out } = await replaceRun(e, c.steps);
-        assert.equal(code, 1, out);
-        assert.ok(out.endsWith(`${W.B12((c.steps[0] as { state: string }).state)}\n`), out);
         assert.equal(signatures(w), 1);
         assert.equal(e.courier.orderPosts.length, 1);
         assert.equal(out.includes(W.B14('9:05:42 PM CST')), false);
+        assert.equal(code, 1, out);
+        assert.ok(out.endsWith(`${W.B12((c.steps[0] as { state: string }).state)}\n`), out);
       });
     });
   }
@@ -136,9 +136,9 @@ describe('the replacement bet', () => {
           if (ev === 'post') e.chain.final(98_321_700n, 1_796_181_000n);
         },
       });
+      assert.equal(signatures(w), 1);
       assert.equal(code, 2);
       assert.match(out, /The bet may be on record\. Do not sign another bet\. Read its record: ospex-by-hand record 0x[0-9a-f]{64}\n$/);
-      assert.equal(signatures(w), 1);
       assert.equal(w.terminal.listeners, 0);
     });
   });
@@ -146,10 +146,10 @@ describe('the replacement bet', () => {
   it('a refused bet that shows a fill at the final block is X5: no second signature', async () => {
     await withExample(async (e) => {
       const { w, code, out } = await replaceRun(e, [{ state: 'refused', verdict: { code: 'EXPIRED' } }], [PASSWORD, 'yes', 'yes'], () => 100n);
+      assert.equal(signatures(w), 1);
       assert.equal(code, 1, out);
       const final = e.chain.blocks.get(e.chain.finalized)!;
       assert.ok(out.endsWith(`${W.B14('9:05:42 PM CST')}\n${W.X5(final.number.toLocaleString('en-US'), '0.0001')}\n`), out);
-      assert.equal(signatures(w), 1);
     });
   });
 
@@ -157,11 +157,11 @@ describe('the replacement bet', () => {
     const restarted: Step = { state: 'not sent', cross: { state: 'not sent', handOffs: 0, reason: 'COURIER_RESTARTED' } };
     await withExample(async (e) => {
       const { w, code, out } = await replaceRun(e, [{ state: 'sent', cross: { state: 'sent', handOffs: 1, txHash: TX } }, restarted]);
-      assert.equal(code, 1, out);
-      assert.ok(out.endsWith(`${W.B12('not sent')}\n`), out);
       assert.equal(signatures(w), 1);
       assert.equal(e.courier.orderPosts.length, 1);
       assert.equal(out.includes(W.B16), false);
+      assert.equal(code, 1, out);
+      assert.ok(out.endsWith(`${W.B12('not sent')}\n`), out);
     });
     await withExample(async (e) => {
       const { w, code } = await replaceRun(e, [restarted]);

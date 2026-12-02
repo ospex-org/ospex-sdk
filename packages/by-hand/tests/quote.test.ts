@@ -123,10 +123,10 @@ describe('quote', () => {
     });
     await withExample(async (e) => {
       const { w, code, out } = await runQuote(e, { seams: { afterOrderSignature: () => stranger } });
+      assert.equal(e.courier.orderPosts.length, 0);
+      assert.equal(signatures(w), 1);
       assert.equal(code, 1);
       assert.ok(out.endsWith(`${W.X7}\n`), out);
-      assert.equal(signatures(w), 1);
-      assert.equal(e.courier.orderPosts.length, 0);
     });
     await withExample(async (e) => {
       const { code } = await runQuote(e, { seams: { afterOrderSignature: (s) => s } });
@@ -140,9 +140,9 @@ describe('quote', () => {
     await withExample(async (e) => {
       e.chain.orderHashOverride = other;
       const { code, out } = await runQuote(e);
+      assert.equal(e.courier.orderPosts.length, 0);
       assert.equal(code, 1);
       assert.ok(out.endsWith(`${W.Q12('ospex-test-maker')}\n${W.X8(other, exampleHash())}\n`), out);
-      assert.equal(e.courier.orderPosts.length, 0);
     });
     await withExample(async (e) => {
       e.chain.orderHashOverride = exampleHash();
@@ -155,9 +155,9 @@ describe('quote', () => {
   it('fields to post that differ from those shown are X9, with nothing posted; unchanged fields post once', async () => {
     await withExample(async (e) => {
       const { code, out } = await runQuote(e, { seams: { afterSerialize: (body) => ({ ...body, positionType: 0 }) } });
+      assert.equal(e.courier.orderPosts.length, 0);
       assert.equal(code, 1);
       assert.ok(out.endsWith(`${W.Q13(exampleHash())}\n${W.X9}\n`), out);
-      assert.equal(e.courier.orderPosts.length, 0);
     });
     await withExample(async (e) => {
       const { code } = await runQuote(e, { seams: { afterSerialize: (body) => ({ ...body }) } });
@@ -245,9 +245,9 @@ describe('quote', () => {
       await withExample(async (e) => {
         e.courier.postOrder = () => ({ status: 400, body: { code: 'PRICE_OUT_OF_RANGE', error: 'prose the tool never shows' } });
         const { code, out } = await runQuote(e);
+        assert.equal(out.includes('prose the tool never shows'), false);
         assert.equal(code, 1);
         assert.ok(out.endsWith(`${W.Q16('PRICE_OUT_OF_RANGE')}\n${W.X10}\n`), out);
-        assert.equal(out.includes('prose the tool never shows'), false);
       });
     });
 
