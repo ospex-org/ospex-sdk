@@ -1,6 +1,5 @@
-// The approved screens' world: game 431 on the games set, Minnesota Timberwolves (away) at Portland Trail Blazers
-// (home), NBA, start Tue 12/1 10:00 PM CST. The prices, the clock, the block numbers and the accounts are made up, as
-// the approved screens mark them.
+// The example screens' world: game 431 on the games set, Minnesota Timberwolves (away) at Portland Trail Blazers
+// (home), NBA, start Tue 12/1 10:00 PM CST. The prices, the clock, the block numbers and the accounts are made up.
 
 import type { Address } from 'viem';
 import { FakeChain, SET } from './fake-chain.js';

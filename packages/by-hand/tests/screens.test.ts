@@ -1,4 +1,4 @@
-// The three approved screens, line for line and in order, run against the fakes with the approved example's values.
+// The three example screens, line for line and in order, run against the fakes with the example's values.
 // The screen is the ordered transcript of stdout, stderr and the visible typed answers: the password prompt is on
 // stderr, and the hidden password never appears.
 
@@ -150,7 +150,7 @@ describe('screens', () => {
     await e.stop();
   });
 
-  it('the quote screen is the approved one, line for line', async () => {
+  it('the quote screen is the expected one, line for line', async () => {
     e.chain.head(98_321_550n, 1_796_180_700n);
     e.chain.account(MAKER.address, { pol: 10n ** 18n / 2n, coin: 50_000n, allowance: 50_000n, registered: true });
     e.courier.bookBlock = { number: '98321556', hash: `0x${'cd'.repeat(32)}`, time: '1796180712' };
@@ -174,7 +174,7 @@ describe('screens', () => {
     assert.equal(w.terminal.hiddenReads, 1);
   });
 
-  it('the bet screen is the approved one, line for line', async () => {
+  it('the bet screen is the expected one, line for line', async () => {
     e.chain.head(98_321_580n, 1_796_180_704n);
     e.chain.account(BETTOR.address, { pol: 10n ** 18n / 2n, coin: 50_000n, allowance: 50_000n, registered: true });
     e.courier.bookBlock = { number: '98321581', hash: `0x${'cd'.repeat(32)}`, time: '1796180706' };
@@ -219,7 +219,7 @@ describe('screens', () => {
     assert.equal(w.screen().includes(PASSWORD), false);
   });
 
-  it('the set-up screen is the approved one, line for line', async () => {
+  it('the set-up screen is the expected one, line for line', async () => {
     e.chain.head(98_320_900n, 1_796_180_000n);
     e.chain.account(MAKER.address, { pol: 10n ** 18n / 2n, coin: 50_000n, allowance: 0n, registered: false, nonce: 4n });
     const finals = [98_320_912n, 98_320_931n];

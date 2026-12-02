@@ -23,7 +23,7 @@ import { FakeServer, type Reply } from './server.js';
 
 const fakeAddress = (n: number): Address => getAddress(`0x${'0'.repeat(32)}c055${n.toString(16).padStart(4, '0')}`);
 
-/** The set's addresses. Made up, except the four the approved screens print, which are the set's own. */
+/** The set's addresses. Made up, except the four the example screens print, which are the set's own. */
 export const SET = {
   signpost: getAddress('0x6A487d62aA9D803cF465F3d8fcF363d6cEb1602A'),
   core: fakeAddress(0x1001),

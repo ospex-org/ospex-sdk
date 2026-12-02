@@ -1,4 +1,4 @@
-// The two READMEs against their approved words. The package README's source escapes a "<" that opens a paragraph's
+// The two READMEs against their expected text. The package README's source escapes a "<" that opens a paragraph's
 // placeholder, so the page shows "<label>" rather than dropping it as markup; the comparison removes that escape.
 
 import './guard.js';
@@ -56,7 +56,7 @@ const PACKAGE_README = [
 const ROOT_LINE = '- [`@ospex/by-hand`](./packages/by-hand) — a small command that shows, signs and posts one v3 order by hand, from a keystore. Not released.';
 
 describe('the READMEs', () => {
-  it("the package README is the approved text, its last section Reporting, as a page shows it", async () => {
+  it("the package README is the expected text, its last section Reporting, as a page shows it", async () => {
     const source = await readFile(join(here, '..', 'README.md'), 'utf8');
     // Only a "<" that opens a paragraph's placeholder is escaped; code blocks show their text as written.
     const shown = lines(source).map((l) => (l.startsWith('    ') ? l : l.replace(/\\</g, '<')));
