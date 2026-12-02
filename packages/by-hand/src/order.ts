@@ -62,6 +62,11 @@ export function serializeOrder(order: Readonly<OspexOrder>): Record<string, unkn
   };
 }
 
+/** The POST body of an order: its role, its ten fields as serialized, and its signature. */
+export function orderBody(role: 'rest' | 'take', wire: Record<string, unknown>, signature: Hex): string {
+  return JSON.stringify({ role, order: wire, signature });
+}
+
 const UINT256_MAX = 2n ** 256n - 1n;
 
 function uint(value: unknown): bigint | null {
@@ -185,7 +190,7 @@ export async function signAndCheck(
   // 3. The fields to post are the fields shown.
   let wire = serializeOrder(order);
   if (ctx.seams?.afterSerialize !== undefined) wire = ctx.seams.afterSerialize(wire);
-  const body = JSON.stringify({ role, order: wire, signature });
+  const body = orderBody(role, wire, signature);
   const back = readOrderShape((JSON.parse(body) as { order: unknown }).order);
   if (back === null || !sameOrder(back, order)) {
     say(ctx, X9);

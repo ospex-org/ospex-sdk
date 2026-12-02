@@ -26,7 +26,7 @@ async function replaceRun(e: Example, first: Step[], typed = [PASSWORD, 'yes', '
 const eligible: Array<{ name: string; steps: Step[]; said: string }> = [
   { name: 'refused for its expiry: EXPIRED, with no Cross', steps: [{ state: 'refused', verdict: { code: 'EXPIRED' } }], said: W.B13Code('EXPIRED') },
   { name: 'refused for its expiry: EXPIRY_TOO_FAR, with no Cross', steps: [{ state: 'refused', verdict: { code: 'EXPIRY_TOO_FAR' } }], said: W.B13Code('EXPIRY_TOO_FAR') },
-  { name: 'lapsed, with no Cross', steps: [{ state: 'lapsed' }], said: W.B13State('lapsed') },
+  { name: 'lapsed, with no Cross', steps: [{ state: 'lapsed', verdict: { code: 'BET_LAPSED' } }], said: W.B13State('lapsed') },
   {
     name: 'not sent, stopped at the gate, no hand-off',
     steps: [{ state: 'not sent', cross: { state: 'not sent', handOffs: 0, reason: 'STOPPED_AT_GATE' } }],
@@ -42,7 +42,7 @@ const eligible: Array<{ name: string; steps: Step[]; said: string }> = [
 const ineligible: Array<{ name: string; steps: Step[] }> = [
   { name: 'refused for another reason', steps: [{ state: 'refused', verdict: { code: 'STAKE_NOT_IN_LOTS' } }] },
   { name: 'refused for its expiry, with a Cross', steps: [{ state: 'refused', verdict: { code: 'EXPIRED' }, cross: { state: 'not sent', handOffs: 0, reason: 'STOPPED_AT_GATE' } }] },
-  { name: 'lapsed, with a Cross', steps: [{ state: 'lapsed', cross: { state: 'not sent', handOffs: 0, reason: 'STOPPED_AT_GATE' } }] },
+  { name: 'lapsed, with a Cross', steps: [{ state: 'lapsed', verdict: { code: 'BET_LAPSED' }, cross: { state: 'not sent', handOffs: 0, reason: 'STOPPED_AT_GATE' } }] },
   { name: 'not sent for a reason after the gate', steps: [{ state: 'not sent', cross: { state: 'not sent', handOffs: 0, reason: 'NODE_REFUSED' } }] },
   { name: 'not sent after a hand-off', steps: [{ state: 'not sent', cross: { state: 'not sent', handOffs: 1, reason: 'STOPPED_AT_GATE' } }] },
   { name: 'not sent with a transaction hash', steps: [{ state: 'not sent', cross: { state: 'not sent', handOffs: 0, reason: 'STOPPED_AT_GATE', txHash: TX } }] },

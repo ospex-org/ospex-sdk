@@ -29,6 +29,11 @@ export function stopDomain(relay: Address) {
   return { name: 'Ospex Courier', version: '1', chainId: CHAIN_ID, verifyingContract: getAddress(relay) } as const;
 }
 
+/** The POST body of a stop: exactly the account, the order hashes in order, and the signature. */
+export function stopBody(account: Address, orderHashes: readonly Hex[], signature: Hex): string {
+  return JSON.stringify({ account, orderHashes, signature });
+}
+
 /** The signer of a stop, or null where none recovers in the chain's form. */
 export async function stopSigner(account: Address, orderHashes: readonly Hex[], signature: Hex, relay: Address): Promise<Address | null> {
   if (!isChainSignature(signature)) return null;
@@ -83,7 +88,7 @@ export async function stop(ctx: Context, run: RunState, args: StopArgs): Promise
   }
 
   ctx.trace?.('post');
-  const answer = await courier.postStop(JSON.stringify({ account: key.address, orderHashes, signature }));
+  const answer = await courier.postStop(stopBody(key.address, orderHashes, signature));
   switch (answer.kind) {
     case 'none':
       say(ctx, W.T7(hash));

@@ -13,7 +13,7 @@
   "scripts": {
     "build": "tsc",
     "clean": "rimraf dist",
-    "test": "tsx --test tests/price.test.ts tests/args.test.ts tests/settings.test.ts tests/prompt.test.ts tests/keystore.test.ts tests/quote.test.ts tests/bet.test.ts tests/replace.test.ts tests/follow.test.ts tests/record.test.ts tests/stop.test.ts tests/setup.test.ts tests/screens.test.ts",
+    "test": "tsx --test tests/price.test.ts tests/args.test.ts tests/settings.test.ts tests/prompt.test.ts tests/keystore.test.ts tests/chain.test.ts tests/set.test.ts tests/quote.test.ts tests/bet.test.ts tests/replace.test.ts tests/follow.test.ts tests/record.test.ts tests/stop.test.ts tests/setup.test.ts tests/screens.test.ts tests/secrets.test.ts tests/courier-values.test.ts tests/fixtures.test.ts",
     "typecheck": "tsc --noEmit",
     "typecheck:tests": "tsc -p tsconfig.tests.json"
   },

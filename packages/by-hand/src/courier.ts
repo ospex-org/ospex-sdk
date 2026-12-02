@@ -91,6 +91,16 @@ export interface BookPage {
 }
 
 const Verdict = z.object({ code: z.string(), error: z.string().optional() }).passthrough();
+/**
+ * The Cross's other keys, as the courier's API reference lists them: present or absent, they are not read. A key in
+ * neither list is an unknown structured field (X6), so a renamed `txHash` or `answer` is never read as their absence.
+ */
+const CROSS_OTHER_KEYS = [
+  'block', 'takerRisk', 'unfilled', 'pulls', 'paysBack', 'paysBackRefused', 'gas', 'nonce', 'fees', 'cost', 'receipt', 'final',
+  'betFilled', 'evidence', 'values', 'expiry', 'pinnedOn', 'affected', 'replacedBy', 'replacedByOurs', 'recordedPulls',
+  'recordedPaysBack', 'recordedPaysBackRefused', 'reconciled', 'intentAt', 'signedAt', 'gateAt', 'answeredAt',
+  'receiptSeenAt', 'outcomeAt', 'legs',
+] as const;
 const Cross = z
   .object({
     state: z.string(),
@@ -99,19 +109,25 @@ const Cross = z
     txHash: Hash.optional(),
     message: z.string().optional(),
     answer: z.unknown().optional(),
+    ...Object.fromEntries(CROSS_OTHER_KEYS.map((k) => [k, z.unknown().optional()])),
   })
-  .passthrough();
-const RecordShape = z.object({
-  orderHash: Hash,
-  role: z.enum(['rest', 'take']),
-  state: z.string(),
-  order: z.unknown(),
-  ended: z.string().nullable(),
-  turn: z.enum(['waiting', 'checking', 'sending']).optional(),
-  verdict: Verdict.optional(),
-  cross: Cross.nullable().optional(),
-  message: z.string().optional(),
-});
+  .strict();
+/** The record's other keys, as the courier's API reference lists them: not read. A key in neither list is X6. */
+const RECORD_OTHER_KEYS = ['recordNumber', 'receivedAt', 'receivedBlock', 'chainTime', 'signature', 'marketKey', 'endedAt', 'endedBlock'] as const;
+const RecordShape = z
+  .object({
+    orderHash: Hash,
+    role: z.enum(['rest', 'take']),
+    state: z.string(),
+    order: z.unknown().refine((o) => o !== undefined),
+    ended: z.string().nullable(),
+    turn: z.enum(['waiting', 'checking', 'sending']).optional(),
+    verdict: Verdict.optional(),
+    cross: Cross.nullable().optional(),
+    message: z.string().optional(),
+    ...Object.fromEntries(RECORD_OTHER_KEYS.map((k) => [k, z.unknown().optional()])),
+  })
+  .strict();
 
 export const BET_STATES = [
   'queued',
@@ -168,6 +184,8 @@ export function readRecord(raw: unknown): OrderRecord | null {
     if (r.cross === undefined) return null;
     if ((r.state === 'queued') !== (r.turn !== undefined)) return null;
     if (r.verdict !== undefined && !KNOWN_CODES.has(r.verdict.code)) return null;
+    // A refusal and a lapse carry the verdict that decided them.
+    if ((r.state === 'refused' || r.state === 'lapsed') && r.verdict === undefined) return null;
     if (r.cross !== null && !(CROSS_STATES as readonly string[]).includes(r.cross.state)) return null;
   }
   if (r.ended !== null && !(ENDS as readonly string[]).includes(r.ended)) return null;
@@ -204,7 +222,8 @@ const StopResult = z
     error: z.string().optional(),
     handOff: z.object({}).passthrough().optional(),
   })
-  .passthrough();
+  // Exactly the courier's result keys: a renamed handOff is never read as no hand-off.
+  .strict();
 const StopAnswer = z.object({ account: AddressText, results: z.array(StopResult) });
 
 // ── Requests ────────────────────────────────────────────────────────────

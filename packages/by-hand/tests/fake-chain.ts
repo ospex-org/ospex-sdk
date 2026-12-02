@@ -191,6 +191,8 @@ export class FakeChain {
   readonly calls: Array<{ to: Address; fn: string; block: bigint }> = [];
   /** Per-method replacements: an answer, or undefined to answer from the state. */
   intercept: ((method: string, params: unknown[]) => Rpc | undefined) | null = null;
+  /** Rewrites a whole answer envelope after it is made: a fixture probe renames or reorders its fields here. */
+  reshape: ((method: string, body: Record<string, unknown>) => Record<string, unknown>) | null = null;
 
   readonly server = new FakeServer((r) => this.serve(r.body));
   readonly requests: Array<{ method: string; params: unknown[] }> = [];
@@ -267,7 +269,8 @@ export class FakeChain {
     this.requests.push({ method: req.method, params });
     const answer = this.intercept?.(req.method, params) ?? (await this.answer(req.method, params));
     if ('reply' in answer) return answer.reply;
-    return { status: 200, body: { jsonrpc: '2.0', id: req.id ?? null, ...answer } };
+    const envelope: Record<string, unknown> = { jsonrpc: '2.0', id: req.id ?? null, ...answer };
+    return { status: 200, body: this.reshape === null ? envelope : this.reshape(req.method, envelope) };
   }
 
   private async answer(method: string, params: unknown[]): Promise<Rpc> {
