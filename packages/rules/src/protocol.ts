@@ -100,3 +100,58 @@ export const revertErrorsAbi = parseAbi([
   // OpenZeppelin SafeERC20
   'error SafeERC20FailedOperation(address token)',
 ]);
+
+/**
+ * The betting set: the eight contracts of the current round, in the order
+ * entry 2 of the signpost records them, and as the contracts repo's
+ * docs/DEPLOYMENT.md lists them. Frozen, so no caller can change a spender or a
+ * target that this package's builders read.
+ */
+export const BETTING_SET: Readonly<{
+  core: Address;
+  markets: Address;
+  positions: Address;
+  matching: Address;
+  moneylineScorer: Address;
+  spreadScorer: Address;
+  totalScorer: Address;
+  relay: Address;
+}> = Object.freeze({
+  core: '0xC6AF9A48d56E2E58cD6331Cf0D665aBDdc99ffC1',
+  markets: '0xc1Ba7Fa900974f806051CBa9F9047a53a18b9A62',
+  positions: '0x305bD997C2F9780Ed2cb46Ab7d46A7cEdC545aca',
+  matching: '0x313A01816Be4c56537B054FD7343145030AC0Ce2',
+  moneylineScorer: '0x04cd55E6B929DE48F2CE29CeeD1D86C3920bC0bC',
+  spreadScorer: '0x25aF853CC156722D8df37832C8968C7170e6e48A',
+  totalScorer: '0x7F3941756F1333385782bbFfFdB360836E576cd6',
+  relay: '0x65b448b2664b3a4bF0233254e9Ab30485Efcc7fc',
+});
+
+/** The signpost: the on-chain record of each set of contracts. */
+export const SIGNPOST: Address = '0x6A487d62aA9D803cF465F3d8fcF363d6cEb1602A';
+
+/** The signpost's entry for the betting set above. */
+export const BETTING_SET_ENTRY = 2;
+
+/**
+ * What an account calls on the betting set's matching contract to set itself
+ * up, and what a reader checks afterwards. Copied by signature from the
+ * matching contract's source.
+ */
+export const bettingSetupAbi = parseAbi([
+  'struct Line { uint256 gameId; address scorer; int32 lineTicks; }',
+  'function grantAgentAndRegisterCourier(address agent, uint256 stakeCap, uint64 endsAt, Line[] lines, address courier) returns (uint32 number)',
+  'function grantAgent(address agent, uint256 stakeCap, uint64 endsAt, Line[] lines) returns (uint32 number)',
+  'function registerCourier(address courier)',
+  'function getGrant(address account, uint32 number) view returns (address agent, uint64 endsAt, uint256 stakeCap, uint16 lineCount)',
+  'function s_grantCount(address account) view returns (uint32)',
+  'function s_currentGrant(address account) view returns (uint32)',
+  'function isCourier(address account, address courier) view returns (bool)',
+  'event AgentGranted(address indexed account, address indexed agent, uint32 number, uint256 stakeCap, uint64 endsAt, Line[] lines)',
+  'event CourierRegistered(address indexed account, address indexed courier)',
+]);
+
+/** grantAgentAndRegisterCourier: the only method the grant permission permits. */
+export const GRANT_AND_REGISTER_SELECTOR: Hex = toFunctionSelector(
+  getAbiItem({ abi: bettingSetupAbi, name: 'grantAgentAndRegisterCourier' }),
+);
