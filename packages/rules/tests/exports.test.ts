@@ -46,3 +46,31 @@ test("the package's entry exports the twelve v3 runtime names, each the module's
   assert.deepEqual(others, INTERNAL);
   for (const name of others) assert.equal(name in entry, false, `${name} is not exported`);
 });
+
+/** The runtime names 0.3.0 adds for the betting set's setup rules, each with its module's own value. */
+test("the package's entry exports the setup rules' runtime names, each the module's own", async () => {
+  const delegation = await import('../src/delegation.js');
+  const protocol = await import('../src/protocol.js');
+  const rulesModule = await import('../src/rules.js');
+  const verify = await import('../src/verifyRule.js');
+  const added: Record<string, unknown> = {
+    BETTING_SET: protocol.BETTING_SET,
+    SIGNPOST: protocol.SIGNPOST,
+    BETTING_SET_ENTRY: protocol.BETTING_SET_ENTRY,
+    GRANT_AND_REGISTER_SELECTOR: protocol.GRANT_AND_REGISTER_SELECTOR,
+    bettingSetupAbi: protocol.bettingSetupAbi,
+    approveCalldata: delegation.approveCalldata,
+    grantCalldata: delegation.grantCalldata,
+    buildApproveDelegation: delegation.buildApproveDelegation,
+    buildGrantDelegation: delegation.buildGrantDelegation,
+    signApproveRule: rulesModule.signApproveRule,
+    signGrantRule: rulesModule.signGrantRule,
+    verifySetupRule: verify.verifySetupRule,
+  };
+  const entry: Record<string, unknown> = { ...rules };
+  assert.equal(Object.keys(added).length, 12);
+  for (const [name, value] of Object.entries(added)) {
+    assert.ok(value !== undefined, `${name} is defined in its module`);
+    assert.equal(entry[name], value, `${name} is exported, and is the module's own`);
+  }
+});

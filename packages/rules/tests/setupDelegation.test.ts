@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { getSmartAccountsEnvironment } from '@metamask/smart-accounts-kit';
 import { decodeFunctionData, type Address, type Hex } from 'viem';
@@ -31,20 +32,23 @@ const ENDS_AT = 1_799_888_400;
 const A = 10_000n;
 const C = 10_000n;
 
-// Made by Foundry's cast 1.10.0, independent of viem, which the package uses:
-//   cast sig 'approve(address,uint256)'
-const APPROVE_SIG = '0x095ea7b3';
-//   cast sig 'grantAgentAndRegisterCourier(address,uint256,uint64,(uint256,address,int32)[],address)'
-const GRANT_SIG = '0x4936b4c5';
-//   cast calldata 'approve(address,uint256)' 0x305bD997C2F9780Ed2cb46Ab7d46A7cEdC545aca 10000
-const APPROVE_CALLDATA: Hex =
-  '0x095ea7b3000000000000000000000000305bd997c2f9780ed2cb46ab7d46a7cedc545aca0000000000000000000000000000000000000000000000000000000000002710';
-//   cast calldata '<the signature above>' 0x2222222222222222222222222222222222222222 10000 1799888400 '[]' 0x65b448b2664b3a4bF0233254e9Ab30485Efcc7fc
-const GRANT_CALLDATA: Hex =
-  '0x4936b4c500000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000000000002710000000000000000000000000000000000000000000000000000000006b481e1000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000065b448b2664b3a4bf0233254e9ab30485efcc7fc0000000000000000000000000000000000000000000000000000000000000000';
-//   the same, with 0x3333333333333333333333333333333333333333 as the agent
-const GRANT_CALLDATA_OTHER: Hex =
-  '0x4936b4c500000000000000000000000033333333333333333333333333333333333333330000000000000000000000000000000000000000000000000000000000002710000000000000000000000000000000000000000000000000000000006b481e1000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000065b448b2664b3a4bf0233254e9ab30485efcc7fc0000000000000000000000000000000000000000000000000000000000000000';
+// Made by Foundry's cast, independent of viem, which the package uses, and frozen in vectors/setup.json with each
+// command beside its output.
+interface SetupVector {
+  selectors: { label: string; selector: Hex }[];
+  cases: { label: string; calldata: Hex }[];
+}
+const vector = JSON.parse(readFileSync(new URL('../vectors/setup.json', import.meta.url), 'utf8')) as SetupVector;
+function fromVector<T extends { label: string }>(list: T[], label: string): T {
+  const found = list.find((c) => c.label === label);
+  assert.ok(found, `setup.json has "${label}"`);
+  return found;
+}
+const APPROVE_SIG = fromVector(vector.selectors, 'approve').selector;
+const GRANT_SIG = fromVector(vector.selectors, 'grantAgentAndRegisterCourier').selector;
+const APPROVE_CALLDATA = fromVector(vector.cases, 'the approve').calldata;
+const GRANT_CALLDATA = fromVector(vector.cases, 'the grant').calldata;
+const GRANT_CALLDATA_OTHER = fromVector(vector.cases, 'the grant, another agent').calldata;
 
 const UINT256_MAX = 2n ** 256n - 1n;
 
@@ -106,7 +110,6 @@ function checkShape(d: Built, target: Address, selector: string, calldata: Hex) 
   assert.equal(d.delegate.toLowerCase(), WORKER);
   assert.equal(d.authority, `0x${'f'.repeat(64)}`, 'a root delegation');
   assert.equal(d.signature, '0x', 'unsigned: signing is a separate step');
-  assert.deepEqual([...namesOf(d)].sort(), [...SIX].sort(), 'exactly the six enforcers, nothing else granted');
   assert.equal(strip(caveatFor(d, 'AllowedTargetsEnforcer').terms), strip(target));
   assert.equal(strip(caveatFor(d, 'AllowedMethodsEnforcer').terms), strip(selector as Hex));
   assert.equal(strip(caveatFor(d, 'ValueLteEnforcer').terms), word(0n));
@@ -118,6 +121,7 @@ function checkShape(d: Built, target: Address, selector: string, calldata: Hex) 
   assert.equal(BigInt(`0x${window.slice(32)}`), BigInt(NOT_AFTER));
   // The Kit fills every caveat's args with 0x00; args are not signed, and a checker compares them.
   for (const c of d.caveats) assert.equal(c.args, '0x00', 'each caveat carries the args the Kit gives, 0x00');
+  assert.deepEqual([...namesOf(d)].sort(), [...SIX].sort(), 'exactly the six enforcers, nothing else granted');
   assert.deepEqual(namesOf(d), SIX, 'the six enforcers, in the order the builder gives them');
 }
 

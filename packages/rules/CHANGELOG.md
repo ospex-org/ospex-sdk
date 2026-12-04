@@ -2,6 +2,20 @@
 
 All notable changes to `@ospex/rules` are recorded here. It is versioned and released on its own tag (`rules-v<ver>`), separately from `@ospex/sdk` and `@ospex/cli`.
 
+## 0.3.0
+
+Adds the two one-use permissions an Ospex account signs to set itself up on the betting set, and a strict check of each. The top-up and bet rules, and `verifyRule`'s answers for them, do not change.
+
+- `BETTING_SET`: the eight contracts of the betting set, by role, as entry 2 (`BETTING_SET_ENTRY`) of the signpost (`SIGNPOST`) records them. It is frozen.
+- `bettingSetupAbi` and `GRANT_AND_REGISTER_SELECTOR`: the matching contract's grant and courier functions, views and events.
+- `buildApproveDelegation`, with `approveCalldata`: one call, `USDC.approve(positions, amount)`, value 0, used once, within its window.
+- `buildGrantDelegation`, with `grantCalldata`: one call on the matching contract, `grantAgentAndRegisterCourier(delegate, stakeCap, endsAt, [], relay)`, value 0, used once, within its window. The agent is always the permission's delegate, the courier is always the betting set's relay, and the list of lines is empty. The grant ends `grantSeconds` after the signing second, which is the window's `notBefore` plus `CLOCK_SKEW_SECONDS`.
+- `signApproveRule` and `signGrantRule` build and sign them as rules of kind `approve` and `grant`, with the top-up rule's window: from a minute before the signing time to an hour after it. `RuleKind` gains the two kinds, and the format stays `ospex-rule/1`. A `parseRule` from 0.2.0 or earlier refuses the new kinds.
+- `verifySetupRule` checks an approve or grant rule. It checks what `verifyRule` checks, in the same order, then rebuilds the permission from the checker's own values, never the rule's: the allowance, the worker as the agent, the stake cap, and the end from the window and `grantSeconds`. It refuses any difference in a caveat's enforcer, terms or args, and names it. The allowance and the stake cap must be exact, not ceilings.
+- `verifyRule` refuses a context of kind `approve` or `grant`, by name.
+- `parseRule` and `serializeRule` take the four kinds and refuse any other, by name.
+- A frozen test vector ships in the package, as `@ospex/rules/vectors/setup.json`: the selectors and an example's calldata, made by Foundry's `cast`, and the eight addresses with their source.
+
 ## 0.2.0
 
 Adds the v3 order and the courier's stop. The top-up and bet rules do not change.

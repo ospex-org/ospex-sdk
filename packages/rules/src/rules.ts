@@ -3,7 +3,9 @@ import { isAddress, isAddressEqual, isHex, type Address, type Hex } from 'viem';
 import {
   BET_EXPIRY_SECONDS,
   TOP_UP_EXPIRY_SECONDS,
+  buildApproveDelegation,
   buildBetDelegation,
+  buildGrantDelegation,
   buildTopUpDelegation,
   ruleWindow,
 } from './delegation.js';
@@ -16,7 +18,11 @@ import { recoverDelegationSigner } from './verifyDelegation.js';
 // address, byte string and number inside the delegation (caveats included),
 // are hex strings.
 
-export type RuleKind = 'top-up' | 'bet';
+export type RuleKind = 'top-up' | 'bet' | 'approve' | 'grant';
+
+const RULE_KINDS: readonly RuleKind[] = ['top-up', 'bet', 'approve', 'grant'];
+const isRuleKind = (kind: unknown): kind is RuleKind => typeof kind === 'string' && (RULE_KINDS as readonly string[]).includes(kind);
+const shown = (value: unknown): string => JSON.stringify(value) ?? String(value);
 
 export interface SignedRule {
   format: 'ospex-rule/1';
@@ -28,7 +34,7 @@ export interface SignedRule {
   delegation: Delegation;
 }
 
-/** What signTopUpRule and signBetRule need from a Kit smart account. */
+/** What the signing functions need from a Kit smart account. */
 export interface RuleSigningAccount {
   address: Address;
   environment: SmartAccountsEnvironment;
@@ -88,7 +94,40 @@ export function signBetRule(args: SignArgs): Promise<SignedRule> {
   return finish('bet', args, delegation);
 }
 
+/**
+ * Builds and signs the one-use approve rule: USDC.approve(positions, amountUnits), the positions contract being
+ * the betting set's, once, within the hour, as the top-up rule's window runs.
+ */
+export function signApproveRule(args: SignArgs & { amountUnits: bigint }): Promise<SignedRule> {
+  const delegation = buildApproveDelegation({
+    environment: args.account.environment,
+    from: args.account.address,
+    to: args.worker,
+    amountUnits: args.amountUnits,
+    ...ruleWindow(args.nowSeconds, TOP_UP_EXPIRY_SECONDS),
+  });
+  return finish('approve', args, delegation);
+}
+
+/**
+ * Builds and signs the one-use grant rule: the betting set's matching contract's
+ * grantAgentAndRegisterCourier(worker, stakeCapUnits, end, [], relay), once, within the hour, as the top-up rule's
+ * window runs. The grant ends `grantSeconds` after the signing second, `nowSeconds`.
+ */
+export function signGrantRule(args: SignArgs & { stakeCapUnits: bigint; grantSeconds: number }): Promise<SignedRule> {
+  const delegation = buildGrantDelegation({
+    environment: args.account.environment,
+    from: args.account.address,
+    to: args.worker,
+    stakeCapUnits: args.stakeCapUnits,
+    grantSeconds: args.grantSeconds,
+    ...ruleWindow(args.nowSeconds, TOP_UP_EXPIRY_SECONDS),
+  });
+  return finish('grant', args, delegation);
+}
+
 export function serializeRule(rule: SignedRule): string {
+  if (!isRuleKind(rule.kind)) throw new Error(`serializeRule: kind must be top-up, bet, approve or grant, got ${shown(rule.kind)}`);
   return JSON.stringify(rule, null, 2);
 }
 
@@ -109,7 +148,7 @@ export function parseRule(text: string): SignedRule {
   if (typeof raw !== 'object' || raw === null) throw new Error('rule: not a JSON object');
   const r = raw as Record<string, unknown>;
   if (r.format !== 'ospex-rule/1') throw new Error('rule: unknown format');
-  if (r.kind !== 'top-up' && r.kind !== 'bet') throw new Error('rule: kind must be top-up or bet');
+  if (!isRuleKind(r.kind)) throw new Error(`rule: kind must be top-up, bet, approve or grant, got ${shown(r.kind)}`);
   if (typeof r.chainId !== 'number') throw new Error('rule: chainId must be a number');
   if (!isAddressField(r.owner)) throw new Error('rule: owner must be an address');
 

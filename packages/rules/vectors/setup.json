@@ -1,0 +1,48 @@
+{
+  "provenance": {
+    "description": "The setup permissions' frozen bytes: the selectors of the two calls and the calldata of an example, made by Foundry's cast, an encoder independent of viem, which this package uses; and the eight contracts of the betting set, with their source. Never made by this package.",
+    "example": "Signed at 1797296400, its window from 1797296340 to 1797300000, a minute before to an hour after. The allowance and the stake cap are 10,000 units each, 0.01 USDC. The grant ends thirty days after the signing second, at 1799888400. The delegate is a stand-in address, 0x2222222222222222222222222222222222222222, and the other agent another, 0x3333333333333333333333333333333333333333: arbitrary addresses, not keys.",
+    "tool": "cast Version: 1.10.0, Commit SHA: 083e22994195d6a7e3ad3104d0b57f478c9b9062",
+    "addressesSource": "docs/DEPLOYMENT.md, \"v3: the betting set\", in the contracts repository at the commit below: the eight contracts of entry 2 of the signpost, in the order the entry records them.",
+    "contracts": {
+      "repository": "ospex-org/ospex-contracts-v2",
+      "commit": "a722da117414f05d439cfa488e63802deb5579db",
+      "tree": "36d327f553e5262c120dc1c3d88d5832a222b47b"
+    }
+  },
+  "selectors": [
+    { "label": "grantAgentAndRegisterCourier", "command": "cast sig 'grantAgentAndRegisterCourier(address,uint256,uint64,(uint256,address,int32)[],address)'", "selector": "0x4936b4c5" },
+    { "label": "approve", "command": "cast sig 'approve(address,uint256)'", "selector": "0x095ea7b3" }
+  ],
+  "cases": [
+    {
+      "label": "the approve",
+      "command": "cast calldata 'approve(address,uint256)' 0x305bD997C2F9780Ed2cb46Ab7d46A7cEdC545aca 10000",
+      "calldata": "0x095ea7b3000000000000000000000000305bd997c2f9780ed2cb46ab7d46a7cedc545aca0000000000000000000000000000000000000000000000000000000000002710"
+    },
+    {
+      "label": "the grant",
+      "command": "cast calldata 'grantAgentAndRegisterCourier(address,uint256,uint64,(uint256,address,int32)[],address)' 0x2222222222222222222222222222222222222222 10000 1799888400 '[]' 0x65b448b2664b3a4bF0233254e9Ab30485Efcc7fc",
+      "calldata": "0x4936b4c500000000000000000000000022222222222222222222222222222222222222220000000000000000000000000000000000000000000000000000000000002710000000000000000000000000000000000000000000000000000000006b481e1000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000065b448b2664b3a4bf0233254e9ab30485efcc7fc0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "label": "the grant, another agent",
+      "command": "cast calldata 'grantAgentAndRegisterCourier(address,uint256,uint64,(uint256,address,int32)[],address)' 0x3333333333333333333333333333333333333333 10000 1799888400 '[]' 0x65b448b2664b3a4bF0233254e9Ab30485Efcc7fc",
+      "calldata": "0x4936b4c500000000000000000000000033333333333333333333333333333333333333330000000000000000000000000000000000000000000000000000000000002710000000000000000000000000000000000000000000000000000000006b481e1000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000065b448b2664b3a4bf0233254e9ab30485efcc7fc0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  ],
+  "bettingSet": {
+    "signpost": "0x6A487d62aA9D803cF465F3d8fcF363d6cEb1602A",
+    "entry": 2,
+    "contracts": [
+      { "role": "core", "address": "0xC6AF9A48d56E2E58cD6331Cf0D665aBDdc99ffC1" },
+      { "role": "markets", "address": "0xc1Ba7Fa900974f806051CBa9F9047a53a18b9A62" },
+      { "role": "positions", "address": "0x305bD997C2F9780Ed2cb46Ab7d46A7cEdC545aca" },
+      { "role": "matching", "address": "0x313A01816Be4c56537B054FD7343145030AC0Ce2" },
+      { "role": "moneylineScorer", "address": "0x04cd55E6B929DE48F2CE29CeeD1D86C3920bC0bC" },
+      { "role": "spreadScorer", "address": "0x25aF853CC156722D8df37832C8968C7170e6e48A" },
+      { "role": "totalScorer", "address": "0x7F3941756F1333385782bbFfFdB360836E576cd6" },
+      { "role": "relay", "address": "0x65b448b2664b3a4bF0233254e9Ab30485Efcc7fc" }
+    ]
+  }
+}
