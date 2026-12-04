@@ -496,6 +496,48 @@ test('an address is the same address in any letter case: the account, the worker
   }
 });
 
+/** The caller's own error, thrown by an accountFor for an owner that is an address. */
+const LOOKUP_FAILED = new Error("the caller's account lookup failed");
+
+const throughParseRule = (rule: SignedRule, ownerText: Address): SignedRule => parseRule(serializeRule({ ...rule, owner: ownerText }));
+
+for (const kind of ['approve', 'grant'] as const) {
+  test(`${kind}, through parseRule, with the Kit's own derivation as accountFor: the owner lower case, checksummed, or mixed case with a wrong checksum passes and derives the one account; another owner is refused by name`, async () => {
+    const rule = signed[kind];
+    for (const [form, text] of forms(owner.address)) {
+      const parsed = throughParseRule(rule, text);
+      assert.equal(parsed.owner, text, `${kind}, the rule's owner ${form}: parseRule keeps its text`);
+      await passes(`${kind}, the rule's owner ${form}, through parseRule`, parsed, ctx(kind));
+      const verified = await verifySetupRule(parsed, ctx(kind));
+      assert.equal(verified.owner, text, `${kind}, the rule's owner ${form}: the owner's text is unchanged`);
+      assert.equal(verified.account, account.address, `${kind}, the rule's owner ${form}: the derivation answers the owner's account`);
+    }
+    for (const [form, text] of forms(stranger.address)) {
+      await refused(
+        `${kind}, another owner ${form}, through parseRule`,
+        throughParseRule(rule, text),
+        ctx(kind),
+        new RegExp(`^the rule's account "${rule.delegation.delegator}" is not the account ${strangerAccount.address} that owner ${text} derives$`),
+      );
+    }
+  });
+
+  test(`${kind}, through parseRule: an accountFor that throws for an owner that is an address passes its own error on unchanged, not as a RuleRefused; the Kit's derivation passes`, async () => {
+    const failing = async (_o: Address): Promise<Address> => {
+      throw LOOKUP_FAILED;
+    };
+    for (const [form, text] of forms(owner.address)) {
+      const parsed = throughParseRule(signed[kind], text);
+      await assert.rejects(
+        verifySetupRule(parsed, ctx(kind, { accountFor: failing })),
+        (err: unknown) => err === LOOKUP_FAILED,
+        `${kind}, the rule's owner ${form}, an accountFor that throws: its own error comes through unchanged`,
+      );
+      await passes(`${kind}, the rule's owner ${form}, beside it, with the Kit's derivation`, parsed, ctx(kind));
+    }
+  });
+}
+
 test("a caveat's terms in upper case: the code accepts them today, as the same bytes; the rule as signed passes", async () => {
   for (const kind of ['approve', 'grant'] as const) {
     const rule = signed[kind];

@@ -291,7 +291,7 @@ export async function verifySetupRule(rule: SignedRule, ctx: VerifySetupContext)
   }
 
   if (!isAddressText(rule.owner)) throw new RuleRefused(`the rule's owner ${shown(rule.owner)} is not an address`);
-  const account = await ctx.accountFor(rule.owner);
+  const account = await ctx.accountFor(getAddress(rule.owner));
   if (!sameAddress(d.delegator, account)) {
     throw new RuleRefused(`the rule's account ${shown(d.delegator)} is not the account ${account} that owner ${rule.owner} derives`);
   }
