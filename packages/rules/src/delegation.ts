@@ -227,11 +227,14 @@ function checkSeconds(fn: string, name: string, seconds: unknown): asserts secon
 /**
  * The party and window checks of the other builders, with the setup window: an
  * hour after signing plus the minute of back-dating, as the top-up rule has.
- * A refusal carries the values it judged.
+ * Both bounds must also be whole seconds in the safe-integer range. A refusal
+ * carries the values it judged.
  */
 function checkSetupParties(fn: string, args: RuleParties) {
   try {
     checkParties(fn, args, MAX_TOP_UP_WINDOW_SECONDS);
+    checkSeconds(fn, 'notBefore', args.notBefore);
+    checkSeconds(fn, 'notAfter', args.notAfter);
   } catch (error) {
     const { from, to, notBefore, notAfter } = args;
     throw new Error(

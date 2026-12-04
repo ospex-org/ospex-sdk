@@ -1,5 +1,5 @@
 import { ROOT_AUTHORITY, type Delegation, type SmartAccountsEnvironment } from '@metamask/smart-accounts-kit';
-import { decodeFunctionData, erc20Abi, isAddress, isAddressEqual, type Address, type Hex } from 'viem';
+import { decodeFunctionData, erc20Abi, getAddress, isAddress, isAddressEqual, type Address, type Hex } from 'viem';
 import {
   CLOCK_SKEW_SECONDS,
   buildApproveDelegation,
@@ -168,7 +168,9 @@ export async function verifyRule(rule: SignedRule, ctx: VerifyRuleContext): Prom
   };
 }
 
+/** A value as a refusal names it: a number as itself, so NaN and Infinity show as such; anything else as JSON. */
 const shown = (value: unknown): string => {
+  if (typeof value === 'number') return String(value);
   try {
     return JSON.stringify(value, (_key, v: unknown) => (typeof v === 'bigint' ? `${v}n` : v)) ?? String(value);
   } catch {
@@ -182,7 +184,10 @@ const second = (s: number): string => {
   return Number.isNaN(date.getTime()) ? `${s}` : `${s} (${date.toISOString()})`;
 };
 
-const sameAddress = (a: unknown, b: Address): boolean => typeof a === 'string' && isAddress(a, { strict: false }) && isAddressEqual(a, b);
+/** An address in any letter case, as parseRule takes it: lower case, checksummed, or mixed case with a wrong checksum. */
+const isAddressText = (a: unknown): a is Address => typeof a === 'string' && isAddress(a, { strict: false });
+
+const sameAddress = (a: unknown, b: unknown): boolean => isAddressText(a) && isAddressText(b) && isAddressEqual(a, b);
 
 function enforcerName(environment: SmartAccountsEnvironment, enforcer: Hex): string {
   const found = Object.entries(environment.caveatEnforcers).find(([, address]) => address !== undefined && sameAddress(enforcer, address));
@@ -257,13 +262,16 @@ export interface VerifiedSetupRule {
  * Decides whether `ctx.worker` may redeem an approve or grant rule, before anything is sent. It checks what
  * verifyRule checks, in the same order: format ospex-rule/1, the kind, the chain, delegated to that worker, a root
  * delegation, from the account the owner derives, signed by that owner. Then it rebuilds the permission with this
- * package's builder from the checker's own values, never the rule's: the allowance; the worker as the agent; the
- * stake cap; and the end, from the rule's window and `grantSeconds`. It refuses the rule unless every caveat equals
- * the rebuild's, enforcer, terms and args, in order, and unless `nowSeconds` is inside the window. Each refusal is a
+ * package's builder from the checker's own values, never the rule's: the account it derived; the allowance; the
+ * worker as the agent; the stake cap; and the end, from the rule's window and `grantSeconds`. It refuses the rule
+ * unless every caveat equals the rebuild's, enforcer, terms and args, in order, unless its salt is the builders' salt,
+ * the same text, and unless `nowSeconds` is a whole number of seconds above 0 inside the window. An address is the
+ * same address in any letter case: the signature is recovered over the checksummed forms. Each refusal is a
  * RuleRefused that names the value that decided it.
  */
 export async function verifySetupRule(rule: SignedRule, ctx: VerifySetupContext): Promise<VerifiedSetupRule> {
   const { environment } = ctx;
+  if (typeof rule !== 'object' || rule === null) throw new RuleRefused(`the rule is not an object: ${shown(rule)}`);
   if (rule.format !== 'ospex-rule/1') throw new RuleRefused(`the rule is not in the ospex-rule/1 format, got ${shown(rule.format)}`);
   if (ctx.kind !== 'approve' && ctx.kind !== 'grant') {
     throw new RuleRefused(`verifySetupRule checks approve and grant rules, not a ${shown((ctx as { kind: unknown }).kind)} rule`);
@@ -272,13 +280,17 @@ export async function verifySetupRule(rule: SignedRule, ctx: VerifySetupContext)
   if (rule.chainId !== POLYGON_CHAIN_ID) throw new RuleRefused(`the rule is for chain ${shown(rule.chainId)}, not ${POLYGON_CHAIN_ID}`);
 
   const d = rule.delegation;
-  if (!sameAddress(d.delegate, ctx.worker)) {
-    throw new RuleRefused(`the rule delegates to ${shown(d.delegate)}, expected the worker ${ctx.worker}`);
+  if (typeof d !== 'object' || d === null) throw new RuleRefused(`the rule has no delegation: ${shown(d)}`);
+  if (!isAddressText(ctx.worker)) throw new RuleRefused(`the checker's worker ${shown(ctx.worker)} is not an address`);
+  const worker = getAddress(ctx.worker);
+  if (!sameAddress(d.delegate, worker)) {
+    throw new RuleRefused(`the rule delegates to ${shown(d.delegate)}, expected the worker ${worker}`);
   }
   if (typeof d.authority !== 'string' || d.authority.toLowerCase() !== ROOT_AUTHORITY.toLowerCase()) {
     throw new RuleRefused(`the rule is not a root delegation: its authority is ${shown(d.authority)}`);
   }
 
+  if (!isAddressText(rule.owner)) throw new RuleRefused(`the rule's owner ${shown(rule.owner)} is not an address`);
   const account = await ctx.accountFor(rule.owner);
   if (!sameAddress(d.delegator, account)) {
     throw new RuleRefused(`the rule's account ${shown(d.delegator)} is not the account ${account} that owner ${rule.owner} derives`);
@@ -287,7 +299,12 @@ export async function verifySetupRule(rule: SignedRule, ctx: VerifySetupContext)
   let recovered: Address;
   try {
     recovered = await recoverDelegationSigner({
-      delegation: d,
+      delegation: {
+        ...d,
+        delegate: getAddress(d.delegate),
+        delegator: getAddress(d.delegator),
+        caveats: d.caveats.map((c) => ({ ...c, enforcer: getAddress(c.enforcer) })),
+      },
       signature: d.signature,
       chainId: POLYGON_CHAIN_ID,
       delegationManager: environment.DelegationManager,
@@ -312,14 +329,15 @@ export async function verifySetupRule(rule: SignedRule, ctx: VerifySetupContext)
 
   let rebuilt: Omit<Delegation, 'signature'>;
   try {
+    const from = getAddress(account);
     if (ctx.kind === 'approve') {
       rebuilt = buildApproveDelegation({
-        environment, from: d.delegator, to: ctx.worker, notBefore, notAfter,
+        environment, from, to: worker, notBefore, notAfter,
         amountUnits: ctx.allowanceUnits,
       });
     } else {
       rebuilt = buildGrantDelegation({
-        environment, from: d.delegator, to: ctx.worker, notBefore, notAfter,
+        environment, from, to: worker, notBefore, notAfter,
         stakeCapUnits: ctx.stakeCapUnits,
         grantSeconds: ctx.grantSeconds,
       });
@@ -330,7 +348,13 @@ export async function verifySetupRule(rule: SignedRule, ctx: VerifySetupContext)
   if (!sameCaveats(d.caveats, rebuilt.caveats)) {
     throw new RuleRefused(`the rule's caveats differ from the rebuild from the checker's values: ${caveatDifference(environment, d.caveats, rebuilt.caveats)}`);
   }
+  if (d.salt !== rebuilt.salt) {
+    throw new RuleRefused(`the rule's salt ${shown(d.salt)} is not the builders' salt ${rebuilt.salt}`);
+  }
 
+  if (typeof ctx.nowSeconds !== 'number' || !Number.isSafeInteger(ctx.nowSeconds) || ctx.nowSeconds <= 0) {
+    throw new RuleRefused(`the checker's clock is not a whole number of seconds above 0: nowSeconds is ${shown(ctx.nowSeconds)}`);
+  }
   if (ctx.nowSeconds <= notBefore) {
     throw new RuleRefused(`the rule is not valid until after ${second(notBefore)}; now is ${second(ctx.nowSeconds)}`);
   }

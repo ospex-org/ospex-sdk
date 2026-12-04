@@ -12,11 +12,11 @@ import {
   toMetaMaskSmartAccount,
   type Delegation,
 } from '@metamask/smart-accounts-kit';
-import { createPublicClient, encodeFunctionData, erc20Abi, http, keccak256, toBytes, type Address, type Hex } from 'viem';
+import { createPublicClient, encodeFunctionData, erc20Abi, getAddress, http, isAddress, keccak256, toBytes, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { polygon } from 'viem/chains';
 import { ANY_DELEGATE } from '../src/delegation.js';
-import { APPROVE_SELECTOR, BETTING_SET, GRANT_AND_REGISTER_SELECTOR, POSITION_MODULE, USDC, bettingSetupAbi } from '../src/protocol.js';
+import { APPROVE_SELECTOR, BETTING_SET, GRANT_AND_REGISTER_SELECTOR, POLYGON_CHAIN_ID, POSITION_MODULE, USDC, bettingSetupAbi } from '../src/protocol.js';
 import { parseRule, serializeRule, signApproveRule, signGrantRule, signTopUpRule, type SignedRule } from '../src/rules.js';
 import { recoverDelegationSigner } from '../src/verifyDelegation.js';
 import { RuleRefused, verifyRule, verifySetupRule, type VerifySetupContext } from '../src/verifyRule.js';
@@ -41,7 +41,8 @@ const GRANT_SIG = fromVector(vector.selectors, 'grantAgentAndRegisterCourier').s
 const APPROVE_SIG = fromVector(vector.selectors, 'approve').selector;
 
 // Each fixture key is keccak256 of its label's UTF-8 bytes: public, and holding nothing.
-const fixture = (name: string) => privateKeyToAccount(keccak256(toBytes(`ospex-rules setup fixture: ${name}`)));
+const fixtureKey = (name: string) => keccak256(toBytes(`ospex-rules setup fixture: ${name}`));
+const fixture = (name: string) => privateKeyToAccount(fixtureKey(name));
 const owner = fixture('owner');
 const stranger = fixture('stranger');
 // The delegate is the vector's stand-in address. It never signs here, so it needs no key.
@@ -66,6 +67,10 @@ const THIRTY_DAYS = 2_592_000;
 const A = 10_000n;
 const C = 10_000n;
 const NOW = S + 30;
+// An amount unequal to A and C, so a value read from the wrong one is caught.
+const UNEQUAL = 20_000n;
+// The builders' salt. They set none, so the Kit's default is theirs: one fixed value.
+const BUILDERS_SALT = '0x00';
 
 const approve = await signApproveRule({ account, owner: owner.address, worker: WORKER, amountUnits: A, nowSeconds: S });
 const grant = await signGrantRule({ account, owner: owner.address, worker: WORKER, stakeCapUnits: C, grantSeconds: THIRTY_DAYS, nowSeconds: S });
@@ -224,8 +229,8 @@ test('verifyRule refuses an approve or grant context by name, before its old bra
       `verifyRule refuses a ${kind} context`,
     );
   }
-  const topUp = await signTopUpRule({ account, owner: owner.address, worker: WORKER, amountUnits: A, capUnits: A, nowSeconds: S });
-  await assert.doesNotReject(verifyRule(topUp, { kind: 'top-up', worker: WORKER, environment, nowSeconds: NOW, accountFor, capUnits: A }));
+  const topUp = await signTopUpRule({ account, owner: owner.address, worker: WORKER, amountUnits: A, capUnits: UNEQUAL, nowSeconds: S });
+  await assert.doesNotReject(verifyRule(topUp, { kind: 'top-up', worker: WORKER, environment, nowSeconds: NOW, accountFor, capUnits: UNEQUAL }));
 });
 
 test('verifySetupRule refuses a top-up or bet context, and a rule of the other kind, by name; the right kind passes', async () => {
@@ -410,6 +415,224 @@ test('the top-up window is as it was: signed at S, from S - 60 to S + 3,600, 3,6
   assert.equal(notBefore, 1_797_296_340, "the top-up's notBefore is S - 60");
   assert.equal(notAfter, 1_797_300_000, "the top-up's notAfter is S + 3,600");
   assert.equal(notAfter - notBefore, 3_660, "the top-up's window is 3,660 seconds");
+});
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Clocks that are not a whole number of seconds above 0: each case's label, its value, and the value as a refusal shows it.
+const BAD_CLOCKS: [string, unknown, string][] = [
+  ['NaN', Number.NaN, 'NaN'],
+  ['a missing value', undefined, 'undefined'],
+  ['Infinity', Number.POSITIVE_INFINITY, 'Infinity'],
+  ['-Infinity', Number.NEGATIVE_INFINITY, '-Infinity'],
+  ['0', 0, '0'],
+  ['-1', -1, '-1'],
+  ['1.5', 1.5, '1.5'],
+  ['a string of digits inside the window', String(NOW), `"${NOW}"`],
+  ['a fraction inside the window', NOW + 0.5, String(NOW + 0.5)],
+];
+for (const kind of ['approve', 'grant'] as const) {
+  test(`${kind}: a clock that is not a whole number of seconds above 0 is refused by name, each beside a real second that passes`, async () => {
+    for (const [label, value, asShown] of BAD_CLOCKS) {
+      const c = ctx(kind);
+      if (value === undefined) delete (c as { nowSeconds?: number }).nowSeconds;
+      else (c as { nowSeconds: unknown }).nowSeconds = value;
+      await refused(`${kind}, nowSeconds ${label}`, signed[kind], c, new RegExp(`^the checker's clock is not a whole number of seconds above 0: nowSeconds is ${esc(asShown)}$`));
+      await passes(`${kind}, beside nowSeconds ${label}, a real second inside the window`, signed[kind], ctx(kind, { nowSeconds: NOW }));
+    }
+  });
+}
+
+// Salts that are not the builders': another value, and the same value written longer, which the text comparison refuses.
+const OTHER_SALTS: Hex[] = ['0x01', '0x0000'];
+
+test("the salt: an owner-signed approve and grant with another salt are each refused by name; the builders' own salt passes", async () => {
+  for (const kind of ['approve', 'grant'] as const) {
+    assert.equal(signed[kind].delegation.salt, BUILDERS_SALT, `${kind}: the builders' salt`);
+    for (const salt of OTHER_SALTS) {
+      const otherSalt = await resigned(kind, { ...unsignedOf(signed[kind]), salt });
+      await refused(`${kind}, salt ${salt}`, otherSalt, ctx(kind), new RegExp(`^the rule's salt "${salt}" is not the builders' salt ${BUILDERS_SALT}$`));
+    }
+    await passes(`${kind}, the builders' salt, re-signed`, await resigned(kind, unsignedOf(signed[kind])), ctx(kind));
+  }
+});
+
+// A wrong checksum: the first letter a to f of the checksummed form, its case swapped.
+const wrongChecksum = (a: Address): Address => {
+  const sum = getAddress(a);
+  const i = [...sum].findIndex((ch, k) => k > 1 && /[a-fA-F]/.test(ch));
+  const ch = sum[i]!;
+  return (sum.slice(0, i) + (ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase()) + sum.slice(i + 1)) as Address;
+};
+const forms = (a: Address): [string, Address][] => {
+  const wrong = wrongChecksum(a);
+  assert.equal(isAddress(wrong, { strict: true }), false, `${wrong} is a wrong checksum`);
+  return [['lower case', a.toLowerCase() as Address], ['checksummed', getAddress(a)], ['mixed case, a wrong checksum', wrong]];
+};
+// A worker whose address has the letters a to f. A stand-in address, not a key.
+const LETTERS: Address = '0xabcdef0123456789abcdef0123456789abcdef01';
+
+test('an address is the same address in any letter case: the account, the worker and an enforcer, each lower case, checksummed, or mixed case with a wrong checksum, pass; another account is refused', async () => {
+  const toLetters: Record<Kind, SignedRule> = {
+    approve: await signApproveRule({ account, owner: owner.address, worker: LETTERS, amountUnits: A, nowSeconds: S }),
+    grant: await signGrantRule({ account, owner: owner.address, worker: LETTERS, stakeCapUnits: C, grantSeconds: THIRTY_DAYS, nowSeconds: S }),
+  };
+  for (const kind of ['approve', 'grant'] as const) {
+    for (const [form, w] of forms(LETTERS)) {
+      await passes(`${kind}, the checker's worker ${form}`, toLetters[kind], ctx(kind, { worker: w }));
+      const rule = toLetters[kind];
+      await passes(`${kind}, the rule's delegate ${form}`, { ...rule, delegation: { ...rule.delegation, delegate: w } }, ctx(kind, { worker: LETTERS }));
+    }
+    const rule = signed[kind];
+    for (const [form, a] of forms(account.address)) {
+      await passes(`${kind}, the rule's account ${form}`, { ...rule, delegation: { ...rule.delegation, delegator: a } }, ctx(kind));
+    }
+    for (const [form, e] of forms(rule.delegation.caveats[0]!.enforcer)) {
+      const caveats = rule.delegation.caveats.map((c, i) => (i === 0 ? { ...c, enforcer: e } : c));
+      await passes(`${kind}, caveat 0's enforcer ${form}`, { ...rule, delegation: { ...rule.delegation, caveats } }, ctx(kind));
+    }
+    const otherAccount = strangerAccount.address.toLowerCase() as Address;
+    await refused(`${kind}, another account, lower case`, { ...rule, delegation: { ...rule.delegation, delegator: otherAccount } }, ctx(kind), /is not the account/);
+  }
+});
+
+test("a caveat's terms in upper case: the code accepts them today, as the same bytes; the rule as signed passes", async () => {
+  for (const kind of ['approve', 'grant'] as const) {
+    const rule = signed[kind];
+    const caveats = rule.delegation.caveats.map((c) => ({ ...c, terms: `0x${c.terms.slice(2).toUpperCase()}` as Hex }));
+    await passes(`${kind}, every caveat's terms in upper case, under the original signature`, { ...rule, delegation: { ...rule.delegation, caveats } }, ctx(kind));
+    await passes(kind, rule, ctx(kind));
+  }
+});
+
+test('a worker or an owner that is not an address, a rule that is not an object and a rule with no delegation are refused by name, never thrown as another error; the rule passes', async () => {
+  for (const kind of ['approve', 'grant'] as const) {
+    for (const [bad, asShown] of [['bad', '"bad"'], ['0x1234', '"0x1234"'], [undefined, 'undefined'], [42, '42']] as const) {
+      await refused(`${kind}, the checker's worker ${asShown}`, signed[kind], ctx(kind, { worker: bad }), new RegExp(`^the checker's worker ${esc(asShown)} is not an address$`));
+      await refused(`${kind}, the rule's owner ${asShown}`, { ...signed[kind], owner: bad as unknown as Address }, ctx(kind), new RegExp(`^the rule's owner ${esc(asShown)} is not an address$`));
+    }
+    await refused(`${kind}, the rule null`, null as unknown as SignedRule, ctx(kind), /^the rule is not an object: null$/);
+    const { delegation: _d, ...noDelegation } = signed[kind];
+    await refused(`${kind}, no delegation`, noDelegation as unknown as SignedRule, ctx(kind), /^the rule has no delegation: undefined$/);
+    await passes(kind, signed[kind], ctx(kind));
+  }
+});
+
+test('the order: verifyRule with a wrong format and the kind approve speaks of the format first; a top-up with the right format passes', async () => {
+  await assert.rejects(
+    verifyRule({ ...approve, format: 'ospex-rule/2' } as unknown as SignedRule, { kind: 'approve', worker: WORKER, environment, nowSeconds: NOW, accountFor, capUnits: A }),
+    (err: unknown) => err instanceof RuleRefused && err.message === 'the rule is not in the ospex-rule/1 format',
+    'the format speaks first',
+  );
+  const topUp = await signTopUpRule({ account, owner: owner.address, worker: WORKER, amountUnits: A, capUnits: UNEQUAL, nowSeconds: S });
+  await assert.doesNotReject(verifyRule(topUp, { kind: 'top-up', worker: WORKER, environment, nowSeconds: NOW, accountFor, capUnits: UNEQUAL }));
+});
+
+test("the order: each step before the account's lookup refuses before accountFor is called; with every step right, accountFor is reached", async () => {
+  let calls = 0;
+  const throwing = async (_o: Address): Promise<Address> => {
+    calls += 1;
+    throw new Error('accountFor was called');
+  };
+  for (const kind of ['approve', 'grant'] as const) {
+    const rule = signed[kind];
+    const steps: [string, SignedRule, VerifySetupContext, RegExp][] = [
+      ['1, the format', { ...rule, format: 'ospex-rule/2' } as unknown as SignedRule, ctx(kind, { accountFor: throwing }), /not in the ospex-rule\/1 format/],
+      ['2, the context kind', rule, ctx(kind, { kind: 'top-up', accountFor: throwing }), /checks approve and grant rules, not a "top-up" rule/],
+      ['3, the rule kind', signed[kind === 'approve' ? 'grant' : 'approve'], ctx(kind, { accountFor: throwing }), /expected a (approve|grant) rule/],
+      ['4, the chain', { ...rule, chainId: 1 }, ctx(kind, { accountFor: throwing }), new RegExp(`is for chain 1, not ${POLYGON_CHAIN_ID}`)],
+      ['5, the worker not an address', rule, ctx(kind, { worker: 'bad', accountFor: throwing }), /the checker's worker "bad" is not an address/],
+      ['5, the delegate', rule, ctx(kind, { worker: OTHER, accountFor: throwing }), new RegExp(`expected the worker ${OTHER}`)],
+      ['6, the authority', { ...rule, delegation: { ...rule.delegation, authority: keccak256(toBytes('another delegation')) } }, ctx(kind, { accountFor: throwing }), /is not a root delegation/],
+      ['7, the owner not an address', { ...rule, owner: 'bad' as Address }, ctx(kind, { accountFor: throwing }), /the rule's owner "bad" is not an address/],
+    ];
+    for (const [step, r, c, pattern] of steps) {
+      calls = 0;
+      await refused(`${kind}, step ${step}, with an accountFor that throws`, r, c, pattern);
+      assert.equal(calls, 0, `${kind}, step ${step}: refused before accountFor is called`);
+    }
+    calls = 0;
+    await assert.rejects(verifySetupRule(rule, ctx(kind, { accountFor: throwing })), /^Error: accountFor was called$/, `${kind}: with every step right, accountFor is reached`);
+    assert.equal(calls, 1);
+  }
+});
+
+// The refusal of a rule whose exact calldata differs from the rebuild's.
+const EXACT_CALLDATA_DIFFERS = /caveat 3, ExactCalldataEnforcer, has terms/;
+
+// A timestamp caveat's terms: after, then before, each 16 bytes.
+const timestampTerms = (after: bigint, before: bigint) => `0x${after.toString(16).padStart(32, '0')}${before.toString(16).padStart(32, '0')}` as Hex;
+
+test("the order: an expired clock, or a clock that is not a second, with a wrong caveat is refused for the caveat, which the order's list puts first", async () => {
+  const aPlusOne = await resigned('approve', variant('approve', { calldata: approveData(BETTING_SET.positions, A + 1n) }));
+  await refused('approve A + 1, at notAfter', aPlusOne, ctx('approve', { nowSeconds: NOT_AFTER }), EXACT_CALLDATA_DIFFERS);
+  await refused('approve A + 1, nowSeconds NaN', aPlusOne, ctx('approve', { nowSeconds: Number.NaN }), EXACT_CALLDATA_DIFFERS);
+  await refused('the approve as signed, at notAfter', approve, ctx('approve', { nowSeconds: NOT_AFTER }), new RegExp(`expired at ${NOT_AFTER}`));
+  await passes('the approve as signed, inside the window', approve, ctx('approve'));
+});
+
+test('a malformed signature, timestamp terms not 32 bytes, and a before above the safe range alone are each refused by name; the signed window passes', async () => {
+  for (const kind of ['approve', 'grant'] as const) {
+    const rule = signed[kind];
+    for (const signature of ['0x', '0x1234'] as const) {
+      await refused(`${kind}, signature ${signature}`, { ...rule, delegation: { ...rule.delegation, signature } }, ctx(kind), new RegExp(`^the rule's signature "${signature}" is malformed$`));
+    }
+    const withTerms = async (terms: Hex) =>
+      resigned(kind, { ...unsignedOf(rule), caveats: rule.delegation.caveats.map((c, i) => (i === 5 ? { ...c, terms } : c)) });
+    const window = timestampTerms(BigInt(NOT_BEFORE), BigInt(NOT_AFTER));
+    await refused(`${kind}, timestamp terms of 31 bytes`, await withTerms(window.slice(0, -2) as Hex), ctx(kind), /^timestamp caveat terms are not 32 bytes: /);
+    await refused(`${kind}, timestamp terms of 33 bytes`, await withTerms(`${window}00`), ctx(kind), /^timestamp caveat terms are not 32 bytes: /);
+    await refused(`${kind}, before above the safe range alone`, await withTerms(timestampTerms(BigInt(NOT_BEFORE), BigInt(Number.MAX_SAFE_INTEGER) + 1n)), ctx(kind), /^timestamp caveat is out of range: /);
+    await passes(`${kind}, the signed window, its terms made by hand`, await withTerms(window), ctx(kind));
+  }
+});
+
+test('owner-signed: a notBefore of 0, a notAfter of 0, and a notAfter at or below notBefore are each refused by the window check; the signed window passes', async () => {
+  for (const kind of ['approve', 'grant'] as const) {
+    const rule = signed[kind];
+    const withWindow = async (after: number, before: number) =>
+      resigned(kind, { ...unsignedOf(rule), caveats: rule.delegation.caveats.map((c, i) => (i === 5 ? { ...c, terms: timestampTerms(BigInt(after), BigInt(before)) } : c)) });
+    const positive = /builder refuses this rule's parameters: .*notBefore and notAfter must be positive unix seconds/;
+    const ordered = /builder refuses this rule's parameters: .*notAfter must be after notBefore/;
+    await refused(`${kind}, notBefore 0`, await withWindow(0, NOT_AFTER), ctx(kind), positive);
+    await refused(`${kind}, notAfter 0`, await withWindow(NOT_BEFORE, 0), ctx(kind), positive);
+    await refused(`${kind}, notAfter = notBefore`, await withWindow(NOT_BEFORE, NOT_BEFORE), ctx(kind), ordered);
+    await refused(`${kind}, notAfter = notBefore - 1`, await withWindow(NOT_BEFORE, NOT_BEFORE - 1), ctx(kind), ordered);
+    await passes(`${kind}, the signed window`, await withWindow(NOT_BEFORE, NOT_AFTER), ctx(kind));
+  }
+});
+
+test("a grant whose grantSeconds puts its end at or before notAfter is refused by name; one second later passes", async () => {
+  const toNotAfter = NOT_AFTER - S;
+  const oneHourOne = await signGrantRule({ account, owner: owner.address, worker: WORKER, stakeCapUnits: C, grantSeconds: toNotAfter + 1, nowSeconds: S });
+  await passes('grant, the end one second after notAfter', oneHourOne, ctx('grant', { grantSeconds: toNotAfter + 1 }));
+  await refused('grant, the end at notAfter', oneHourOne, ctx('grant', { grantSeconds: toNotAfter }), new RegExp(`buildGrantDelegation: the grant's end must be after notAfter ${NOT_AFTER}, got ${NOT_AFTER}$`));
+  await refused('grant, the end before notAfter', oneHourOne, ctx('grant', { grantSeconds: toNotAfter - 1 }), new RegExp(`buildGrantDelegation: the grant's end must be after notAfter ${NOT_AFTER}, got ${NOT_AFTER - 1}$`));
+});
+
+// Another DelegationManager: a stand-in address, not a deployed contract.
+const OTHER_DELEGATION_MANAGER: Address = '0x00000000000000000000000000000000000000d1';
+
+test("a signature by the owner's key over another DelegationManager's domain is refused as another signer; the rule passes", async () => {
+  const key = fixtureKey('owner');
+  for (const kind of ['approve', 'grant'] as const) {
+    const rule = signed[kind];
+    const otherDomain = await signDelegation({ privateKey: key, delegation: unsignedOf(rule), delegationManager: OTHER_DELEGATION_MANAGER, chainId: POLYGON_CHAIN_ID });
+    const sameDomain = await signDelegation({ privateKey: key, delegation: unsignedOf(rule), delegationManager: environment.DelegationManager, chainId: POLYGON_CHAIN_ID });
+    await refused(`${kind}, another DelegationManager's domain`, { ...rule, delegation: { ...rule.delegation, signature: otherDomain } }, ctx(kind), /was signed by 0x[0-9a-fA-F]{40}, not the owner/);
+    await passes(`${kind}, the owner's key over this DelegationManager's domain`, { ...rule, delegation: { ...rule.delegation, signature: sameDomain } }, ctx(kind));
+  }
+});
+
+test('an allowance and a stake cap that differ, 20,000 and 10,000, in one context: each rule passes with its own value; exchanged, each is refused', async () => {
+  const approve20k = await signApproveRule({ account, owner: owner.address, worker: WORKER, amountUnits: UNEQUAL, nowSeconds: S });
+  const both = { worker: WORKER, environment, nowSeconds: NOW, accountFor, grantSeconds: THIRTY_DAYS };
+  const values = { ...both, allowanceUnits: UNEQUAL, stakeCapUnits: C };
+  const exchanged = { ...both, allowanceUnits: C, stakeCapUnits: UNEQUAL };
+  await passes('approve 20,000, the shared context', approve20k, { ...values, kind: 'approve' } as VerifySetupContext);
+  await passes('grant 10,000, the shared context', grant, { ...values, kind: 'grant' } as VerifySetupContext);
+  await refused('approve 20,000, the values exchanged', approve20k, { ...exchanged, kind: 'approve' } as VerifySetupContext, EXACT_CALLDATA_DIFFERS);
+  await refused('grant 10,000, the values exchanged', grant, { ...exchanged, kind: 'grant' } as VerifySetupContext, EXACT_CALLDATA_DIFFERS);
 });
 
 test('parseRule and serializeRule take the four kinds, and refuse any other by name', () => {

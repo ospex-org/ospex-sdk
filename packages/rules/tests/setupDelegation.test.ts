@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { getSmartAccountsEnvironment } from '@metamask/smart-accounts-kit';
-import { decodeFunctionData, type Address, type Hex } from 'viem';
+import { decodeFunctionData, erc20Abi, type Address, type Hex } from 'viem';
 import {
   ANY_DELEGATE,
   CLOCK_SKEW_SECONDS,
@@ -31,6 +31,10 @@ const THIRTY_DAYS = 2_592_000;
 const ENDS_AT = 1_799_888_400;
 const A = 10_000n;
 const C = 10_000n;
+// An allowance unequal to the stake cap C, so a value read from the wrong one is caught.
+const ALLOWANCE_ABOVE_C = 20_000n;
+// The builders' salt. They set none, so the Kit's default is theirs: one fixed value.
+const BUILDERS_SALT = '0x00';
 
 // Made by Foundry's cast, independent of viem, which the package uses, and frozen in vectors/setup.json with each
 // command beside its output.
@@ -110,6 +114,7 @@ function checkShape(d: Built, target: Address, selector: string, calldata: Hex) 
   assert.equal(d.delegate.toLowerCase(), WORKER);
   assert.equal(d.authority, `0x${'f'.repeat(64)}`, 'a root delegation');
   assert.equal(d.signature, '0x', 'unsigned: signing is a separate step');
+  assert.equal(d.salt, BUILDERS_SALT, "the builders' salt, the Kit's default 0x00");
   assert.equal(strip(caveatFor(d, 'AllowedTargetsEnforcer').terms), strip(target));
   assert.equal(strip(caveatFor(d, 'AllowedMethodsEnforcer').terms), strip(selector as Hex));
   assert.equal(strip(caveatFor(d, 'ValueLteEnforcer').terms), word(0n));
@@ -213,6 +218,38 @@ test('an inverted, zero or fractional window is refused; the smallest valid wind
     assert.throws(() => build({ notBefore: NOT_BEFORE + 0.5 }), /positive unix seconds/);
     assert.doesNotThrow(() => build({ notAfter: NOT_BEFORE + 1 }));
   }
+});
+
+test('a notBefore and notAfter above the safe-integer range are refused by name, with the values; the example pair is accepted', () => {
+  const big = Number.MAX_SAFE_INTEGER + 1;
+  const width = NOT_AFTER - NOT_BEFORE;
+  const builds: [string, (nb: number, na: number) => unknown][] = [
+    ['buildApproveDelegation', (nb, na) => buildApproveDelegation(approveArgs({ notBefore: nb, notAfter: na }))],
+    ['buildGrantDelegation', (nb, na) => buildGrantDelegation(grantArgs({ notBefore: nb, notAfter: na }))],
+  ];
+  for (const [fn, build] of builds) {
+    assert.throws(() => build(big, big + width), (e: Error) => {
+      assert.equal(e.message, `${fn}: notBefore must be a positive whole number of seconds, got ${big} (from ${ACCOUNT}, to ${WORKER}, notBefore ${big}, notAfter ${big + width})`);
+      return true;
+    }, `${fn}: MAX_SAFE_INTEGER + 1 is refused by name`);
+    assert.throws(() => build(big - width, big), (e: Error) => {
+      assert.equal(e.message, `${fn}: notAfter must be a positive whole number of seconds, got ${big} (from ${ACCOUNT}, to ${WORKER}, notBefore ${big - width}, notAfter ${big})`);
+      return true;
+    }, `${fn}: a safe notBefore with a notAfter above the range is refused by name`);
+    assert.doesNotThrow(() => build(NOT_BEFORE, NOT_AFTER), `${fn}: the example's safe pair is accepted`);
+  }
+});
+
+test('an allowance and a stake cap that differ, 20,000 and 10,000: the approve pins 20,000, the grant 10,000', () => {
+  const approve = buildApproveDelegation(approveArgs({ amountUnits: ALLOWANCE_ABOVE_C }));
+  const grant = buildGrantDelegation(grantArgs({ stakeCapUnits: C }));
+  const approved = decodeFunctionData({ abi: erc20Abi, data: caveatFor(approve, 'ExactCalldataEnforcer').terms });
+  assert.equal(approved.functionName, 'approve');
+  assert.equal(approved.args[0].toLowerCase(), BETTING_SET.positions.toLowerCase());
+  assert.equal(approved.args[1], ALLOWANCE_ABOVE_C, 'the approve pins the allowance, 20,000');
+  const granted = decodeFunctionData({ abi: bettingSetupAbi, data: caveatFor(grant, 'ExactCalldataEnforcer').terms });
+  assert.equal(granted.functionName, 'grantAgentAndRegisterCourier');
+  assert.equal(granted.args[1], C, 'the grant pins the stake cap, 10,000');
 });
 
 test('an open delegation and a self-delegation are refused; a distinct delegate is accepted', () => {
