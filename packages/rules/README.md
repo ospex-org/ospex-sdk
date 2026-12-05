@@ -1,6 +1,6 @@
 # @ospex/rules
 
-Builds and checks the two permissions an Ospex smart account signs so that a worker can place bets for it: a **top-up rule** and a **bet rule**. Both are [MetaMask Smart Accounts Kit](https://github.com/MetaMask/smart-accounts-kit) delegations on Polygon (chain 137), each to one named worker address. The package builds them, signs them through the account you pass in, and checks them. It never sends a transaction. It also hashes and signs the v3 order and the courier's stop (below).
+Builds and checks the four permissions an Ospex smart account signs so that a worker can place bets for it: a **top-up rule**, a **bet rule**, and the two setup rules, **approve** and **grant**. Each is a [MetaMask Smart Accounts Kit](https://github.com/MetaMask/smart-accounts-kit) delegation on Polygon (chain 137), to one named worker address. The package builds them, signs them through the account you pass in, and checks them. It never sends a transaction. It also hashes and signs the v3 order and the courier's stop (below).
 
 ## What each rule permits
 
@@ -47,7 +47,7 @@ The app that asks the account to sign uses `signTopUpRule` and `signBetRule`. Th
 From the GitHub release (the package is not on npm):
 
 ```sh
-yarn add https://github.com/ospex-org/ospex-sdk/releases/download/rules-v0.2.0/ospex-rules-0.2.0.tgz
+yarn add https://github.com/ospex-org/ospex-sdk/releases/download/rules-v0.3.0/ospex-rules-0.3.0.tgz
 ```
 
 ## Signing

@@ -7,10 +7,13 @@ import {
 import { encodeFunctionData, erc20Abi, isAddress, isAddressEqual, type Address, type Hex } from 'viem';
 import {
   APPROVE_SELECTOR,
+  BETTING_SET,
+  GRANT_AND_REGISTER_SELECTOR,
   MATCHING_MODULE,
   MATCH_COMMITMENT_SELECTOR,
   POSITION_MODULE,
   USDC,
+  bettingSetupAbi,
 } from './protocol.js';
 
 // The Kit reports each createDelegation / toMetaMaskSmartAccount call (function
@@ -180,6 +183,159 @@ export function buildTopUpDelegation(args: TopUpDelegationArgs) {
       targets: [USDC],
       selectors: [APPROVE_SELECTOR],
       exactCalldata: { calldata: topUpCalldata(amountUnits) },
+    },
+    caveats: [
+      { type: CaveatType.LimitedCalls, limit: 1 },
+      { type: CaveatType.Timestamp, afterThreshold: notBefore, beforeThreshold: notAfter },
+    ],
+  });
+}
+
+/** The largest uint256: the most an allowance or a stake cap can be. */
+const UINT256_MAX = 2n ** 256n - 1n;
+
+export interface ApproveDelegationArgs extends RuleParties {
+  /** The allowance to set on the betting set's positions contract, in USDC base units (6 decimals). */
+  amountUnits: bigint;
+}
+
+export interface GrantDelegationArgs extends RuleParties {
+  /** The most one order the agent signs may stake, in USDC base units (6 decimals). */
+  stakeCapUnits: bigint;
+  /**
+   * How long the grant lasts, in seconds, counted from the second the
+   * permission was signed. That second is `notBefore + CLOCK_SKEW_SECONDS`,
+   * as `ruleWindow` makes the window, so the grant's end is
+   * `notBefore + CLOCK_SKEW_SECONDS + grantSeconds`, and a checker that knows
+   * `grantSeconds` rebuilds it to the second.
+   */
+  grantSeconds: number;
+}
+
+function checkUnits(fn: string, name: string, units: unknown): asserts units is bigint {
+  if (typeof units !== 'bigint' || units <= 0n || units > UINT256_MAX) {
+    throw new Error(`${fn}: ${name} must be a positive bigint of USDC base units that fits a uint256, got ${String(units)}`);
+  }
+}
+
+function checkSeconds(fn: string, name: string, seconds: unknown): asserts seconds is number {
+  if (typeof seconds !== 'number' || !Number.isSafeInteger(seconds) || seconds <= 0) {
+    throw new Error(`${fn}: ${name} must be a positive whole number of seconds, got ${String(seconds)}`);
+  }
+}
+
+/**
+ * The party and window checks of the other builders, with the setup window: an
+ * hour after signing plus the minute of back-dating, as the top-up rule has.
+ * Both bounds must also be whole seconds in the safe-integer range. A refusal
+ * carries the values it judged.
+ */
+function checkSetupParties(fn: string, args: RuleParties) {
+  try {
+    checkParties(fn, args, MAX_TOP_UP_WINDOW_SECONDS);
+    checkSeconds(fn, 'notBefore', args.notBefore);
+    checkSeconds(fn, 'notAfter', args.notAfter);
+  } catch (error) {
+    const { from, to, notBefore, notAfter } = args;
+    throw new Error(
+      `${(error as Error).message} (from ${String(from)}, to ${String(to)}, notBefore ${String(notBefore)}, notAfter ${String(notAfter)})`,
+    );
+  }
+}
+
+/**
+ * The calldata the approve permission pins: USDC's approve(positions, amount),
+ * the spender being the betting set's positions contract. The spender is fixed
+ * here and is not a parameter.
+ */
+export function approveCalldata(amountUnits: bigint): Hex {
+  checkUnits('approveCalldata', 'the amount', amountUnits);
+  return encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [BETTING_SET.positions, amountUnits] });
+}
+
+/**
+ * The calldata the grant permission pins: the matching contract's
+ * grantAgentAndRegisterCourier(agent, stakeCap, endsAt, [], relay). The list
+ * of lines is always empty, so the grant covers every market, and the courier
+ * is always the betting set's relay. Neither is a parameter.
+ */
+export function grantCalldata(agent: Address, stakeCapUnits: bigint, endsAt: number): Hex {
+  if (typeof agent !== 'string' || !isAddress(agent)) {
+    throw new Error(`grantCalldata: the agent must be an address, got ${String(agent)}`);
+  }
+  checkUnits('grantCalldata', 'the stake cap', stakeCapUnits);
+  checkSeconds('grantCalldata', 'the end', endsAt);
+  return encodeFunctionData({
+    abi: bettingSetupAbi,
+    functionName: 'grantAgentAndRegisterCourier',
+    args: [agent, stakeCapUnits, BigInt(endsAt), [], BETTING_SET.relay],
+  });
+}
+
+/**
+ * The one-use approve permission: the delegate may call
+ * USDC.approve(positions, amount) with exactly that calldata, value 0, once,
+ * within the window. Run, it sets the account's allowance to the betting set's
+ * positions contract.
+ *
+ * Function-call scope (USDC, approve, value 0, exact calldata), plus
+ * limited-calls 1 and the timestamp window. Builds only; nothing signs here.
+ */
+export function buildApproveDelegation(args: ApproveDelegationArgs) {
+  const fn = 'buildApproveDelegation';
+  checkSetupParties(fn, args);
+  const { environment, from, to, notBefore, notAfter, amountUnits } = args;
+  checkUnits(fn, 'the amount', amountUnits);
+  return createDelegation({
+    environment,
+    from,
+    to,
+    scope: {
+      type: ScopeType.FunctionCall,
+      targets: [USDC],
+      selectors: [APPROVE_SELECTOR],
+      exactCalldata: { calldata: approveCalldata(amountUnits) },
+    },
+    caveats: [
+      { type: CaveatType.LimitedCalls, limit: 1 },
+      { type: CaveatType.Timestamp, afterThreshold: notBefore, beforeThreshold: notAfter },
+    ],
+  });
+}
+
+/**
+ * The one-use grant permission: the delegate may call the betting set's
+ * matching contract's grantAgentAndRegisterCourier(delegate, stakeCap, endsAt,
+ * [], relay) with exactly that calldata, value 0, once, within the window. Run,
+ * it names the delegate the account's agent, every market and at most
+ * `stakeCapUnits` an order, until `endsAt`, and registers the relay as the
+ * account's courier.
+ *
+ * The agent is always the delegate, `to`. The end is the signing second
+ * (`notBefore + CLOCK_SKEW_SECONDS`) plus `grantSeconds`, and must be after
+ * `notAfter`. Function-call scope (matching, the one method, value 0, exact
+ * calldata), plus limited-calls 1 and the timestamp window. Builds only;
+ * nothing signs here.
+ */
+export function buildGrantDelegation(args: GrantDelegationArgs) {
+  const fn = 'buildGrantDelegation';
+  checkSetupParties(fn, args);
+  const { environment, from, to, notBefore, notAfter, stakeCapUnits, grantSeconds } = args;
+  checkUnits(fn, 'the stake cap', stakeCapUnits);
+  checkSeconds(fn, 'grantSeconds', grantSeconds);
+  const endsAt = notBefore + CLOCK_SKEW_SECONDS + grantSeconds;
+  if (!Number.isSafeInteger(endsAt) || endsAt <= notAfter) {
+    throw new Error(`${fn}: the grant's end must be after notAfter ${notAfter}, got ${endsAt}`);
+  }
+  return createDelegation({
+    environment,
+    from,
+    to,
+    scope: {
+      type: ScopeType.FunctionCall,
+      targets: [BETTING_SET.matching],
+      selectors: [GRANT_AND_REGISTER_SELECTOR],
+      exactCalldata: { calldata: grantCalldata(to, stakeCapUnits, endsAt) },
     },
     caveats: [
       { type: CaveatType.LimitedCalls, limit: 1 },
