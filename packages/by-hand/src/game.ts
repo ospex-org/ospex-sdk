@@ -3,7 +3,7 @@
 // request. Text from the chain is shown only after render.ts's check; a name that fails is never changed to pass.
 
 import type { Address } from 'viem';
-import { Unexpected, isRevert, revertIs, type Block, type Node } from './chain.js';
+import { Unexpected, isRevert, revertIs, type At, type Block, type Node } from './chain.js';
 import { Halt, type Context } from './context.js';
 import { checkText, dayTime, say, usdc, type Protected } from './render.js';
 import { COIN_ABI, GAMES_ABI, MATCHING_ABI, type BettingSet } from './set.js';
@@ -29,7 +29,7 @@ export interface Prechecked {
 type Identity = readonly [string, string, string, bigint, readonly unknown[]];
 
 /** The game's names, checked for the screen. */
-export async function readIdentity(ctx: Context, node: Node, set: BettingSet, id: bigint, at: bigint | 'latest', secrets: Protected) {
+export async function readIdentity(ctx: Context, node: Node, set: BettingSet, id: bigint, at: At, secrets: Protected) {
   const [league, home, away] = await node.view<Identity>(GAMES_ABI, set.games, 'getGameIdentity', [id], at);
   for (const text of [league, home, away]) {
     if (!checkText(ctx, text, secrets)) throw new Unexpected('getGameIdentity');
@@ -37,18 +37,21 @@ export async function readIdentity(ctx: Context, node: Node, set: BettingSet, id
   return { league: league.toUpperCase(), home, away };
 }
 
-/** The game's status: K1, K2 or K4 stop; 2 and 3 go on. */
-async function readStatus(ctx: Context, node: Node, set: BettingSet, id: bigint, at: bigint): Promise<void> {
+/** The game's status number at `at`; null for a game the games set does not hold: its refusal UnknownGame, or status 0. */
+export async function readGameStatus(node: Node, set: BettingSet, id: bigint, at: At): Promise<number | null> {
   const status = await node.call<number>(GAMES_ABI, set.games, 'getGameStatus', [id], at);
   if (isRevert(status)) {
-    if (revertIs(status, GAMES_ABI, 'OspexGames__UnknownGame', [id])) {
-      say(ctx, K1(id.toString()));
-      throw new Halt(1);
-    }
+    if (revertIs(status, GAMES_ABI, 'OspexGames__UnknownGame', [id])) return null;
     throw new Unexpected('getGameStatus');
   }
   const s = Number(status);
-  if (s === 0) {
+  return s === 0 ? null : s;
+}
+
+/** The game's status: K1, K2 or K4 stop; 2 and 3 go on. */
+async function readStatus(ctx: Context, node: Node, set: BettingSet, id: bigint, at: bigint): Promise<void> {
+  const s = await readGameStatus(node, set, id, at);
+  if (s === null) {
     say(ctx, K1(id.toString()));
     throw new Halt(1);
   }

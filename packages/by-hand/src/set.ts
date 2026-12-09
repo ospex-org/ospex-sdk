@@ -60,6 +60,38 @@ export const COIN_ABI = parseAbi([
   'function decimals() view returns (uint8)',
 ]);
 
+/**
+ * The markets contract's calls and refusals, from src/betting/IOspexMarkets.sol and src/betting/OspexMarkets.sol in
+ * the public ospex-org/ospex-contracts-v2 repository. A market's status and outcome are its enums' numbers.
+ */
+export const MARKETS_ABI = parseAbi([
+  'function getMarketId(uint256 gameId, address scorer, int32 lineTicks) view returns (uint256)',
+  'function getMarket(uint256 marketId) view returns ((uint256 gameId, address scorer, int32 lineTicks, uint8 status, uint8 outcome))',
+  'function settleMarket(uint256 marketId)',
+  'error OspexMarkets__AlreadySettled(uint256 marketId)',
+  'error OspexMarkets__UnknownMarket(uint256 marketId)',
+  'error OspexMarkets__GameNotEnded(uint256 gameId, uint8 status)',
+]);
+
+/**
+ * The positions contract's calls and refusals, from src/betting/IOspexPositions.sol and src/betting/OspexPositions.sol
+ * in the public ospex-org/ospex-contracts-v2 repository. A side is its enum's number.
+ */
+export const POSITIONS_ABI = parseAbi([
+  'function getPosition(uint256 marketId, address user, uint8 side) view returns ((uint256 risk, uint256 profit, uint8 side, bool claimed))',
+  'function claimPosition(uint256 marketId, uint8 side) returns (uint256 payout)',
+  'error OspexPositions__NotSettled(uint256 marketId)',
+  'error OspexPositions__AlreadyClaimed()',
+  'error OspexPositions__NoPayout()',
+  'error OspexPositions__MarketShort(uint256 marketId, uint256 asked, uint256 total)',
+]);
+
+/** The games set's score read, from src/games/IOspexGames.sol in the public ospex-org/ospex-contracts-v2 repository. */
+export const GAME_SCORES_ABI = parseAbi(['function getGameScores(uint256 gameId) view returns (uint32 homeScore, uint32 awayScore)']);
+
+/** The coin's Transfer event, the ERC-20 standard's. */
+export const TRANSFER_ABI = parseAbi(['event Transfer(address indexed from, address indexed to, uint256 value)']);
+
 export const MODULE_TYPES = {
   markets: keccak256(toBytes('MARKET_MODULE')),
   positions: keccak256(toBytes('POSITION_MODULE')),

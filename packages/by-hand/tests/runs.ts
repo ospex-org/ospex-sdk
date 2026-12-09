@@ -4,11 +4,40 @@
 
 import { packNonce, type OspexOrder } from '@ospex/rules';
 import type { Hex } from 'viem';
-import { example, keystoresFlag, BETTOR_LABEL, GAME, MAKER, MAKER_LABEL, SET, START, type Example } from './example.js';
-import { fakeOrderHash } from './fake-chain.js';
+import { example, keystoresFlag, BETTOR, BETTOR_LABEL, GAME, MAKER, MAKER_LABEL, SET, START, type Example } from './example.js';
+import { SOURCE, fakeOrderHash, positionKey, type SentTransaction } from './fake-chain.js';
 import { record, wireOrder, wireQuote } from './fake-courier.js';
 import type { Reply } from './server.js';
 import { command, type World } from './world.js';
+
+export interface Mining {
+  /** Mines each send a few blocks after the head, with this status. */
+  status?: 0 | 1;
+  /** Called after a send is mined: a test changes what the chain then reads. */
+  after?: (tx: SentTransaction) => void;
+  /** Whether sleeps make the mined block final (true by default). */
+  finalize?: (w: World) => boolean;
+}
+
+/** Mines each send and, on the following waits, makes its block final. */
+export function mining(e: Example, m: Mining = {}): (w: World) => void {
+  const mined: bigint[] = [];
+  e.chain.onSend = (tx) => {
+    const top = e.chain.blocks.get(e.chain.latest)!;
+    const b = e.chain.block(top.number + 5n, top.timestamp + 10n);
+    e.chain.head(b.number, b.timestamp);
+    e.chain.mine(tx, b, m.status ?? 1);
+    mined.push(b.number);
+    m.after?.(tx);
+  };
+  return (w) => {
+    const last = mined[mined.length - 1];
+    if (last === undefined || e.chain.finalized >= last) return;
+    if (m.finalize !== undefined && !m.finalize(w)) return;
+    const top = e.chain.blocks.get(e.chain.latest)!;
+    e.chain.final(last + 7n, top.timestamp + 14n);
+  };
+}
 
 /** Runs a test body with a fresh example, stopped after. */
 export async function withExample(body: (e: Example) => Promise<void>): Promise<void> {
@@ -35,6 +64,34 @@ export const quoteArgs = (e: Example, extra: readonly string[] = []): string[] =
   ...keystoresFlag(e),
   ...extra,
 ];
+
+/** The settle and claim example's market: number 7, the moneyline on game 431, so the two numbers differ. */
+export const MARKET = 7n;
+
+/**
+ * Game 431 scored, 118 to 112 for the home team (made up), and its moneyline market 7 open, settling to Home (2). The
+ * bettor holds the home side, risk 10000 and profit 10000, and its claim pays 20000.
+ */
+export function scoredGame(e: Example): void {
+  const game = e.chain.games.get(GAME)!;
+  game.status = SOURCE.scored;
+  game.scores = [118, 112];
+  e.chain.markets.set(MARKET, { gameId: GAME, scorer: SET.moneyline, lineTicks: 0, status: SOURCE.open, outcome: SOURCE.none, settlesTo: SOURCE.home });
+  e.chain.positions.set(positionKey(MARKET, BETTOR.address, 0), { risk: 10_000n, profit: 10_000n, side: 0, claimed: false, payout: 20_000n });
+}
+
+/** Market 7 closed with this outcome, as a settle leaves it. */
+export function settled(e: Example, outcome: number): void {
+  const m = e.chain.markets.get(MARKET)!;
+  m.status = SOURCE.closed;
+  m.outcome = outcome;
+}
+
+/** The example's settle, by the bettor. */
+export const settleArgs = (e: Example, game = '431'): string[] => ['settle', BETTOR_LABEL, '--game', game, ...keystoresFlag(e)];
+
+/** The example's claim, by the bettor, on one team. */
+export const claimArgs = (e: Example, team: 'home' | 'away' = 'home', game = '431'): string[] => ['claim', BETTOR_LABEL, '--game', game, '--team', team, ...keystoresFlag(e)];
 
 /** The example's bet: the home team at +149, stake 0.01. */
 export const betArgs = (e: Example, extra: readonly string[] = [], price = '+149', stake = '0.01'): string[] => [

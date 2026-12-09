@@ -33,7 +33,9 @@ export type Args =
   | ({ command: 'quote' } & Priced)
   | ({ command: 'bet' } & Priced)
   | { command: 'record'; hash: Hex; follow: boolean }
-  | { command: 'stop'; label: string; hash: Hex; odds: Odds; keystores: string | undefined };
+  | { command: 'stop'; label: string; hash: Hex; odds: Odds; keystores: string | undefined }
+  | { command: 'settle'; label: string; game: bigint; keystores: string | undefined }
+  | { command: 'claim'; label: string; game: bigint; team: 'home' | 'away'; keystores: string | undefined };
 
 const FLAGS: Record<string, readonly string[]> = {
   setup: ['keystores'],
@@ -41,8 +43,12 @@ const FLAGS: Record<string, readonly string[]> = {
   bet: ['game', 'team', 'price', 'stake', 'odds', 'keystores'],
   record: ['follow'],
   stop: ['odds', 'keystores'],
+  settle: ['game', 'keystores'],
+  claim: ['game', 'team', 'keystores'],
 };
-const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2 };
+const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1 };
+/** The commands line each command's own argument refusals print: A8 names the first five commands, A10 all seven. */
+const COMMANDS_LINE: Record<string, string> = { setup: W.A8, quote: W.A8, bet: W.A8, record: W.A8, stop: W.A8, settle: W.A10, claim: W.A10 };
 const BOOLEAN = new Set(['follow']);
 const HASH = /^0x[0-9a-fA-F]{64}$/;
 const UINT256_MAX = 2n ** 256n - 1n;
@@ -55,12 +61,24 @@ export function parseStake(text: string): bigint | null {
   return units > 0n && units <= UINT256_MAX ? units : null;
 }
 
+/** --game: a game's number, above zero and within uint256; or null. */
+function gameNumber(text: string | undefined): bigint | null {
+  if (text === undefined || !/^[0-9]{1,78}$/.test(text) || BigInt(text) === 0n || BigInt(text) > UINT256_MAX) return null;
+  return BigInt(text);
+}
+
+/** --team: home or away; or null. */
+function teamName(text: string | undefined): 'home' | 'away' | null {
+  return text === 'home' || text === 'away' ? text : null;
+}
+
 export type Parsed = { ok: true; args: Args } | { ok: false; line: string };
 
 /** Every argument, checked before anything is read. */
 export function parseArgs(argv: readonly string[]): Parsed {
   const command = argv[0];
-  if (command === undefined || !Object.hasOwn(FLAGS, command)) return { ok: false, line: W.A8 };
+  if (command === undefined || !Object.hasOwn(FLAGS, command)) return { ok: false, line: W.A10 };
+  const usage = COMMANDS_LINE[command] as string;
   const allowed = FLAGS[command] as readonly string[];
   const flags = new Map<string, string | true>();
   const positionals: string[] = [];
@@ -69,7 +87,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     const token = argv[i] as string;
     if (token.startsWith('--')) {
       const name = token.slice(2);
-      if (!allowed.includes(name) || flags.has(name) || missingValue.has(name)) return { ok: false, line: W.A8 };
+      if (!allowed.includes(name) || flags.has(name) || missingValue.has(name)) return { ok: false, line: usage };
       if (BOOLEAN.has(name)) {
         flags.set(name, true);
         continue;
@@ -85,8 +103,8 @@ export function parseArgs(argv: readonly string[]): Parsed {
     }
     positionals.push(token);
   }
-  if (positionals.length > (POSITIONALS[command] as number)) return { ok: false, line: W.A8 };
-  if (missingValue.has('keystores')) return { ok: false, line: W.A8 };
+  if (positionals.length > (POSITIONALS[command] as number)) return { ok: false, line: usage };
+  if (missingValue.has('keystores')) return { ok: false, line: usage };
   const text = (name: string): string | undefined => {
     const v = flags.get(name);
     return typeof v === 'string' ? v : undefined;
@@ -94,7 +112,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
 
   if (command === 'record') {
     const hash = positionals[0];
-    if (hash === undefined || !HASH.test(hash)) return { ok: false, line: W.A8 };
+    if (hash === undefined || !HASH.test(hash)) return { ok: false, line: usage };
     return { ok: true, args: { command, hash: hash.toLowerCase() as Hex, follow: flags.get('follow') === true } };
   }
 
@@ -104,18 +122,27 @@ export function parseArgs(argv: readonly string[]): Parsed {
 
   if (command === 'setup') return { ok: true, args: { command, label, keystores } };
 
+  if (command === 'settle' || command === 'claim') {
+    const game = gameNumber(text('game'));
+    if (game === null) return { ok: false, line: W.A6 };
+    if (command === 'settle') return { ok: true, args: { command, label, game, keystores } };
+    const team = teamName(text('team'));
+    if (team === null) return { ok: false, line: W.A5 };
+    return { ok: true, args: { command, label, game, team, keystores } };
+  }
+
   const oddsText = text('odds');
   if (command === 'stop') {
     const hash = positionals[1];
-    if (hash === undefined || !HASH.test(hash)) return { ok: false, line: W.A8 };
+    if (hash === undefined || !HASH.test(hash)) return { ok: false, line: usage };
     if (missingValue.has('odds') || (oddsText !== undefined && oddsText !== 'american' && oddsText !== 'decimal')) return { ok: false, line: W.A9 };
     return { ok: true, args: { command, label, hash: hash.toLowerCase() as Hex, odds: (oddsText ?? 'american') as Odds, keystores } };
   }
 
-  const gameText = text('game');
-  if (gameText === undefined || !/^[0-9]{1,78}$/.test(gameText) || BigInt(gameText) === 0n || BigInt(gameText) > UINT256_MAX) return { ok: false, line: W.A6 };
-  const team = text('team');
-  if (team !== 'home' && team !== 'away') return { ok: false, line: W.A5 };
+  const game = gameNumber(text('game'));
+  if (game === null) return { ok: false, line: W.A6 };
+  const team = teamName(text('team'));
+  if (team === null) return { ok: false, line: W.A5 };
   if (missingValue.has('odds') || (oddsText !== undefined && oddsText !== 'american' && oddsText !== 'decimal')) return { ok: false, line: W.A9 };
   const odds: Odds = oddsText === 'decimal' ? 'decimal' : 'american';
   const priceText = text('price');
@@ -132,7 +159,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
   const stakeText = text('stake');
   const stake = stakeText === undefined ? null : parseStake(stakeText);
   if (stake === null) return { ok: false, line: W.A4 };
-  const priced: Priced = { label, game: BigInt(gameText), team, typed, odds, stake, keystores };
+  const priced: Priced = { label, game, team, typed, odds, stake, keystores };
   return { ok: true, args: command === 'quote' ? { command, ...priced } : { command: 'bet', ...priced } };
 }
 
@@ -233,6 +260,11 @@ export function openCourier(ctx: Context): Courier {
 
 let current: RunState | null = null;
 
+/** Whether a command is one that sends a transaction. */
+function isSender(command: Args['command']): command is W.Sender {
+  return command === 'setup' || command === 'settle' || command === 'claim';
+}
+
 /** What E1 adds: the record to read, or the transaction to reconcile. */
 function e1Lines(run: RunState | null): string[] {
   const lines = [W.E1];
@@ -273,17 +305,28 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
         const { stop } = await import('./stop.js');
         return await stop(ctx, state, args);
       }
+      case 'settle': {
+        const { settle } = await import('./settle.js');
+        return await settle(ctx, state, args);
+      }
+      case 'claim': {
+        const { claim } = await import('./claim.js');
+        return await claim(ctx, state, args);
+      }
     }
   } catch (err) {
-    return ending(ctx, state, err);
+    return ending(ctx, state, err, args.command);
   }
 }
 
-/** How a command that threw ends: the printed lines, then the code. No error's own text is ever printed. */
-export function ending(ctx: Context, state: RunState, err: unknown): number {
+/**
+ * How a command that threw ends: the printed lines, then the code. No error's own text is ever printed. `command` is
+ * the one that ran: a command that sent a transaction is named in S17.
+ */
+export function ending(ctx: Context, state: RunState, err: unknown, command: Args['command']): number {
   if (err instanceof Halt) return err.code;
   if (err instanceof Interrupted) {
-    if (state.sentTransaction !== null) say(ctx, W.S17(state.sentTransaction));
+    if (state.sentTransaction !== null && isSender(command)) say(ctx, W.S17(state.sentTransaction, command));
     else if ((state.posted || state.following) && state.knownHash !== null) say(ctx, W.B18(state.knownHash));
     return 130;
   }
