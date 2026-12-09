@@ -11,6 +11,7 @@ import { command, world } from './world.js';
 const HASH = `0x${'ab'.repeat(32)}`;
 const PRICED = ['--game', '431', '--team', 'home', '--price', '+150', '--stake', '0.03'];
 const swap = (from: string, to: string): string[] => PRICED.map((v) => (v === from ? to : v));
+const CLAIMED = ['--game', '431', '--team', 'home'];
 
 /** Runs the arguments with no settings: an argument refusal prints its line; arguments that pass reach A1. */
 async function screen(argv: string[]): Promise<{ code: number; out: string }> {
@@ -21,8 +22,9 @@ async function screen(argv: string[]): Promise<{ code: number; out: string }> {
 
 describe('arguments', () => {
   const cases: Array<{ name: string; refuse: string[]; line: string; pass: string[] }> = [
-    { name: 'no command', refuse: [], line: W.A8, pass: ['record', HASH] },
-    { name: 'an unknown command', refuse: ['quotes', 'x'], line: W.A8, pass: ['quote', 'x', ...PRICED] },
+    { name: 'no command', refuse: [], line: W.A10, pass: ['record', HASH] },
+    { name: 'an unknown command', refuse: ['quotes', 'x'], line: W.A10, pass: ['quote', 'x', ...PRICED] },
+    { name: 'a command misspelled', refuse: ['settles', 'x', '--game', '431'], line: W.A10, pass: ['settle', 'x', '--game', '431'] },
     { name: 'an unknown flag', refuse: ['quote', 'x', ...PRICED, '--yes'], line: W.A8, pass: ['quote', 'x', ...PRICED] },
     { name: 'a flag given twice', refuse: ['quote', 'x', ...PRICED, '--team', 'away'], line: W.A8, pass: ['quote', 'x', ...PRICED] },
     { name: 'an extra argument', refuse: ['setup', 'x', 'y'], line: W.A8, pass: ['setup', 'x'] },
@@ -44,6 +46,15 @@ describe('arguments', () => {
     { name: 'a stake with five places', refuse: ['quote', 'x', ...swap('0.03', '0.00001')], line: W.A4, pass: ['quote', 'x', ...swap('0.03', '0.0001')] },
     { name: 'a stake of zero', refuse: ['quote', 'x', ...swap('0.03', '0')], line: W.A4, pass: ['quote', 'x', ...PRICED] },
     { name: 'no stake', refuse: ['quote', 'x', '--game', '431', '--team', 'home', '--price', '+150'], line: W.A4, pass: ['quote', 'x', ...PRICED] },
+    { name: 'a flag settle does not take', refuse: ['settle', 'x', '--game', '431', '--team', 'home'], line: W.A10, pass: ['settle', 'x', '--game', '431'] },
+    { name: 'a flag claim does not take', refuse: ['claim', 'x', ...CLAIMED, '--stake', '0.01'], line: W.A10, pass: ['claim', 'x', ...CLAIMED] },
+    { name: 'a market or an address where the label goes', refuse: ['claim', 'x', '7', ...CLAIMED], line: W.A10, pass: ['claim', 'x', ...CLAIMED] },
+    { name: 'a settle with no label', refuse: ['settle', '--game', '431'], line: W.A7, pass: ['settle', 'x', '--game', '431'] },
+    { name: 'a settle with no game', refuse: ['settle', 'x'], line: W.A6, pass: ['settle', 'x', '--game', '431'] },
+    { name: 'a settle game of zero', refuse: ['settle', 'x', '--game', '0'], line: W.A6, pass: ['settle', 'x', '--game', '1'] },
+    { name: 'a claim game that is not digits', refuse: ['claim', 'x', '--game', '0x1af', '--team', 'home'], line: W.A6, pass: ['claim', 'x', ...CLAIMED] },
+    { name: 'a claim with no team', refuse: ['claim', 'x', '--game', '431'], line: W.A5, pass: ['claim', 'x', ...CLAIMED] },
+    { name: 'a claim team that is neither', refuse: ['claim', 'x', '--game', '431', '--team', 'A'], line: W.A5, pass: ['claim', 'x', '--game', '431', '--team', 'away'] },
   ];
   for (const c of cases) {
     it(`refuses ${c.name} before reading anything, and the corrected arguments pass`, async () => {
@@ -84,5 +95,25 @@ describe('arguments', () => {
     assert.equal(parseArgs(['record', HASH, '--keystores', 'k']).ok, false);
     assert.ok(parseArgs(['setup', 'x', '--keystores', 'k']).ok);
     assert.equal(parseArgs(['setup', 'x', '--follow']).ok, false);
+    assert.ok(parseArgs(['settle', 'x', '--game', '431', '--keystores', 'k']).ok);
+    assert.ok(parseArgs(['claim', 'x', ...CLAIMED, '--keystores', 'k']).ok);
+    assert.equal(parseArgs(['claim', 'x', ...CLAIMED, '--follow']).ok, false);
   });
+
+  it('gives settle its label and game, and claim its label, game and team', () => {
+    assert.deepEqual(parseArgs(['settle', 'ospex-test-bettor', '--game', '1003']), { ok: true, args: { command: 'settle', label: 'ospex-test-bettor', game: 1003n, keystores: undefined } });
+    assert.deepEqual(parseArgs(['claim', 'b', '--team', 'away', '--game', '12345678901234567890', '--keystores', 'k']), {
+      ok: true,
+      args: { command: 'claim', label: 'b', game: 12_345_678_901_234_567_890n, team: 'away', keystores: 'k' },
+    });
+  });
+
+  it("prints A8, word for word, for the argument refusals of setup, quote, bet, record and stop", () => {
+    assert.equal(W.A8, "Commands: setup, quote, bet, record, stop. The package's README shows each one.");
+    for (const argv of [['setup', 'x', 'y'], ['quote', 'x', ...PRICED, '--yes'], ['bet', 'x', ...PRICED, '--keystores'], ['record', '0x1234'], ['stop', 'x', `${HASH}0`]]) {
+      assert.deepEqual(parseArgs(argv), { ok: false, line: W.A8 }, argv.join(' '));
+    }
+    assert.equal(W.A10, "Commands: setup, quote, bet, record, stop, settle, claim. The package's README shows each one.");
+  });
+
 });

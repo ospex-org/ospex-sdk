@@ -8,40 +8,11 @@ import { decodeFunctionData, encodeFunctionData, getAddress, keccak256, toHex, t
 import * as W from '../src/words.js';
 import { MAKER, MAKER_LABEL, PASSWORD, SET, STRANGER, keystoresFlag, type Example } from './example.js';
 import { FAKE_ABI, type SentTransaction } from './fake-chain.js';
-import { rawSends, runWith, withExample } from './runs.js';
+import { mining, rawSends, runWith, withExample } from './runs.js';
 import type { World } from './world.js';
 
 const GWEI = 1_000_000_000n;
 const POL = 10n ** 18n;
-
-interface Mining {
-  /** Mines each send a few blocks after the head, with this status. */
-  status?: 0 | 1;
-  /** Called after a send is mined: a test changes what the chain then reads. */
-  after?: (tx: SentTransaction) => void;
-  /** Whether sleeps make the mined block final (true by default). */
-  finalize?: (w: World) => boolean;
-}
-
-/** Mines each send and, on the following waits, makes its block final. */
-function mining(e: Example, m: Mining = {}): (w: World) => void {
-  const mined: bigint[] = [];
-  e.chain.onSend = (tx) => {
-    const top = e.chain.blocks.get(e.chain.latest)!;
-    const b = e.chain.block(top.number + 5n, top.timestamp + 10n);
-    e.chain.head(b.number, b.timestamp);
-    e.chain.mine(tx, b, m.status ?? 1);
-    mined.push(b.number);
-    m.after?.(tx);
-  };
-  return (w) => {
-    const last = mined[mined.length - 1];
-    if (last === undefined || e.chain.finalized >= last) return;
-    if (m.finalize !== undefined && !m.finalize(w)) return;
-    const top = e.chain.blocks.get(e.chain.latest)!;
-    e.chain.final(last + 7n, top.timestamp + 14n);
-  };
-}
 
 function fresh(e: Example, values: Partial<{ pol: bigint; coin: bigint; allowance: bigint; registered: boolean; nonce: bigint }> = {}): void {
   e.chain.account(MAKER.address, { pol: POL / 2n, coin: 50_000n, allowance: 0n, registered: false, nonce: 4n, ...values });
@@ -64,6 +35,13 @@ const approval = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('setup', () => {
+  it('prints its three send sentences naming setup, word for word', () => {
+    const h = `0x${'cd'.repeat(32)}`;
+    assert.equal(W.S15(h, '98,321,562', 'setup'), `Transaction ${h} is in a final block 98,321,562, and the chain refused it. Only this transaction's fee was spent. Reconcile this receipt before any new setup send.`);
+    assert.equal(W.S16(h, 'setup'), `The node gave no clear answer to the send. Transaction ${h} may be on its way. Do not send again. Reconcile this transaction read-only before another setup run.`);
+    assert.equal(W.S17(h, 'setup'), `Stopped waiting. Transaction ${h} may still land. Reconcile this transaction read-only before another setup run.`);
+  });
+
   it('sends the approval and the registration once each, with the calldata of the verified set', async () => {
     await withExample(async (e) => {
       fresh(e);
@@ -182,9 +160,9 @@ describe('setup', () => {
           const { code, out } = await runWith(e, [PASSWORD, 'yes', 'yes'], args(e));
           assert.equal(code, 2, out);
           const hash = (out.match(/Prepared transaction (0x[0-9a-f]{64})\./) as RegExpMatchArray)[1] as Hex;
-          assert.ok(out.endsWith(`${W.S10a(hash)}\n${W.S16(hash)}\n`), out);
+          assert.ok(out.endsWith(`${W.S10a(hash)}\n${W.S16(hash, 'setup')}\n`), out);
           assert.equal(rawSends(e), 1);
-          assert.equal(/ospex-by-hand setup|[Rr]un setup/.test(W.S16(hash)), false);
+          assert.equal(/ospex-by-hand setup|[Rr]un setup/.test(W.S16(hash, 'setup')), false);
         });
       });
     }
@@ -197,7 +175,7 @@ describe('setup', () => {
       const { code, out } = await runWith(e, [PASSWORD, 'yes'], args(e), { onSleep: (w) => finalize(w) });
       assert.equal(code, 1, out);
       const hash = e.chain.sends[0]!.hash;
-      assert.ok(out.endsWith(`${W.S10(hash)}\n${W.S15(hash, e.chain.finalized.toLocaleString('en-US'))}\n${W.S20('0.002275')}\n`), out);
+      assert.ok(out.endsWith(`${W.S10(hash)}\n${W.S15(hash, e.chain.finalized.toLocaleString('en-US'), 'setup')}\n${W.S20('0.002275')}\n`), out);
     });
     await withExample(async (e) => {
       fresh(e, { registered: true });
@@ -300,8 +278,8 @@ describe('setup', () => {
       const { code, out } = await runWith(e, [PASSWORD, 'yes'], args(e), { onSleep: (w) => ++sleeps === 4 && w.controller.abort() });
       assert.equal(code, 130);
       const hash = e.chain.sends[0]!.hash;
-      assert.ok(out.endsWith(`${W.S10(hash)}\n${W.S17(hash)}\n`), out);
-      assert.equal(/ospex-by-hand setup|[Rr]un setup/.test(W.S17(hash)), false);
+      assert.ok(out.endsWith(`${W.S10(hash)}\n${W.S17(hash, 'setup')}\n`), out);
+      assert.equal(/ospex-by-hand setup|[Rr]un setup/.test(W.S17(hash, 'setup')), false);
     });
   });
 
@@ -315,7 +293,7 @@ describe('setup', () => {
       assert.equal(w.trace.filter((t) => t === 'send').length, 1);
       assert.equal(code, 130);
       const hash = e.chain.sends[0]!.hash;
-      assert.ok(out.endsWith(`${W.S10a(hash)}\n${W.S17(hash)}\n`), out);
+      assert.ok(out.endsWith(`${W.S10a(hash)}\n${W.S17(hash, 'setup')}\n`), out);
     });
     await withExample(async (e) => {
       fresh(e, { registered: true });

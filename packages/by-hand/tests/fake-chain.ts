@@ -4,7 +4,9 @@
 
 import {
   decodeFunctionData,
+  encodeAbiParameters,
   encodeErrorResult,
+  encodeEventTopics,
   encodeFunctionResult,
   getAddress,
   hashTypedData,
@@ -68,6 +70,7 @@ const GAMES = parseAbi([
   'function getGameIdentity(uint256 gameId) view returns (string league, string homeTeam, string awayTeam, uint64 date, (uint8 seat, string id)[] hints)',
   'function getGameStart(uint256 gameId) view returns (uint64)',
   'function getGameWindow(uint256 gameId) view returns (uint64)',
+  'function getGameScores(uint256 gameId) view returns (uint32 homeScore, uint32 awayScore)',
   'error OspexGames__UnknownGame(uint256 gameId)',
 ]);
 const COIN = parseAbi([
@@ -75,7 +78,29 @@ const COIN = parseAbi([
   'function allowance(address owner, address spender) view returns (uint256)',
   'function approve(address spender, uint256 amount) returns (bool)',
   'function decimals() view returns (uint8)',
+  'event Transfer(address indexed from, address indexed to, uint256 value)',
 ]);
+const MARKETS = parseAbi([
+  'function getMarketId(uint256 gameId, address scorer, int32 lineTicks) view returns (uint256)',
+  'function getMarket(uint256 marketId) view returns ((uint256 gameId, address scorer, int32 lineTicks, uint8 status, uint8 outcome))',
+  'function settleMarket(uint256 marketId)',
+  'error OspexMarkets__AlreadySettled(uint256 marketId)',
+  'error OspexMarkets__UnknownMarket(uint256 marketId)',
+  'error OspexMarkets__GameNotEnded(uint256 gameId, uint8 status)',
+]);
+const POSITIONS = parseAbi([
+  'function getPosition(uint256 marketId, address user, uint8 side) view returns ((uint256 risk, uint256 profit, uint8 side, bool claimed))',
+  'function claimPosition(uint256 marketId, uint8 side) returns (uint256 payout)',
+  'error OspexPositions__NotSettled(uint256 marketId)',
+  'error OspexPositions__AlreadyClaimed()',
+  'error OspexPositions__MarketShort(uint256 marketId, uint256 asked, uint256 total)',
+]);
+
+/** The pinned source's numbers the fake acts on, its own copy: GameStatus Scored, MarketStatus Open and Closed, Outcome None and Home. */
+export const SOURCE = { scored: 4, open: 0, closed: 1, none: 0, home: 2 } as const;
+
+/** OspexPositions__NoPayout(), as its selector: 0x7c35fae3. */
+export const NO_PAYOUT_SELECTOR: Hex = '0x7c35fae3';
 
 /** The fake's own copy of the order's type. */
 const ORDER_TYPE = {
@@ -120,7 +145,31 @@ export interface FakeGame {
   date: bigint;
   start: bigint;
   window: bigint;
+  /** Home first, away second: read only while the status is Scored. */
+  scores?: readonly [number, number];
 }
+
+/** A market on the fake markets contract, with the outcome its settle writes. */
+export interface FakeMarket {
+  gameId: bigint;
+  scorer: Address;
+  lineTicks: number;
+  status: number;
+  outcome: number;
+  settlesTo: number;
+}
+
+/** One account's record on one side, with what its claim pays: the contract's answer, set by a test. */
+export interface FakePosition {
+  risk: bigint;
+  profit: bigint;
+  side: number;
+  claimed: boolean;
+  payout: bigint;
+}
+
+/** A position's key in the fake: market, account and side. */
+export const positionKey = (market: bigint, account: string, side: number): string => `${market}:${account.toLowerCase()}:${side}`;
 
 export interface SentTransaction {
   raw: Hex;
@@ -172,6 +221,10 @@ export class FakeChain {
   coinDecimals = 6;
 
   readonly games = new Map<bigint, FakeGame>();
+  readonly markets = new Map<bigint, FakeMarket>();
+  readonly positions = new Map<string, FakePosition>();
+  /** A refusal every claim's call answers with, for a test of a refusal the tool does not stop on by name. */
+  claimRefusal: Hex | null = null;
   readonly accounts = new Map<string, FakeAccount>();
   readonly filledRisk = new Map<string, bigint>();
   takingCap = 10_000n;
@@ -180,7 +233,7 @@ export class FakeChain {
   orderHashOverride: Hex | null = null;
 
   tip = 30_000_000_000n;
-  readonly gasEstimates = { approve: 56_000n, registerCourier: 48_000n };
+  readonly gasEstimates = { approve: 56_000n, registerCourier: 48_000n, settleMarket: 52_584n, claimPosition: 101_172n };
   readonly sends: SentTransaction[] = [];
   sendAnswer: SendAnswer = 'hash';
   /** Called with each raw send, after it is recorded: a test mines it here. */
@@ -295,13 +348,15 @@ export class FakeChain {
       case 'eth_call': {
         const b = this.at(params[1]);
         if (b === null) return notFound;
-        const call = params[0] as { to: string; data: Hex };
-        return this.call(getAddress(call.to), call.data, b.number);
+        const call = params[0] as { to: string; data: Hex; from?: string };
+        return this.call(getAddress(call.to), call.data, b.number, call.from === undefined ? null : getAddress(call.from));
       }
       case 'eth_estimateGas': {
         const call = params[0] as { data: Hex };
         const selector = call.data.slice(0, 10);
         if (selector === toFunctionSelector('approve(address,uint256)')) return { result: toHex(this.gasEstimates.approve) };
+        if (selector === toFunctionSelector('settleMarket(uint256)')) return { result: toHex(this.gasEstimates.settleMarket) };
+        if (selector === toFunctionSelector('claimPosition(uint256,uint8)')) return { result: toHex(this.gasEstimates.claimPosition) };
         return { result: toHex(this.gasEstimates.registerCourier) };
       }
       case 'eth_maxPriorityFeePerGas':
@@ -365,9 +420,26 @@ export class FakeChain {
       const { args } = decodeFunctionData({ abi: COIN, data: tx.input });
       if (args !== undefined && args.length === 2) a.allowance = args[1] as bigint;
     } else if (tx.to === SET.matching) a.registered = true;
+    else if (tx.to === SET.markets && knows(MARKETS, tx.input)) {
+      const c = decodeFunctionData({ abi: MARKETS, data: tx.input });
+      const m = c.functionName === 'settleMarket' ? this.markets.get(c.args[0]) : undefined;
+      if (m !== undefined) {
+        m.status = SOURCE.closed;
+        m.outcome = m.settlesTo;
+      }
+    } else if (tx.to === SET.positions && knows(POSITIONS, tx.input)) {
+      const c = decodeFunctionData({ abi: POSITIONS, data: tx.input });
+      if (c.functionName !== 'claimPosition') return;
+      const p = this.positions.get(positionKey(c.args[0], tx.from, c.args[1]));
+      if (p === undefined) return;
+      p.claimed = true;
+      a.coin += p.payout;
+      const receipt = this.receipts.get(tx.hash) as Record<string, unknown>;
+      receipt.logs = [transferLog(SET.positions, tx.from, p.payout)];
+    }
   }
 
-  private call(to: Address, data: Hex, block: bigint): Rpc {
+  private call(to: Address, data: Hex, block: bigint, from: Address | null): Rpc {
     const r = (abi: Abi, functionName: string, result: unknown): Rpc => {
       this.calls.push({ to, fn: functionName, block });
       return { result: encodeFunctionResult({ abi, functionName, result } as Parameters<typeof encodeFunctionResult>[0]) };
@@ -442,6 +514,51 @@ export class FakeChain {
           return r(GAMES, 'getGameStart', g.start);
         case 'getGameWindow':
           return r(GAMES, 'getGameWindow', g.window);
+        case 'getGameScores':
+          return g.status === SOURCE.scored && g.scores !== undefined ? r(GAMES, 'getGameScores', g.scores) : revert('0x');
+      }
+    }
+    if (to === SET.markets && knows(MARKETS, data)) {
+      const c = decodeFunctionData({ abi: MARKETS, data });
+      switch (c.functionName) {
+        case 'getMarketId': {
+          const [gameId, scorer, lineTicks] = c.args;
+          const found = [...this.markets].find(([, m]) => m.gameId === gameId && m.scorer === getAddress(scorer) && m.lineTicks === lineTicks);
+          return r(MARKETS, 'getMarketId', found === undefined ? 0n : found[0]);
+        }
+        case 'getMarket': {
+          const m = this.markets.get(c.args[0]);
+          if (m === undefined) return revert(encodeErrorResult({ abi: MARKETS, errorName: 'OspexMarkets__UnknownMarket', args: [c.args[0]] }));
+          return r(MARKETS, 'getMarket', { gameId: m.gameId, scorer: m.scorer, lineTicks: m.lineTicks, status: m.status, outcome: m.outcome });
+        }
+        case 'settleMarket': {
+          const m = this.markets.get(c.args[0]);
+          if (m === undefined) return revert(encodeErrorResult({ abi: MARKETS, errorName: 'OspexMarkets__UnknownMarket', args: [c.args[0]] }));
+          if (m.status === SOURCE.closed) return revert(encodeErrorResult({ abi: MARKETS, errorName: 'OspexMarkets__AlreadySettled', args: [c.args[0]] }));
+          const status = this.games.get(m.gameId)?.status ?? 0;
+          if (status < SOURCE.scored) return revert(encodeErrorResult({ abi: MARKETS, errorName: 'OspexMarkets__GameNotEnded', args: [m.gameId, status] }));
+          this.calls.push({ to, fn: 'settleMarket', block });
+          return { result: '0x' };
+        }
+      }
+    }
+    if (to === SET.positions && knows(POSITIONS, data)) {
+      const c = decodeFunctionData({ abi: POSITIONS, data });
+      switch (c.functionName) {
+        case 'getPosition': {
+          const p = this.positions.get(positionKey(c.args[0], c.args[1], c.args[2]));
+          return r(POSITIONS, 'getPosition', p === undefined ? { risk: 0n, profit: 0n, side: 0, claimed: false } : { risk: p.risk, profit: p.profit, side: p.side, claimed: p.claimed });
+        }
+        case 'claimPosition': {
+          const [marketId, side] = c.args;
+          const m = this.markets.get(marketId);
+          if (m === undefined || m.status !== SOURCE.closed) return revert(encodeErrorResult({ abi: POSITIONS, errorName: 'OspexPositions__NotSettled', args: [marketId] }));
+          const p = from === null ? undefined : this.positions.get(positionKey(marketId, from, side));
+          if (p?.claimed === true) return revert(encodeErrorResult({ abi: POSITIONS, errorName: 'OspexPositions__AlreadyClaimed' }));
+          if (p === undefined || p.risk === 0n || p.payout === 0n) return revert(NO_PAYOUT_SELECTOR);
+          if (this.claimRefusal !== null) return revert(this.claimRefusal);
+          return r(POSITIONS, 'claimPosition', p.payout);
+        }
       }
     }
     if (to === SET.coin) {
@@ -484,8 +601,16 @@ export function fakeOrderHash(o: Record<string, unknown>): Hex {
   });
 }
 
+/** Whether one of the fake's ABIs has the function a calldata calls: a call it does not know falls through, as to any address. */
+const knows = (abi: Abi, data: Hex): boolean => abi.some((item) => item.type === 'function' && toFunctionSelector(item) === data.slice(0, 10));
+
+/** A Transfer event of the coin, as a receipt's log. */
+function transferLog(from: Address, to: Address, value: bigint): Record<string, unknown> {
+  return { address: SET.coin, topics: encodeEventTopics({ abi: COIN, eventName: 'Transfer', args: { from, to } }), data: encodeAbiParameters([{ type: 'uint256' }], [value]) };
+}
+
 /** The fake's ABIs, for tests that encode what the tool should send. */
-export const FAKE_ABI = { COIN, MATCHING } as const;
+export const FAKE_ABI = { COIN, MATCHING, MARKETS, POSITIONS } as const;
 
 /** The fake's own copy of the order's type, for a test that signs an order itself. */
 export const FAKE_ORDER_TYPE = ORDER_TYPE;

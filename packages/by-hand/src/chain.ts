@@ -45,6 +45,13 @@ export interface Block {
 /** Where a read is made: a block number, a tag, or a block named by its hash. */
 export type At = bigint | 'latest' | 'finalized' | 'pending' | { hash: Hex };
 
+/** One event a transaction emitted: the contract that emitted it, its topics and its data. */
+export interface Log {
+  address: Address;
+  topics: readonly Hex[];
+  data: Hex;
+}
+
 export interface Receipt {
   transactionHash: Hex;
   blockHash: Hex;
@@ -52,6 +59,8 @@ export interface Receipt {
   status: 0 | 1;
   gasUsed: bigint;
   effectiveGasPrice: bigint;
+  /** The events, in order; null when the answer holds none this tool can read. */
+  logs: readonly Log[] | null;
 }
 
 export interface ChainTransaction {
@@ -102,7 +111,28 @@ export function parseReceipt(v: unknown): Receipt | null | undefined {
   const effectiveGasPrice = quantity(r.effectiveGasPrice);
   if (transactionHash === undefined || blockHash === undefined || blockNumber === undefined || gasUsed === undefined || effectiveGasPrice === undefined) return undefined;
   if (status !== 0n && status !== 1n) return undefined;
-  return { transactionHash, blockHash, blockNumber, status: status === 1n ? 1 : 0, gasUsed, effectiveGasPrice };
+  return { transactionHash, blockHash, blockNumber, status: status === 1n ? 1 : 0, gasUsed, effectiveGasPrice, logs: parseLogs(r.logs) };
+}
+
+/** A receipt's events, or null when any of them is not one this tool can read. */
+export function parseLogs(v: unknown): readonly Log[] | null {
+  if (!Array.isArray(v)) return null;
+  const logs: Log[] = [];
+  for (const item of v) {
+    const l = asRecord(item);
+    if (l === undefined || !Array.isArray(l.topics)) return null;
+    const at = address(l.address);
+    const body = data(l.data);
+    if (at === undefined || body === undefined) return null;
+    const topics: Hex[] = [];
+    for (const t of l.topics) {
+      const h = hash(t);
+      if (h === undefined) return null;
+      topics.push(h);
+    }
+    logs.push({ address: at, topics, data: body });
+  }
+  return logs;
 }
 
 export function parseTransactionRecord(v: unknown): ChainTransaction | null | undefined {
@@ -199,9 +229,10 @@ export class Node {
     return (await this.read('eth_getBalance', [account, blockParam(at)], quantity)) as bigint;
   }
 
-  /** eth_call: the returned data, or the contract's refusal. */
-  async callRaw(to: Address, input: Hex, at: At): Promise<Hex | Revert> {
-    return this.read('eth_call', [{ to, data: input }, blockParam(at)], data, true);
+  /** eth_call: the returned data, or the contract's refusal. With `from`, the call is made as that account. */
+  async callRaw(to: Address, input: Hex, at: At, from?: Address): Promise<Hex | Revert> {
+    const call = from === undefined ? { to, data: input } : { from, to, data: input };
+    return this.read('eth_call', [call, blockParam(at)], data, true);
   }
 
   /** A view function, decoded. A refusal is Unexpected unless the caller asked for it with `call`. */
@@ -211,10 +242,10 @@ export class Node {
     return result;
   }
 
-  /** A view function: its decoded result, or the contract's refusal. */
-  async call<T>(abi: Abi, to: Address, functionName: string, args: readonly unknown[], at: At): Promise<T | Revert> {
+  /** A function called without a transaction: its decoded result, or the contract's refusal. With `from`, as that account. */
+  async call<T>(abi: Abi, to: Address, functionName: string, args: readonly unknown[], at: At, from?: Address): Promise<T | Revert> {
     const input = encodeFunctionData({ abi, functionName, args } as never);
-    const out = await this.callRaw(to, input, at);
+    const out = await this.callRaw(to, input, at, from);
     if (isRevert(out)) return out;
     try {
       return decodeFunctionResult({ abi, functionName, data: out } as never) as T;

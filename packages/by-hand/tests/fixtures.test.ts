@@ -480,7 +480,7 @@ describe("probes: the node's answers", () => {
       assert.equal(r.code, 130, r.out);
       assert.equal(rawSends(e), 1);
       const hash = e.chain.sends[0]?.hash as Hex;
-      assert.ok(r.out.endsWith(`${W.S17(hash)}\n`), r.out);
+      assert.ok(r.out.endsWith(`${W.S17(hash, 'setup')}\n`), r.out);
       assert.equal(/In final block|not registered|reads .* USDC, not/.test(r.out), false);
     });
   });

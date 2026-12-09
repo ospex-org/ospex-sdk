@@ -15,7 +15,7 @@ import * as W from '../src/words.js';
 import { BETTOR_KEY, MAKER_KEY, STRANGER_KEY } from './keys.js';
 import { BETTOR_LABEL, MAKER, MAKER_LABEL, PASSWORD, STRANGER_LABEL, keystoresFlag, type Example } from './example.js';
 import { record } from './fake-courier.js';
-import { betArgs, bookQuote, exampleQuoteHash, exampleQuoteOrder, lastPostedHash, movingHead, quoteArgs, runWith, scriptBets, withExample, type Hooks } from './runs.js';
+import { betArgs, bookQuote, claimArgs, exampleQuoteHash, exampleQuoteOrder, lastPostedHash, mining, movingHead, quoteArgs, runWith, scoredGame, scriptBets, settleArgs, settled, withExample, type Hooks } from './runs.js';
 import type { World } from './world.js';
 
 const MARKER = 'hostile-marker-in-returned-prose';
@@ -194,6 +194,60 @@ describe('where secrets may go', () => {
       assert.equal(code, 130);
     });
   });
+
+  const ends: Array<{ name: string; argv: (e: Example) => string[]; ready: (e: Example) => void; refuse: (e: Example) => void; refused: number }> = [
+    { name: 'a settle', argv: (e) => settleArgs(e), ready: (e) => scoredGame(e), refuse: (e) => (e.chain.games.get(431n)!.status = 3), refused: 1 },
+    {
+      name: 'a claim',
+      argv: (e) => claimArgs(e),
+      ready: (e) => {
+        scoredGame(e);
+        settled(e, 2);
+      },
+      refuse: (e) => {
+        settled(e, 1);
+        for (const p of e.chain.positions.values()) p.payout = 0n;
+      },
+      refused: 1,
+    },
+  ];
+  for (const c of ends) {
+    it(`${c.name} sent and final; one whose send has no clear answer; one stopped while waiting; one refused at the anchor; none prints the keystores' folder`, async () => {
+      const folder = async (e: Example, out: string) => {
+        for (const p of [e.keystores.path, e.keystores.path.replace(/\\/g, '/')]) assert.equal(out.includes(p), false, out);
+      };
+      await withExample(async (e) => {
+        c.ready(e);
+        const finalize = mining(e);
+        const r = await run(e, [PASSWORD, 'yes'], c.argv(e), { onSleep: (w) => finalize(w) });
+        assert.equal(r.code, 0, r.out);
+        await folder(e, r.out);
+      });
+      await withExample(async (e) => {
+        c.ready(e);
+        e.chain.sendAnswer = 'drop';
+        const r = await run(e, [PASSWORD, 'yes'], c.argv(e));
+        assert.equal(r.code, 2, r.out);
+        await folder(e, r.out);
+      });
+      await withExample(async (e) => {
+        c.ready(e);
+        const finalize = mining(e, { finalize: () => false });
+        let sleeps = 0;
+        const r = await run(e, [PASSWORD, 'yes'], c.argv(e), { onSleep: (w) => (++sleeps === 3 ? w.controller.abort() : finalize(w)) });
+        assert.equal(r.code, 130, r.out);
+        await folder(e, r.out);
+      });
+      await withExample(async (e) => {
+        c.ready(e);
+        c.refuse(e);
+        const r = await run(e, [PASSWORD, 'yes'], c.argv(e));
+        assert.equal(r.code, c.refused, r.out);
+        assert.equal(e.chain.sends.length, 0);
+        await folder(e, r.out);
+      });
+    });
+  }
 
   // A protected value as the home team's name, on answers that succeed. Each case is refused with E1 before anything is
   // signed, and its control, the same settings with a harmless name, posts once. Each address case is caught by one

@@ -13,6 +13,7 @@ export const A6 = "--game must be a game's number on the games set, such as 12."
 export const A7 = "A label is a keystore's file name: letters, digits and hyphens.";
 export const A8 = "Commands: setup, quote, bet, record, stop. The package's README shows each one.";
 export const A9 = '--odds must be american or decimal.';
+export const A10 = "Commands: setup, quote, bet, record, stop, settle, claim. The package's README shows each one.";
 
 // ── Unlock ──────────────────────────────────────────────────────────────
 
@@ -144,15 +145,59 @@ export const S12Approval = (block: string): string => `The approval is in place:
 export const S12Registration = (block: string): string => `The relay is registered at block ${block}.`;
 export const S13 = (label: string): string => `Set-up is done for ${label}.`;
 export const S14 = (label: string, pol: string, cost: string): string => `${label} holds ${pol} POL; this may cost up to ${cost} POL. Add POL first. This transaction was not sent.`;
-export const S15 = (hash: string, block: string): string =>
-  `Transaction ${hash} is in a final block ${block}, and the chain refused it. Only this transaction's fee was spent. Reconcile this receipt before any new setup send.`;
-export const S16 = (hash: string): string =>
-  `The node gave no clear answer to the send. Transaction ${hash} may be on its way. Do not send again. Reconcile this transaction read-only before another setup run.`;
-export const S17 = (hash: string): string => `Stopped waiting. Transaction ${hash} may still land. Reconcile this transaction read-only before another setup run.`;
+/** The commands that send a transaction: the send path's sentences name the one that sent it. */
+export type Sender = 'setup' | 'settle' | 'claim';
+
+export const S15 = (hash: string, block: string, sender: Sender): string =>
+  `Transaction ${hash} is in a final block ${block}, and the chain refused it. Only this transaction's fee was spent. Reconcile this receipt before any new ${sender} send.`;
+export const S16 = (hash: string, sender: Sender): string =>
+  `The node gave no clear answer to the send. Transaction ${hash} may be on its way. Do not send again. Reconcile this transaction read-only before another ${sender} run.`;
+export const S17 = (hash: string, sender: Sender): string =>
+  `Stopped waiting. Transaction ${hash} may still land. Reconcile this transaction read-only before another ${sender} run.`;
 export const S18Approval = (block: string, allowance: string): string => `In final block ${block} the allowance reads ${allowance} USDC, not 0.05. Stop and report it.`;
 export const S18Registration = (block: string): string => `In final block ${block} the relay is not registered. Stop and report it.`;
 export const S19 = 'The signed transaction is not the one shown. This transaction was not sent. Report it.';
 export const S20 = (cost: string): string => `Fee paid: ${cost} POL.`;
+
+export const M1 = (id: string): string => `Game ${id} has no moneyline market on the chain: no bet on it has filled. Nothing was sent.`;
+export const M2 = (home: string, homeScore: string, away: string, awayScore: string): string => `Score on the chain: ${home} ${homeScore}, ${away} ${awayScore}.`;
+export const M3 = (status: string): string => `The game reads ${status} on the chain; it has no score.`;
+export const M4 = (market: string, status: string, outcome: string): string => `Market ${market}, the moneyline on this game: ${status}, outcome ${outcome}.`;
+export const M5 = (what: 'The game status' | 'The market status' | 'The market outcome', raw: string): string =>
+  `${what} reads ${raw}, a value this tool cannot read. Report it.`;
+export const M6 = (hash: string, block: string): string => `Transaction ${hash} is in final block ${block}.`;
+/** What L8 and C10 name when the contract's refusal is not one of its errors this tool knows. */
+export const UNREAD_REFUSAL = 'a refusal this tool cannot read';
+
+export const L1 = (label: string, address: string): string => `SETTLE FROM ${label} (${address})`;
+export const L2 = (block: string, pol: string): string => `At final block ${block}: ${pol} POL.`;
+export const L3 = (market: string): string => `This closes market ${market} from that score. It moves no USDC. This account pays its fee.`;
+export const L4 = (market: string, block: string, outcome: string): string => `Market ${market} is already closed at final block ${block}, outcome ${outcome}. Nothing was sent.`;
+export const L5 = (id: string, status: string): string =>
+  `Game ${id} reads ${status} on the chain, not Scored. This tool settles a market only from a scored game. Nothing was sent.`;
+export const L6 = (market: string, status: string, outcome: string): string => `Market ${market} at that block: ${status}, outcome ${outcome}.`;
+export const L7 = (market: string, status: string): string => `Market ${market} at that block reads ${status}, not Closed. Stop and report it.`;
+export const L8 = (block: string, what: string): string => `The markets contract refuses this settle at block ${block}: ${what}. Nothing was sent. Report it.`;
+
+export const C1 = (label: string, address: string): string => `CLAIM FOR ${label} (${address})`;
+export const C2 = (block: string, pol: string, usdc: string): string => `At final block ${block}: ${pol} POL, ${usdc} USDC.`;
+export const C3 = (label: string, team: string, side: 'home' | 'away', risk: string, profit: string): string =>
+  `${label}'s position on ${team} (${side}): risk ${risk} USDC, profit ${profit} USDC, not claimed.`;
+export const C4 = (block: string, payout: string): string => `The positions contract's own answer at block ${block}: this claim pays ${payout} USDC.`;
+export const C5 = (positions: string, payout: string): string => `The positions contract, ${positions}, pays ${payout} USDC to this account.`;
+export const C6 = (market: string, label: string, id: string): string =>
+  `Market ${market} is not closed yet. Settle it first: ospex-by-hand settle ${label} --game ${id}. Nothing was sent.`;
+export const C7 = (label: string, team: string, side: 'home' | 'away', market: string): string => `${label} holds no position on ${team} (${side}) in market ${market}. Nothing was sent.`;
+export const C8 = (label: string, team: string, side: 'home' | 'away', market: string): string =>
+  `${label}'s position on ${team} (${side}) in market ${market} is already claimed. Nothing was sent.`;
+export const C9 = (team: string, side: 'home' | 'away', outcome: string): string =>
+  `The position on ${team} (${side}) has no payout: the market's outcome is ${outcome}. Nothing was sent.`;
+export const C10 = (block: string, what: string): string => `The positions contract refuses this claim at block ${block}: ${what}. Nothing was sent. Report it.`;
+export const C11 = (amount: string): string => `In its receipt: the positions contract sent ${amount} USDC to this account.`;
+export const C12 = (payout: string): string => `Its receipt does not show one payment of ${payout} USDC from the positions contract to this account. Stop and report it.`;
+export const C13 = 'At that block the position reads claimed.';
+export const C14 = 'At that block the position does not read claimed. Stop and report it.';
+export const C15 = (usdc: string): string => `This account at that block: ${usdc} USDC.`;
 
 // ── The stop ────────────────────────────────────────────────────────────
 

@@ -33,7 +33,7 @@ export interface Seams {
   afterOrderSignature?(signature: Hex): Hex;
   /** Replaces the serialized order body after serialization and before its check against the fields shown. */
   afterSerialize?(body: Record<string, unknown>): Record<string, unknown>;
-  /** Replaces a signed set-up transaction after signing and before its decode check. */
+  /** Replaces a signed transaction after signing and before its decode check. */
   afterTransactionSignature?(serialized: Hex): Hex;
 }
 
@@ -71,7 +71,7 @@ export interface RunState {
   posted: boolean;
   /** Whether the run is following a record: Ctrl+C then prints B18. */
   following: boolean;
-  /** The local hash of a set-up transaction whose send was attempted, until it is final: Ctrl+C then prints S17. */
+  /** The local hash of a transaction whose send was attempted, until it is final: Ctrl+C then prints S17. */
   sentTransaction: Hex | null;
   /** Whether X10 has been printed in this command. */
   proseNoted: boolean;
