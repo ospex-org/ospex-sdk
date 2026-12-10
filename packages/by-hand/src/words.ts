@@ -312,8 +312,8 @@ export const PAYOUT_RECORD = {
   R11: (time: string, id: string, b: string): string => `${time} ${id}: already paid at block ${b}, not by this program`,
   R12: (time: string, cause: string): string => `${time} stopped: ${cause}`,
   R13: (time: string, condition: string): string => `${time} going again: ${condition}`,
-  R14: (time: string, sentence: string): string => `${time} told Vince: ${sentence}`,
-  R15: (time: string, code: string): string => `${time} could not tell Vince: the tell program ended with ${code}; tried again at the next pass`,
+  R14: (time: string, sentence: string): string => `${time} told the operator: ${sentence}`,
+  R15: (time: string, code: string): string => `${time} could not tell the operator: the tell program ended with ${code}; tried again at the next pass`,
   R16: (time: string, method: string): string => `${time} the node did not answer ${method}; the pass sent nothing more`,
   R17: (time: string, m: string, total: string, b: string, records: string): string =>
     `${time} market ${m}: unpaid total ${total} USDC; payout coverage incomplete at final block ${b}; known unresolved records ${records}.`,
@@ -326,27 +326,27 @@ export const PAYOUT_RECORD = {
 /** The payout command's sentences to Slack, P1 to P11 and the [FYI] sentence, each sent once by the tell program. */
 export const PAYOUT_TELL = {
   P1: (m: string, game: string, reason: string): string =>
-    `[ACTION] Payout stuck: market ${m} of game ${game} is scored and not closed, so its winners are not paid. Its settle failed twice: ${reason}. It is not sent again until you clear it; every other payout goes on. To try it once more, tell Hermes: payout clear settle-${m}`,
+    `[ACTION] Payout stuck: market ${m} of game ${game} is scored and not closed, so its winners are not paid. Its settle failed twice: ${reason}. It is not sent again until you clear it; every other payout goes on. To try it once more, tell your agent: payout clear settle-${m}`,
   P2: (amount: string, owner: string, m: string, game: string, reason: string, id: string): string =>
-    `[ACTION] Payout stuck: ${amount} USDC owed to ${owner} on market ${m} of game ${game} is not paid. Its claim failed twice: ${reason}. It stays owed and is not sent again until you clear it; every other payout goes on. To try it once more, tell Hermes: payout clear ${id}`,
+    `[ACTION] Payout stuck: ${amount} USDC owed to ${owner} on market ${m} of game ${game} is not paid. Its claim failed twice: ${reason}. It stays owed and is not sent again until you clear it; every other payout goes on. To try it once more, tell your agent: payout clear ${id}`,
   P3: (hash: string, what: string, time: string, n: string): string =>
-    `[ACTION] Payout waiting: transaction ${hash}, the ${what}, was prepared at ${time} UTC and has no reconciled final outcome after two looks. Nothing else is signed while it remains unresolved. It is at https://polygonscan.com/tx/${hash}; that page may not yet show it. Tell Hermes: reconcile payout transaction ${hash} and its nonce ${n}, then report.`,
+    `[ACTION] Payout waiting: transaction ${hash}, the ${what}, was prepared at ${time} UTC and has no reconciled final outcome after two looks. Nothing else is signed while it remains unresolved. It is at https://polygonscan.com/tx/${hash}; that page may not yet show it. Tell your agent: reconcile payout transaction ${hash} and its nonce ${n}, then report.`,
   P4: (pol: string, cost: string, waiting: string, address: string): string =>
     `[ACTION] Payouts stopped: the settlement wallet holds ${pol} POL, less than the next payout's most possible fee of ${cost} POL. Waiting: ${waiting}. Send 1 POL to the settlement wallet ${address} on Polygon. The next pass rechecks funds and the remaining safety checks before sending.`,
   P5: (day: string, spent: string, reserved: string, cap: string, waiting: string, local: string, capPlusOne: string): string =>
-    `[ACTION] Payouts stopped at the fee cap for ${day} UTC: ${spent} POL paid and ${reserved} POL reserved against ${cap} POL. The next eligible send would exceed that budget. Waiting: ${waiting}. Eligible payouts are reconsidered after 00:00 UTC, ${local} CT; a new day does not clear an unresolved transaction. To change the cap, tell Hermes: set the payout cap to ${capPlusOne} POL.`,
+    `[ACTION] Payouts stopped at the fee cap for ${day} UTC: ${spent} POL paid and ${reserved} POL reserved against ${cap} POL. The next eligible send would exceed that budget. Waiting: ${waiting}. Eligible payouts are reconsidered after 00:00 UTC, ${local} CT; a new day does not clear an unresolved transaction. To change the cap, tell your agent: set the payout cap to ${capPlusOne} POL.`,
   P6: (address: string, finding: string, b: string, waiting: string): string =>
-    `[ACTION] Payouts stopped: the settlement wallet ${address} ${finding}, read at final block ${b}. This finding stops payouts, and nothing more is sent while it stands. Waiting: ${waiting}. Nothing for you to do on the box. Tell Hermes: read the settlement wallet ${address} and report what it did and what it was given`,
+    `[ACTION] Payouts stopped: the settlement wallet ${address} ${finding}, read at final block ${b}. This finding stops payouts, and nothing more is sent while it stands. Waiting: ${waiting}. Nothing for you to do on the box. Tell your agent: read the settlement wallet ${address} and report what it did and what it was given`,
   FYI: (address: string, finding: string, b: string): string =>
     `[FYI] The settlement wallet ${address} ${finding}, read at final block ${b}. Payouts go on. The program still sends only its two calls. Nothing for you to do.`,
   P7: (what: string, waiting: string, time: string): string =>
-    `[ACTION] Payouts stopped: ${what}. Nothing more is sent until this is read and cleared. Waiting: ${waiting}. Nothing for you to do on the box. Tell Hermes: read the payout record at ${time} UTC and report.`,
+    `[ACTION] Payouts stopped: ${what}. Nothing more is sent until this is read and cleared. Waiting: ${waiting}. Nothing for you to do on the box. Tell your agent: read the payout record at ${time} UTC and report.`,
   P8: (method: string): string =>
-    `[ACTION] Payouts paused: the Polygon node did not answer ${method} at two passes in a row. Nothing is lost; payouts go on when it answers. Nothing for you to do on the box. Tell Hermes: check the payout program's Polygon node`,
+    `[ACTION] Payouts paused: the Polygon node did not answer ${method} at two passes in a row. Nothing is lost; payouts go on when it answers. Nothing for you to do on the box. Tell your agent: check the payout program's Polygon node`,
   P9: (condition: string): string => `[FYI] Payout checks can run again: ${condition}. Eligible payouts will be reconsidered; held or unresolved items remain waiting.`,
-  P10: "[ACTION] The payout program stopped on an error and did not finish its pass. Some payouts may wait. Nothing for you to do on the box. Tell Hermes: the payout program failed; read journalctl --user -u ospex-payout.service and report",
+  P10: "[ACTION] The payout program stopped on an error and did not finish its pass. Some payouts may wait. Nothing for you to do on the box. Tell your agent: the payout program failed; read journalctl --user -u ospex-payout.service and report",
   P11: (m: string, game: string, total: string, b: string, records: string): string =>
-    `[ACTION] Payout check incomplete on market ${m} of game ${game}: the positions contract holds ${total} USDC, and the records read at final block ${b} do not account for every unpaid amount. Known unresolved records: ${records}. Proven payouts may go on; this market is not recorded as complete. Tell Hermes: read market ${m}'s records and its unpaid total, and report.`,
+    `[ACTION] Payout check incomplete on market ${m} of game ${game}: the positions contract holds ${total} USDC, and the records read at final block ${b} do not account for every unpaid amount. Known unresolved records: ${records}. Proven payouts may go on; this market is not recorded as complete. Tell your agent: read market ${m}'s records and its unpaid total, and report.`,
 } as const;
 
 /** A count's ending: none for one, s for every other count, zero included. */
@@ -407,7 +407,7 @@ export const PAYOUT_INIT = {
   I4: (address: string): string => `Send 1 POL to the settlement wallet ${address} on Polygon.`,
   I5: (what: string): string => `Not made: ${what}. Nothing was written.`,
   I6: (address: string): string =>
-    `Initialization incomplete for ${address}. Do not fund it. Its staged files are retained; tell Hermes to read the initialization status and report. No state is ready for sending.`,
+    `Initialization incomplete for ${address}. Do not fund it. Its staged files are retained; tell your agent to read the initialization status and report. No state is ready for sending.`,
 } as const;
 
 /** What fills the init lines' places. */

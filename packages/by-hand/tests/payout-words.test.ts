@@ -29,8 +29,8 @@ const RECORD: Record<keyof typeof W.PAYOUT_RECORD, Frozen> = {
   R11: { text: '{time} {id}: already paid at block {b}, not by this program', places: ['time', 'id', 'b'] },
   R12: { text: '{time} stopped: {cause}', places: ['time', 'cause'] },
   R13: { text: '{time} going again: {condition}', places: ['time', 'condition'] },
-  R14: { text: '{time} told Vince: {sentence id}', places: ['time', 'sentence id'] },
-  R15: { text: '{time} could not tell Vince: the tell program ended with {code}; tried again at the next pass', places: ['time', 'code'] },
+  R14: { text: '{time} told the operator: {sentence id}', places: ['time', 'sentence id'] },
+  R15: { text: '{time} could not tell the operator: the tell program ended with {code}; tried again at the next pass', places: ['time', 'code'] },
   R16: { text: '{time} the node did not answer {method}; the pass sent nothing more', places: ['time', 'method'] },
   R17: {
     text: '{time} market {m}: unpaid total {total} USDC; payout coverage incomplete at final block {b}; known unresolved records {records-or-none-found}.',
@@ -43,15 +43,15 @@ const RECORD: Record<keyof typeof W.PAYOUT_RECORD, Frozen> = {
 
 const TELL: Record<Exclude<keyof typeof W.PAYOUT_TELL, 'P10'>, Frozen> = {
   P1: {
-    text: '[ACTION] Payout stuck: market {m} of game {game} is scored and not closed, so its winners are not paid. Its settle failed twice: {reason}. It is not sent again until you clear it; every other payout goes on. To try it once more, tell Hermes: payout clear settle-{m}',
+    text: '[ACTION] Payout stuck: market {m} of game {game} is scored and not closed, so its winners are not paid. Its settle failed twice: {reason}. It is not sent again until you clear it; every other payout goes on. To try it once more, tell your agent: payout clear settle-{m}',
     places: ['m', 'game', 'reason'],
   },
   P2: {
-    text: '[ACTION] Payout stuck: {amount} USDC owed to {owner} on market {m} of game {game} is not paid. Its claim failed twice: {reason}. It stays owed and is not sent again until you clear it; every other payout goes on. To try it once more, tell Hermes: payout clear {id}',
+    text: '[ACTION] Payout stuck: {amount} USDC owed to {owner} on market {m} of game {game} is not paid. Its claim failed twice: {reason}. It stays owed and is not sent again until you clear it; every other payout goes on. To try it once more, tell your agent: payout clear {id}',
     places: ['amount', 'owner', 'm', 'game', 'reason', 'id'],
   },
   P3: {
-    text: '[ACTION] Payout waiting: transaction {hash}, the {what}, was prepared at {time} UTC and has no reconciled final outcome after two looks. Nothing else is signed while it remains unresolved. It is at https://polygonscan.com/tx/{hash}; that page may not yet show it. Tell Hermes: reconcile payout transaction {hash} and its nonce {n}, then report.',
+    text: '[ACTION] Payout waiting: transaction {hash}, the {what}, was prepared at {time} UTC and has no reconciled final outcome after two looks. Nothing else is signed while it remains unresolved. It is at https://polygonscan.com/tx/{hash}; that page may not yet show it. Tell your agent: reconcile payout transaction {hash} and its nonce {n}, then report.',
     places: ['hash', 'what', 'time', 'n'],
   },
   P4: {
@@ -59,11 +59,11 @@ const TELL: Record<Exclude<keyof typeof W.PAYOUT_TELL, 'P10'>, Frozen> = {
     places: ['pol', 'cost', 'waiting_summary', 'address'],
   },
   P5: {
-    text: '[ACTION] Payouts stopped at the fee cap for {day} UTC: {spent} POL paid and {reserved} POL reserved against {cap} POL. The next eligible send would exceed that budget. Waiting: {waiting_summary}. Eligible payouts are reconsidered after 00:00 UTC, {local} CT; a new day does not clear an unresolved transaction. To change the cap, tell Hermes: set the payout cap to {cap+1} POL.',
+    text: '[ACTION] Payouts stopped at the fee cap for {day} UTC: {spent} POL paid and {reserved} POL reserved against {cap} POL. The next eligible send would exceed that budget. Waiting: {waiting_summary}. Eligible payouts are reconsidered after 00:00 UTC, {local} CT; a new day does not clear an unresolved transaction. To change the cap, tell your agent: set the payout cap to {cap+1} POL.',
     places: ['day', 'spent', 'reserved', 'cap', 'waiting_summary', 'local', 'cap+1'],
   },
   P6: {
-    text: "[ACTION] Payouts stopped: the settlement wallet {address} {finding}, read at final block {b}. This finding stops payouts, and nothing more is sent while it stands. Waiting: {waiting_summary}. Nothing for you to do on the box. Tell Hermes: read the settlement wallet {address} and report what it did and what it was given",
+    text: "[ACTION] Payouts stopped: the settlement wallet {address} {finding}, read at final block {b}. This finding stops payouts, and nothing more is sent while it stands. Waiting: {waiting_summary}. Nothing for you to do on the box. Tell your agent: read the settlement wallet {address} and report what it did and what it was given",
     places: ['address', 'finding', 'b', 'waiting_summary'],
   },
   FYI: {
@@ -71,22 +71,22 @@ const TELL: Record<Exclude<keyof typeof W.PAYOUT_TELL, 'P10'>, Frozen> = {
     places: ['address', 'finding', 'b'],
   },
   P7: {
-    text: '[ACTION] Payouts stopped: {what}. Nothing more is sent until this is read and cleared. Waiting: {waiting_summary}. Nothing for you to do on the box. Tell Hermes: read the payout record at {time} UTC and report.',
+    text: '[ACTION] Payouts stopped: {what}. Nothing more is sent until this is read and cleared. Waiting: {waiting_summary}. Nothing for you to do on the box. Tell your agent: read the payout record at {time} UTC and report.',
     places: ['what', 'waiting_summary', 'time'],
   },
   P8: {
-    text: "[ACTION] Payouts paused: the Polygon node did not answer {method} at two passes in a row. Nothing is lost; payouts go on when it answers. Nothing for you to do on the box. Tell Hermes: check the payout program's Polygon node",
+    text: "[ACTION] Payouts paused: the Polygon node did not answer {method} at two passes in a row. Nothing is lost; payouts go on when it answers. Nothing for you to do on the box. Tell your agent: check the payout program's Polygon node",
     places: ['method'],
   },
   P9: { text: '[FYI] Payout checks can run again: {condition}. Eligible payouts will be reconsidered; held or unresolved items remain waiting.', places: ['condition'] },
   P11: {
-    text: "[ACTION] Payout check incomplete on market {m} of game {game}: the positions contract holds {total} USDC, and the records read at final block {b} do not account for every unpaid amount. Known unresolved records: {records-or-none-found}. Proven payouts may go on; this market is not recorded as complete. Tell Hermes: read market {m}'s records and its unpaid total, and report.",
+    text: "[ACTION] Payout check incomplete on market {m} of game {game}: the positions contract holds {total} USDC, and the records read at final block {b} do not account for every unpaid amount. Known unresolved records: {records-or-none-found}. Proven payouts may go on; this market is not recorded as complete. Tell your agent: read market {m}'s records and its unpaid total, and report.",
     places: ['m', 'game', 'total', 'b', 'records-or-none-found'],
   },
 };
 
 const P10 =
-  '[ACTION] The payout program stopped on an error and did not finish its pass. Some payouts may wait. Nothing for you to do on the box. Tell Hermes: the payout program failed; read journalctl --user -u ospex-payout.service and report';
+  '[ACTION] The payout program stopped on an error and did not finish its pass. Some payouts may wait. Nothing for you to do on the box. Tell your agent: the payout program failed; read journalctl --user -u ospex-payout.service and report';
 
 const INIT: Record<keyof typeof W.PAYOUT_INIT, Frozen> = {
   I1: {
@@ -101,7 +101,7 @@ const INIT: Record<keyof typeof W.PAYOUT_INIT, Frozen> = {
   I4: { text: 'Send 1 POL to the settlement wallet {address} on Polygon.', places: ['address'] },
   I5: { text: 'Not made: {what already exists}. Nothing was written.', places: ['what already exists'] },
   I6: {
-    text: 'Initialization incomplete for {address}. Do not fund it. Its staged files are retained; tell Hermes to read the initialization status and report. No state is ready for sending.',
+    text: 'Initialization incomplete for {address}. Do not fund it. Its staged files are retained; tell your agent to read the initialization status and report. No state is ready for sending.',
     places: ['address'],
   },
 };

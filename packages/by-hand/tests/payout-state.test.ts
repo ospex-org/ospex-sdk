@@ -129,8 +129,8 @@ describe('the failure path', () => {
       assert.equal(payoutSends(pw).length, 0);
       assert.deepEqual((await readdir(pw.state)).filter((f) => f === FILES.state || f === FILES.checkpoint), []);
       const lines = await pw.record();
-      assert.ok(lines.some((l) => l.endsWith('could not tell Vince: the tell program ended with 1; tried again at the next pass')));
-      assert.ok(lines.some((l) => l.endsWith('told Vince: P7')));
+      assert.ok(lines.some((l) => l.endsWith('could not tell the operator: the tell program ended with 1; tried again at the next pass')));
+      assert.ok(lines.some((l) => l.endsWith('told the operator: P7')));
       const r3 = await pw.payout();
       assert.equal(r3.code, 2);
       assert.equal(pw.told.length, 2);
@@ -158,7 +158,7 @@ describe('the failure path', () => {
       await rm(join(pw.state, FILES.checkpoint));
       pw.tellCode = () => null;
       await pw.payout();
-      assert.ok((await pw.record()).some((l) => l.endsWith('could not tell Vince: the tell program ended with no exit code; tried again at the next pass')));
+      assert.ok((await pw.record()).some((l) => l.endsWith('could not tell the operator: the tell program ended with no exit code; tried again at the next pass')));
       pw.tellCode = () => 0;
       await pw.payout();
       await pw.payout();
@@ -207,11 +207,11 @@ describe('the failure path', () => {
         m.outcome = 2;
         pw.tellCode = () => 3;
         await pw.payout([], { onSleep: payoutMining(pw) });
-        assert.ok((await pw.record()).some((l) => l.endsWith('could not tell Vince: the tell program ended with 3; tried again at the next pass')));
+        assert.ok((await pw.record()).some((l) => l.endsWith('could not tell the operator: the tell program ended with 3; tried again at the next pass')));
         pw.tellCode = () => 0;
         await pw.payout([], { onSleep: payoutMining(pw) });
         assert.equal(toldOf(pw, '[ACTION] Payouts stopped: the settlement wallet holds ').length, 2);
-        assert.ok((await pw.record()).at(-1)!.endsWith('told Vince: P4'));
+        assert.ok((await pw.record()).at(-1)!.endsWith('told the operator: P4'));
         await pw.payout([], { onSleep: payoutMining(pw) });
         assert.equal(toldOf(pw, '[ACTION] Payouts stopped: the settlement wallet holds ').length, 2);
       },

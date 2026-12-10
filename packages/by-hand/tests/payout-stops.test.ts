@@ -236,7 +236,7 @@ describe('the POL stop, the silent node and the wrong keystore', () => {
       assert.equal(pw.told.length, 0);
       await pw.payout();
       assert.deepEqual(toldOf(pw, '[ACTION] Payouts paused'), [
-        "[ACTION] Payouts paused: the Polygon node did not answer eth_getLogs at two passes in a row. Nothing is lost; payouts go on when it answers. Nothing for you to do on the box. Tell Hermes: check the payout program's Polygon node",
+        "[ACTION] Payouts paused: the Polygon node did not answer eth_getLogs at two passes in a row. Nothing is lost; payouts go on when it answers. Nothing for you to do on the box. Tell your agent: check the payout program's Polygon node",
       ]);
       silent = false;
       await pw.payout([], { onSleep: payoutMining(pw) });
