@@ -1,13 +1,15 @@
-import { decodeEventLog, decodeFunctionData, encodeFunctionData, getAddress, type Address } from 'viem';
-import { isRevert, type Log } from './chain.js';
+import { isRevert } from './chain.js';
+import { claimCall, paymentsTo } from './calls.js';
 import type { Context, RunState } from './context.js';
 import type { Args } from './main.js';
 import { openSigning } from './main.js';
 import { CLOSED, GAME_STATUS, MARKET_STATUS, OUTCOME, SIDE, nameOrStop, readGame, readMarket, refusalName, showGame } from './market.js';
 import { commas, pol, say, usdc } from './render.js';
-import { COIN_ABI, POSITIONS_ABI, TRANSFER_ABI, type BettingSet } from './set.js';
-import { atFinal, sendOne, type Call, type Reported } from './send.js';
+import { COIN_ABI, POSITIONS_ABI, type BettingSet } from './set.js';
+import { atFinal, sendOne, type Reported } from './send.js';
 import * as W from './words.js';
+
+export { claimCall } from './calls.js';
 
 type ClaimArgs = Extract<Args, { command: 'claim' }>;
 
@@ -21,38 +23,6 @@ interface Position {
 
 /** The positions contract's refusal of a side with nothing to pay. */
 const NO_PAYOUT = 'OspexPositions__NoPayout';
-
-/**
- * claimPosition(marketId, side) on the verified set's positions contract: the sender's own claim, paid to the sender.
- * With it, the check of a signed calldata against it.
- */
-export function claimCall(set: Pick<BettingSet, 'positions'>, market: bigint, side: number): Call {
-  return {
-    to: set.positions,
-    data: encodeFunctionData({ abi: POSITIONS_ABI, functionName: 'claimPosition', args: [market, side] }),
-    isThisCall: (data) => {
-      const call = decodeFunctionData({ abi: POSITIONS_ABI, data });
-      return call.functionName === 'claimPosition' && call.args[0] === market && call.args[1] === side;
-    },
-  };
-}
-
-/** The coin's transfers from the positions contract to the account, in a receipt's events; null when they cannot be read. */
-export function paymentsTo(logs: readonly Log[] | null, set: BettingSet, account: Address): bigint[] | null {
-  if (logs === null) return null;
-  const paid: bigint[] = [];
-  for (const log of logs) {
-    const [signature, ...rest] = log.topics;
-    if (log.address !== set.coin || signature === undefined) continue;
-    try {
-      const event = decodeEventLog({ abi: TRANSFER_ABI, data: log.data, topics: [signature, ...rest] });
-      if (getAddress(event.args.from) === set.positions && getAddress(event.args.to) === account) paid.push(event.args.value);
-    } catch {
-      continue;
-    }
-  }
-  return paid;
-}
 
 /**
  * `claim <label> --game <id> --team home|away`: the account's own position on that team in the game's moneyline

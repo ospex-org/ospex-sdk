@@ -1,4 +1,4 @@
-import { decodeFunctionData, encodeFunctionData } from 'viem';
+import { settleCall } from './calls.js';
 import { isRevert, Unexpected } from './chain.js';
 import type { Context, RunState } from './context.js';
 import type { Args } from './main.js';
@@ -6,22 +6,10 @@ import { openSigning } from './main.js';
 import { CLOSED, GAME_STATUS, MARKET_STATUS, OUTCOME, SCORED, nameOrStop, named, readGame, readMarket, refusalName, showGame } from './market.js';
 import { commas, pol, say } from './render.js';
 import { MARKETS_ABI, type BettingSet } from './set.js';
-import { atFinal, sendOne, type Call } from './send.js';
+import { atFinal, sendOne } from './send.js';
 import * as W from './words.js';
 
 type SettleArgs = Extract<Args, { command: 'settle' }>;
-
-/** settleMarket(marketId) on the verified set's markets contract, and the check of a signed calldata against it. */
-export function settleCall(set: Pick<BettingSet, 'markets'>, market: bigint): Call {
-  return {
-    to: set.markets,
-    data: encodeFunctionData({ abi: MARKETS_ABI, functionName: 'settleMarket', args: [market] }),
-    isThisCall: (data) => {
-      const call = decodeFunctionData({ abi: MARKETS_ABI, data });
-      return call.functionName === 'settleMarket' && call.args[0] === market;
-    },
-  };
-}
 
 /**
  * `settle <label> --game <id>`: the game's moneyline market closed from the game's score, by one transaction from the
