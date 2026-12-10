@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import * as W from '../src/words.js';
 
-// The approved text, frozen here as its order gives it, with each place written {name}. Each sentence of the words
+// The sentences as they must read, frozen here, with each place written {name}. Each sentence of the words
 // file is rendered with a marker in each place and compared with this text with the same markers put in, so a
 // sentence is checked against an independent copy and never against itself.
 

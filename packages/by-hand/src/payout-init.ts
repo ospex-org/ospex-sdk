@@ -6,7 +6,7 @@ import type { Context } from './context.js';
 import { keystoresFolder, makeKeystore, openKey, readKeystore } from './key.js';
 import { openChain } from './open.js';
 import { listOwed, readKey } from './owed.js';
-import { appendRecord, createState, emptyCache, FILES, makeFolder, newState, writeDurable } from './payout-state.js';
+import { appendRecord, createState, emptyCache, FILES, makeFolder, newState, PRIVATE_FILE, PRIVATE_FOLDER, READ_ONLY_FILE, writeDurable } from './payout-state.js';
 import { flockLocker, LOCK_WAIT, LOG_SPAN, readPassword, stamp, type PayoutArgs, type PayoutSettings } from './payout.js';
 import { pol, Protected, say, usdc } from './render.js';
 import { SetRefused } from './set.js';
@@ -92,10 +92,10 @@ async function initLocked(ctx: Context, args: PayoutArgs, settings: PayoutSettin
   const address = getAddress(`0x${(JSON.parse(keystore) as { address: string }).address.replace(/^0x/, '')}`);
   await writeDurable(join(folder, FILES.init), JSON.stringify({ address }));
   ctx.seams?.afterDurable?.('marker');
-  await writeDurable(settings.password, password, 0o400);
+  await writeDurable(settings.password, password, READ_ONLY_FILE);
   ctx.seams?.afterDurable?.('password');
-  await mkdir(keystores, { recursive: true, mode: 0o700 });
-  await writeDurable(keystorePath, keystore, 0o600);
+  await mkdir(keystores, { recursive: true, mode: PRIVATE_FOLDER });
+  await writeDurable(keystorePath, keystore, PRIVATE_FILE);
   ctx.seams?.afterDurable?.('keystore');
 
   const opened = await openKey(await readKeystore(ctx, keystores, args.label), await readPassword(settings.password), secrets);

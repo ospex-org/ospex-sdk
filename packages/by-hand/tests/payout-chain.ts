@@ -159,7 +159,7 @@ export class PayoutFake {
     return log;
   }
 
-  /** The block a log is in, made when the chain does not have it. */
+  /** A block the chain does not have yet, made: a node holds every block up to its head, and a log names its block. */
   private blockOf(n: bigint): FakeBlock {
     return this.chain.blocks.get(n) ?? this.chain.block(n, 1_765_000_000n + n);
   }
@@ -223,7 +223,6 @@ export class PayoutFake {
   private answer(method: string, params: unknown[]): ReturnType<NonNullable<FakeChain['intercept']>> {
     this.countOutstanding();
     if (method === 'eth_getBlockByNumber' && typeof params[0] === 'string' && params[0].startsWith('0x')) {
-      // A node holds every block up to its head: one the test did not make is made here, and the fake answers it.
       const n = BigInt(params[0]);
       if (n <= this.chain.latest) this.blockOf(n);
       return undefined;

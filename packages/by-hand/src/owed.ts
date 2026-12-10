@@ -1,10 +1,10 @@
-import { decodeEventLog, decodeFunctionResult, encodeAbiParameters, getAddress, pad, toEventSelector, type Abi, type Address, type Hex } from 'viem';
+import { decodeAbiParameters, decodeEventLog, decodeFunctionResult, encodeAbiParameters, getAddress, toEventSelector, type Abi, type Address, type Hex } from 'viem';
 import { isRevert, Unexpected, type At, type Block, type HistoricalLog, type Node } from './chain.js';
 import { claimForCall, settleCall } from './calls.js';
 import { readGameStatus } from './game.js';
 import { CLOSED, refusalName, SCORED } from './market.js';
 import type { Cache } from './payout-state.js';
-import { COIN_ABI, GAMES_ABI, MARKETS_ABI, MATCHING_ABI, POSITIONS_ABI, readSetAt, TIMELOCK_ABI, type BettingSet } from './set.js';
+import { CHAIN_ID, COIN_ABI, GAMES_ABI, MARKETS_ABI, MATCHING_ABI, POSITIONS_ABI, readSetAt, TIMELOCK_ABI, type BettingSet } from './set.js';
 import type { Call } from './transaction.js';
 
 /** A side as the positions contract numbers it, and as a debt's id names it. */
@@ -84,7 +84,7 @@ export function debtId(market: bigint, owner?: Address, side?: number): string {
 /** The cache's identity: the chain, the set's addresses and code hashes, and its deploy block. */
 export function cacheIdentity(set: BettingSet): string {
   const { core, markets, positions, matching, moneyline, spread, total, relay, coin, games, timelock, codeHashes, deployBlock } = set;
-  return JSON.stringify([137, core, markets, positions, matching, moneyline, spread, total, relay, coin, games, timelock, codeHashes, deployBlock.toString()]);
+  return JSON.stringify([CHAIN_ID, core, markets, positions, matching, moneyline, spread, total, relay, coin, games, timelock, codeHashes, deployBlock.toString()]);
 }
 
 interface Kind {
@@ -94,7 +94,7 @@ interface Kind {
   topics: (Hex | null)[];
 }
 
-const keyTopic = (key: Address): Hex => pad(key.toLowerCase() as Hex, { size: 32 });
+const keyTopic = (key: Address): Hex => encodeAbiParameters([{ type: 'address' }], [key]);
 
 function kinds(set: BettingSet, key: Address): Kind[] {
   const k = keyTopic(key);
@@ -175,7 +175,7 @@ function keyLog(kind: Kind, log: HistoricalLog): KeyLog | null {
   const key = `${kind.name}:${log.blockHash}:${log.logIndex}`;
   const topic = log.topics[1];
   if (kind.name === 'filled' || topic === undefined) return null;
-  const account = getAddress(`0x${topic.slice(26)}`);
+  const [account] = decodeAbiParameters([{ type: 'address' }], topic);
   return { key, kind: kind.name, account };
 }
 

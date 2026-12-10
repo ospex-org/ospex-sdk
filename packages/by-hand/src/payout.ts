@@ -28,16 +28,20 @@ import { NODE_SETTING, readSetting } from './settings.js';
 import { atFinal, coversMost, prepare, sendOnce, signChecked, waitForFinal, type Final, type Fixed } from './transaction.js';
 import * as W from './words.js';
 
+/** One second, one minute and one day, in milliseconds. */
+const SECOND_MS = 1000;
+const MINUTE_MS = 60 * SECOND_MS;
+const DAY_MS = 24 * 60 * MINUTE_MS;
 /** How long a pass waits for its transaction in a final block before it ends and reads it again at the next pass. */
-export const FINAL_WAIT = 10 * 60 * 1000;
+export const FINAL_WAIT = 10 * MINUTE_MS;
 /** The most blocks one eth_getLogs request covers. */
 export const LOG_SPAN = 2000n;
 /** How long the tell program has to carry one sentence. */
-export const TELL_LIMIT = 45 * 1000;
+export const TELL_LIMIT = 45 * SECOND_MS;
 /** The strikes after which a debt is held until it is cleared by hand. */
 export const STRIKES_TO_HOLD = 2;
 /** How long a pass started by hand, --show, --clear and --init wait for the lock. */
-export const LOCK_WAIT = 900 * 1000;
+export const LOCK_WAIT = 15 * MINUTE_MS;
 /** The payout command's settings, by name. */
 export const PAYOUT_SETTINGS = {
   password: 'OSPEX_PAYOUT_PASSWORD_FILE',
@@ -55,7 +59,15 @@ export const LOCAL_TIME_ZONE = 'America/Chicago';
 /** The UTC days of fees kept in the state, for receipts that arrive late. */
 export const DAYS_KEPT = 8;
 
-const POL_UNIT = 10n ** 18n;
+/** POL's decimals, and one POL in wei. */
+const POL_DECIMALS = 18;
+const POL_UNIT = 10n ** BigInt(POL_DECIMALS);
+/** The widths of an ISO time's parts: the date, the one separator, and the time to the second. */
+const DATE_WIDTH = 10;
+const SEPARATOR_WIDTH = 1;
+const TIME_WIDTH = 8;
+/** The cap's notification for one UTC day is keyed by this prefix and the day. */
+const CAP_ALERT = 'P5:';
 const P = W.PAYOUT_TELL;
 const R = W.PAYOUT_RECORD;
 const PART = W.PAYOUT_PARTS;
@@ -83,19 +95,19 @@ export interface PayoutSettings {
 
 /** A time to the second, in UTC, as the record and the sentences write it: 2026-12-10 03:05:00. */
 export function stamp(ms: number): string {
-  return new Date(ms).toISOString().replace('T', ' ').slice(0, 19);
+  return new Date(ms).toISOString().replace('T', ' ').slice(0, DATE_WIDTH + SEPARATOR_WIDTH + TIME_WIDTH);
 }
 
 /** A block time's UTC date: the day its fees are counted in. */
 export function utcDay(seconds: bigint): string {
-  return new Date(Number(seconds) * 1000).toISOString().slice(0, 10);
+  return new Date(Number(seconds) * SECOND_MS).toISOString().slice(0, DATE_WIDTH);
 }
 
 /** POL as a decimal, in wei; null when it is not one. */
 export function parsePol(text: string): bigint | null {
-  if (!/^[0-9]+(\.[0-9]{1,18})?$/.test(text)) return null;
+  if (!new RegExp(`^[0-9]+(\\.[0-9]{1,${POL_DECIMALS}})?$`).test(text)) return null;
   const [whole, part = ''] = text.split('.') as [string, string?];
-  return BigInt(whole) * POL_UNIT + BigInt(part.padEnd(18, '0'));
+  return BigInt(whole) * POL_UNIT + BigInt(part.padEnd(POL_DECIMALS, '0'));
 }
 
 /** The settings, in order, each by name: the first missing or malformed one's line, or all of them. */
@@ -145,7 +157,7 @@ export const spawnExec: Exec = (file, input, env, timeoutMs) =>
  */
 export const flockLocker: Locker = (path, waitMs) =>
   new Promise((resolve, reject) => {
-    const wait = waitMs > 0 ? ['--wait', String(Math.ceil(waitMs / 1000))] : ['--nonblock'];
+    const wait = waitMs > 0 ? ['--wait', String(Math.ceil(waitMs / SECOND_MS))] : ['--nonblock'];
     const child = spawn('flock', ['--exclusive', ...wait, path, '-c', 'echo held; exec cat > /dev/null'], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: '/usr/bin:/bin' } });
     let held = false;
     child.on('error', () => reject(new Unexpected('flock')));
@@ -308,10 +320,10 @@ function findingsOf(reads: KeyReads, keyLogs: readonly KeyLog[], state: PayoutSt
 
 /** The state without fee days older than DAYS_KEPT and without the told cap notifications of earlier days. */
 function prune(state: PayoutState, today: string): PayoutState {
-  const oldest = new Date(new Date(`${today}T00:00:00Z`).getTime() - DAYS_KEPT * 86_400_000).toISOString().slice(0, 10);
+  const oldest = new Date(new Date(`${today}T00:00:00Z`).getTime() - DAYS_KEPT * DAY_MS).toISOString().slice(0, DATE_WIDTH);
   const fees = Object.fromEntries(Object.entries(state.fees).filter(([day]) => day >= oldest || day === state.inFlight?.day));
   let next: PayoutState = { ...state, fees };
-  for (const [key, alert] of Object.entries(state.alerts)) if (key.startsWith('P5:') && alert.told && key.slice(3) < today) next = drop(next, key);
+  for (const [key, alert] of Object.entries(state.alerts)) if (key.startsWith(CAP_ALERT) && alert.told && key.slice(CAP_ALERT.length) < today) next = drop(next, key);
   return next;
 }
 
@@ -330,13 +342,13 @@ async function anchor(run: Run, node: Node, set: BettingSet): Promise<Snapshot> 
 
 /** The debts in the order they are sent: settles by market, then claims by market, owner and side. */
 function inOrder(debts: readonly Debt[]): Debt[] {
-  const rank = (d: Debt): [number, bigint, string, number] => (d.kind === 'settle' ? [0, d.market, '', 0] : [1, d.market, d.owner.toLowerCase(), d.side]);
+  const rank = (d: Debt) => (d.kind === 'settle' ? { first: 0, market: d.market, owner: '', side: 0 } : { first: 1, market: d.market, owner: d.owner.toLowerCase(), side: d.side });
   return [...debts].sort((a, b) => {
     const [x, y] = [rank(a), rank(b)];
-    if (x[0] !== y[0]) return x[0] - y[0];
-    if (x[1] !== y[1]) return x[1] < y[1] ? -1 : 1;
-    if (x[2] !== y[2]) return x[2] < y[2] ? -1 : 1;
-    return x[3] - y[3];
+    if (x.first !== y.first) return x.first - y.first;
+    if (x.market !== y.market) return x.market < y.market ? -1 : 1;
+    if (x.owner !== y.owner) return x.owner < y.owner ? -1 : 1;
+    return x.side - y.side;
   });
 }
 
@@ -553,9 +565,9 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
   const day = utcDay(latest.timestamp);
   const spent = BigInt(run.state.fees[day]?.spent ?? '0');
   if (spent + most > run.settings.cap) {
-    const local = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: LOCAL_TIME_ZONE }).format(new Date(`${day}T00:00:00Z`).getTime() + 86_400_000);
+    const local = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: LOCAL_TIME_ZONE }).format(new Date(`${day}T00:00:00Z`).getTime() + DAY_MS);
     const sentence = P.P5(day, pol(spent), pol(0n), pol(run.settings.cap), waiting(snap.owed), local, pol(run.settings.cap + POL_UNIT));
-    await stopOnce(run, `P5:${day}`, 'P5', sentence, PART.capCause(day));
+    await stopOnce(run, `${CAP_ALERT}${day}`, 'P5', sentence, PART.capCause(day));
     return 'stop';
   }
   if (!coversMost(balance, most)) {

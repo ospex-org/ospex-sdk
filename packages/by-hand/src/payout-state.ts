@@ -15,12 +15,20 @@ export const FILES = {
   init: 'init.json',
 } as const;
 
+/** The modes of the program's own files and folders: read and written by their user only; the password file read only. */
+export const PRIVATE_FILE = 0o600;
+export const PRIVATE_FOLDER = 0o700;
+export const READ_ONLY_FILE = 0o400;
+/** The random bytes that name a file's temporary copy. */
+const TEMPORARY_BYTES = 6;
+
 const DECIMAL = z.string().regex(/^(0|[1-9][0-9]*)$/);
 const ADDRESS = z
   .string()
   .regex(/^0x[0-9a-fA-F]{40}$/)
   .refine((a) => getAddress(a) === a);
 const HASH = z.string().regex(/^0x[0-9a-f]{64}$/);
+const DIGEST = z.string().regex(/^[0-9a-f]{64}$/);
 const DATA = z.string().regex(/^0x([0-9a-f]{2})*$/);
 const DAY = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
 const COUNT = z.number().int().nonnegative();
@@ -78,7 +86,7 @@ const STATE = z
   })
   .strict();
 
-const CHECKPOINT = z.object({ seq: COUNT, digest: z.string().regex(/^[0-9a-f]{64}$/) }).strict();
+const CHECKPOINT = z.object({ seq: COUNT, digest: DIGEST }).strict();
 
 const INCIDENT = z.object({ key: z.string(), sentence: z.string(), since: COUNT, told: z.boolean() }).strict();
 
@@ -125,8 +133,8 @@ async function syncFolder(folder: string): Promise<void> {
 }
 
 /** Writes a file whole, durably: a new file beside it, flushed, renamed over it, and its folder flushed. */
-export async function writeDurable(path: string, text: string, mode = 0o600): Promise<void> {
-  const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`;
+export async function writeDurable(path: string, text: string, mode = PRIVATE_FILE): Promise<void> {
+  const temporary = `${path}.${randomBytes(TEMPORARY_BYTES).toString('hex')}.tmp`;
   const handle = await open(temporary, 'wx', mode);
   try {
     await handle.writeFile(text, 'utf8');
@@ -230,7 +238,7 @@ export async function createState(folder: string, state: PayoutState): Promise<P
 
 /** Appends one line to the record, flushed: the record's file is made, mode 0600, at its first line. */
 export async function appendRecord(folder: string, line: string): Promise<void> {
-  await appendFile(join(folder, FILES.record), `${line}\n`, { encoding: 'utf8', mode: 0o600, flush: true });
+  await appendFile(join(folder, FILES.record), `${line}\n`, { encoding: 'utf8', mode: PRIVATE_FILE, flush: true });
 }
 
 /** The incident record: the failure awaiting its notification, none, or 'unavailable' when it cannot be read. */
@@ -261,5 +269,5 @@ export async function clearIncident(folder: string): Promise<void> {
 
 /** Makes the state folder, mode 0700, when it is not there. */
 export async function makeFolder(folder: string): Promise<void> {
-  await mkdir(folder, { recursive: true, mode: 0o700 });
+  await mkdir(folder, { recursive: true, mode: PRIVATE_FOLDER });
 }

@@ -132,14 +132,13 @@ describe('an owed item survives a stop and a start', () => {
     });
   });
 
-  it("the waiting summary's three forms, in the P6 told while a games credit stands", async () => {
+  it("the waiting summary's three forms, in the P6 told while a games credit stands: a finished census, one with a known claim, one with none", async () => {
     const credit = (pw: PayoutWorld) => pw.fake.credit.set(PAYOUT.address.toLowerCase(), 1n);
     const p6 = (pw: PayoutWorld): string => {
       const told = toldOf(pw, '[ACTION] Payouts stopped: ');
       assert.equal(told.length, 1, told.join('\n'));
       return told[0]!;
     };
-    // The census finished: the complete form.
     await withPayout(async (pw) => {
       closed(pw);
       pw.fake.fill(1n, PAYOUT_DEPLOY + 1n, MAKER.address, 1, BETTOR.address, 0, { taker: 20_000n });
@@ -149,7 +148,6 @@ describe('an owed item survives a stop and a start', () => {
       assert.ok(p6(pw).includes('Waiting: 1 payout of 0.02 USDC in all to 1 account, and 0 markets to close. '), p6(pw));
       assert.equal(payoutSends(pw).length, 0);
     });
-    // The census did not finish and holds a known claim: the partial form.
     await withPayout(async (pw) => {
       closed(pw);
       pw.fake.fill(1n, PAYOUT_DEPLOY + 1n, MAKER.address, 1, BETTOR.address, 0, { taker: 20_000n });
@@ -164,7 +162,6 @@ describe('an owed item survives a stop and a start', () => {
       );
       assert.equal(payoutSends(pw).length, 0);
     });
-    // The census did not finish and holds nothing known: the incomplete form.
     await withPayout(async (pw) => {
       closed(pw);
       pw.fake.fill(1n, PAYOUT_DEPLOY + 2500n, MAKER.address, 1, owner(1), 0, { taker: 1_000n });

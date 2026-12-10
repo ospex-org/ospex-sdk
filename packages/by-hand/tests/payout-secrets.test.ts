@@ -51,10 +51,9 @@ async function assertKept(pw: PayoutWorld, runs: readonly PayoutRun[]): Promise<
 const hostile = (pw: PayoutWorld): string => `${PAYOUT_PASSWORD} ${PAYOUT_KEY} ${pw.e.env.POLYGON_RPC_URL} ${MARKER}`;
 
 describe('where the payout secrets may go', () => {
-  it('a pass that pays, with hostile text in the node errors it reads past; the key\'s public address appears', async () => {
+  it("a pass that pays, with hostile text in the node errors it reads past; a stranger's USDC to the key puts its public address in the [FYI] and R20", async () => {
     await withPayout(async (pw) => {
       tuesday(pw);
-      // A stranger's 1 unit of USDC to the key: told once ([FYI]) and recorded (R20), each naming the key's address.
       pw.e.chain.accounts.get(PAYOUT.address.toLowerCase())!.coin = 1n;
       let once = true;
       const inner = pw.e.chain.intercept;

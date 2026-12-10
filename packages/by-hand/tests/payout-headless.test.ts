@@ -78,7 +78,7 @@ const PATHS: Array<{ name: string; ready: (e: Example) => void; argv: (e: Exampl
   { name: 'bet', ready: (e) => void bookQuote(e), argv: (e) => betArgs(e) },
   {
     name: 'stop',
-    ready: (e) => e.courier.serveRecords(exampleQuoteHash(), [{ status: 200, body: record(exampleQuoteHash(), 'rest', exampleQuoteOrder() as unknown as Record<string, unknown>, 'resting') }]),
+    ready: (e) => e.courier.serveRecords(exampleQuoteHash(), [{ status: 200, body: record(exampleQuoteHash(), 'rest', { ...exampleQuoteOrder() }, 'resting') }]),
     argv: (e) => ['stop', MAKER_LABEL, exampleQuoteHash(), ...keystoresFlag(e)],
   },
 ];
@@ -118,7 +118,7 @@ describe('the by-hand commands keep their typed yes', () => {
   it('record never signs', async () => {
     await withExample(async (e) => {
       const hash = exampleQuoteHash();
-      e.courier.serveRecords(hash, [{ status: 200, body: record(hash, 'rest', exampleQuoteOrder() as unknown as Record<string, unknown>, 'resting') }]);
+      e.courier.serveRecords(hash, [{ status: 200, body: record(hash, 'rest', { ...exampleQuoteOrder() }, 'resting') }]);
       const { w } = await runWith(e, [], ['record', hash as Hex]);
       assert.equal(signatures(w), 0);
       assert.equal(rawSends(e), 0);
