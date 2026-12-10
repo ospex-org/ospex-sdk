@@ -15,6 +15,7 @@ import * as W from '../src/words.js';
 import { BETTOR_KEY, MAKER_KEY, STRANGER_KEY } from './keys.js';
 import { BETTOR_LABEL, MAKER, MAKER_LABEL, PASSWORD, STRANGER_LABEL, keystoresFlag, type Example } from './example.js';
 import { record } from './fake-courier.js';
+import { found } from './scanner.js';
 import { betArgs, bookQuote, claimArgs, exampleQuoteHash, exampleQuoteOrder, lastPostedHash, mining, movingHead, quoteArgs, runWith, scoredGame, scriptBets, settleArgs, settled, withExample, type Hooks } from './runs.js';
 import type { World } from './world.js';
 
@@ -42,9 +43,6 @@ function signedOf(e: Example): { signatures: string[]; raws: string[] } {
   const raws = e.chain.sends.map((s) => s.raw.slice(2).toLowerCase());
   return { signatures, raws };
 }
-
-/** Which of the markers a text holds. */
-const found = (text: string, markers: readonly string[]): string[] => markers.filter((m) => m.length > 0 && text.toLowerCase().includes(m.toLowerCase()));
 
 /** The whole check for one run: the screen, the files and children, and every request body. */
 async function assertKept(e: Example, w: World, mark: number): Promise<void> {
