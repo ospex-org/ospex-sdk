@@ -51,9 +51,11 @@ async function assertKept(pw: PayoutWorld, runs: readonly PayoutRun[]): Promise<
 const hostile = (pw: PayoutWorld): string => `${PAYOUT_PASSWORD} ${PAYOUT_KEY} ${pw.e.env.POLYGON_RPC_URL} ${MARKER}`;
 
 describe('where the payout secrets may go', () => {
-  it('a pass that pays, with hostile text in the node errors it reads past', async () => {
+  it('a pass that pays, with hostile text in the node errors it reads past; the key\'s public address appears', async () => {
     await withPayout(async (pw) => {
       tuesday(pw);
+      // A stranger's 1 unit of USDC to the key: told once ([FYI]) and recorded (R20), each naming the key's address.
+      pw.e.chain.accounts.get(PAYOUT.address.toLowerCase())!.coin = 1n;
       let once = true;
       const inner = pw.e.chain.intercept;
       pw.e.chain.intercept = (method, params) => {
@@ -67,6 +69,8 @@ describe('where the payout secrets may go', () => {
       assert.equal(r.code, 0, r.screen);
       assert.equal(payoutSends(pw).length, 2);
       await assertKept(pw, [r]);
+      assert.ok((await pw.record()).some((l) => l.includes(PAYOUT.address)), "the key's public address appears in the record");
+      assert.ok(pw.told.some((t) => t.input.includes(PAYOUT.address)), "the key's public address appears in what is told");
       assert.ok((await pw.record()).some((l) => l.includes(BETTOR.address)), "the owner's public address appears");
       assert.deepEqual(refused, []);
     });

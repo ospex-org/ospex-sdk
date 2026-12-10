@@ -2,9 +2,11 @@
 // password file, a state folder, a tell that records each sentence it is given, and an in-memory lock shared by the
 // runs of one test, as runs of separate processes share the lock file. Nothing here reads the real environment.
 
+import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { after } from 'node:test';
 import { keccak256, toBytes, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import type { Context, Exec, HeldLock, Locker, Seams } from '../src/context.js';
@@ -13,7 +15,7 @@ import { createState, FILES, newState, type PayoutState } from '../src/payout-st
 import { BETTOR, example, GAME, MAKER, POL, SET, type Example } from './example.js';
 import { SOURCE, type SentTransaction } from './fake-chain.js';
 import { keystoreText } from './keystore-maker.js';
-import { PayoutFake } from './payout-chain.js';
+import { OUTSTANDING, PayoutFake } from './payout-chain.js';
 import { world, type World } from './world.js';
 
 // made up: the keccak256 of the label beside it; it holds nothing on any chain
@@ -159,6 +161,12 @@ export async function payoutWorld(options: WorldChoice = {}): Promise<PayoutWorl
   };
   return pw;
 }
+
+// Through every test of a file that uses this world: no sender ever has two sends that are not yet final.
+after(() => {
+  console.log(`the most sends of one sender in flight at once in this file: ${OUTSTANDING.most}`);
+  assert.ok(OUTSTANDING.most <= 1, `${OUTSTANDING.most} sends of one sender were in flight at once`);
+});
 
 /** Runs a test body with a fresh payout world, stopped after. */
 export async function withPayout(body: (pw: PayoutWorld) => Promise<void>, options: WorldChoice = {}): Promise<void> {

@@ -70,6 +70,12 @@ export interface FakeLog {
   removed: boolean;
 }
 
+/**
+ * The most transactions of one sender sent and not yet in a final block, at any read of any payout fake in this
+ * process: the count a pass of the payout command must never take past 1.
+ */
+export const OUTSTANDING = { most: 0 };
+
 /** What a claim's call answers for one record: the contract's rule, or a test's replacement. */
 export type ClaimAnswer = bigint | 'NoPayout' | 'AlreadyClaimed' | 'NotSettled' | 'MarketShort' | 'unknown';
 
@@ -203,7 +209,19 @@ export class PayoutFake {
     return p.payout;
   }
 
+  /** Counts each sender's sends that are not yet in a final block, and keeps the most in OUTSTANDING. */
+  private countOutstanding(): void {
+    const open = new Map<string, number>();
+    for (const s of this.chain.sends) {
+      const at = this.chain.receipts.get(s.hash)?.blockNumber;
+      if (typeof at === 'string' && BigInt(at) <= this.chain.finalized) continue;
+      open.set(s.from, (open.get(s.from) ?? 0) + 1);
+    }
+    for (const n of open.values()) if (n > OUTSTANDING.most) OUTSTANDING.most = n;
+  }
+
   private answer(method: string, params: unknown[]): ReturnType<NonNullable<FakeChain['intercept']>> {
+    this.countOutstanding();
     if (method === 'eth_getBlockByNumber' && typeof params[0] === 'string' && params[0].startsWith('0x')) {
       // A node holds every block up to its head: one the test did not make is made here, and the fake answers it.
       const n = BigInt(params[0]);

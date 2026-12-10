@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { getAddress, type Address } from 'viem';
+import { decodeFunctionData, getAddress, parseAbi, type Address } from 'viem';
 import { openChain } from '../src/open.js';
 import { listOwed } from '../src/owed.js';
 import { LOG_SPAN } from '../src/payout.js';
@@ -15,6 +15,7 @@ import { STRANGER } from './keys.js';
 import { BETTOR, MAKER, market, PAYOUT, PAYOUT_DEPLOY, payoutMining, payoutSends, SOURCE, tuesday, withPayout, type PayoutWorld } from './payout-world.js';
 
 /** An owner made up for a record: a distinct address per number. */
+const CLAIM_FOR = parseAbi(['function claimPositionFor(uint256 marketId, address account, uint8 side) returns (uint256 payout)']);
 const owner = (n: number): Address => getAddress(`0x${(0xa000 + n).toString(16).padStart(40, '0')}`);
 const claimed = (pw: PayoutWorld, m: bigint, who: Address, side: number): boolean => pw.e.chain.positions.get(`${m}:${who.toLowerCase()}:${side}`)?.claimed === true;
 const toldOf = (pw: PayoutWorld, start: string): string[] => pw.told.map((t) => t.input).filter((s) => s.startsWith(start));
@@ -247,6 +248,12 @@ describe('the owed list, before simulation of a send or any signature', () => {
       const owed = await owedList(pw);
       const claims = owed.debts.map((d) => (d.kind === 'claim' ? `${d.owner}:${d.side}:${d.payout}` : d.id)).sort();
       assert.deepEqual(claims, [`${BETTOR.address}:0:20000`, `${STRANGER.address}:0:30000`, `${owner(7)}:0:5000`].sort());
+      for (const d of owed.debts) {
+        if (d.kind !== 'claim') continue;
+        const { args } = decodeFunctionData({ abi: CLAIM_FOR, data: d.call.data });
+        assert.deepEqual([args[0], getAddress(args[1]), args[2]], [d.market, d.owner, d.side], `the claim's calldata for ${d.id}`);
+        assert.notEqual(getAddress(args[1]), PAYOUT.address);
+      }
       assert.deepEqual(owed.incomplete, []);
     });
   });
