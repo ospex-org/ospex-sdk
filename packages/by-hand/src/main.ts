@@ -4,14 +4,16 @@
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
 import { getAddress, type Address, type Hex } from 'viem';
-import { NodeSilent, Node } from './chain.js';
+import { NodeSilent, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type RunState } from './context.js';
 import { Courier, CourierSilent, CourierUnreadable, type CourierSet } from './courier.js';
 import { readKeystore, unlock, keystoresFolder, LABEL, type Unlocked } from './keystore.js';
+import { openChain } from './open.js';
+import type { PayoutArgs, PayoutForm } from './payout.js';
 import { parseAmerican, parseDecimal, type Odds, type Typed } from './price.js';
 import { canHideTyping } from './prompt.js';
 import { commas, Protected, say } from './render.js';
-import { CHAIN_ID, ENTRY, readSet, SetRefused, SIGNPOST, type BettingSet } from './set.js';
+import { CHAIN_ID, ENTRY, SetRefused, SIGNPOST, type BettingSet } from './set.js';
 import { COURIER_SETTING, NODE_SETTING, readSetting } from './settings.js';
 import * as W from './words.js';
 
@@ -35,7 +37,8 @@ export type Args =
   | { command: 'record'; hash: Hex; follow: boolean }
   | { command: 'stop'; label: string; hash: Hex; odds: Odds; keystores: string | undefined }
   | { command: 'settle'; label: string; game: bigint; keystores: string | undefined }
-  | { command: 'claim'; label: string; game: bigint; team: 'home' | 'away'; keystores: string | undefined };
+  | { command: 'claim'; label: string; game: bigint; team: 'home' | 'away'; keystores: string | undefined }
+  | PayoutArgs;
 
 const FLAGS: Record<string, readonly string[]> = {
   setup: ['keystores'],
@@ -45,11 +48,17 @@ const FLAGS: Record<string, readonly string[]> = {
   stop: ['odds', 'keystores'],
   settle: ['game', 'keystores'],
   claim: ['game', 'team', 'keystores'],
+  payout: ['keystores', 'show', 'clear', 'init'],
 };
-const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1 };
-/** The commands line each command's own argument refusals print: A8 names the first five commands, A10 all seven. */
-const COMMANDS_LINE: Record<string, string> = { setup: W.A8, quote: W.A8, bet: W.A8, record: W.A8, stop: W.A8, settle: W.A10, claim: W.A10 };
-const BOOLEAN = new Set(['follow']);
+const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1 };
+/**
+ * The commands line each command's own argument refusals print: A8 names the first five commands, A10 all seven;
+ * payout's refusals print A10 and then PAYOUT_USAGE.
+ */
+const COMMANDS_LINE: Record<string, string> = { setup: W.A8, quote: W.A8, bet: W.A8, record: W.A8, stop: W.A8, settle: W.A10, claim: W.A10, payout: W.A10 };
+const BOOLEAN = new Set(['follow', 'show', 'init']);
+/** A debt's id as `payout --clear` takes it, or the word halted. */
+const CLEAR_ID = /^(halted|settle-[0-9]{1,78}|claim-[0-9]{1,78}-0x[0-9a-fA-F]{40}-[AB])$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
 const UINT256_MAX = 2n ** 256n - 1n;
 
@@ -121,6 +130,16 @@ export function parseArgs(argv: readonly string[]): Parsed {
   const keystores = text('keystores');
 
   if (command === 'setup') return { ok: true, args: { command, label, keystores } };
+
+  if (command === 'payout') {
+    const show = flags.get('show') === true;
+    const init = flags.get('init') === true;
+    const id = text('clear');
+    if (missingValue.has('clear') || (id !== undefined && !CLEAR_ID.test(id))) return { ok: false, line: usage };
+    if ([show, init, id !== undefined].filter(Boolean).length > 1) return { ok: false, line: usage };
+    const form: PayoutForm = show ? { kind: 'show' } : init ? { kind: 'init' } : id !== undefined ? { kind: 'clear', id } : { kind: 'pass' };
+    return { ok: true, args: { command, label, keystores, form } };
+  }
 
   if (command === 'settle' || command === 'claim') {
     const game = gameNumber(text('game'));
@@ -226,16 +245,9 @@ export async function openSigning(ctx: Context, label: string, keystoresFlag: st
     throw new Halt(1);
   }
   const [nodeUrl, courierUrl] = settings(ctx, [NODE_SETTING, COURIER_SETTING]) as [string, string];
-  const node = new Node(ctx, nodeUrl);
-  const courier = new Courier(ctx, courierUrl);
   const secrets = new Protected([nodeUrl, courierUrl]);
-
-  const chainId = await node.chainId();
-  if (chainId !== BigInt(CHAIN_ID)) {
-    say(ctx, W.G3(chainId.toString()));
-    throw new Halt(1);
-  }
-  const set = await readSet(node);
+  const { node, set } = await openChain(ctx, nodeUrl);
+  const courier = new Courier(ctx, courierUrl);
   say(ctx, W.G1(set.status, commas(set.readAt.number)));
   const theirs = await courier.status();
   const difference = compareSets(theirs, set);
@@ -280,6 +292,7 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
   const parsed = parseArgs(argv);
   if (!parsed.ok) {
     say(ctx, parsed.line);
+    if (argv[0] === 'payout' && parsed.line === W.A10) say(ctx, W.PAYOUT_USAGE);
     return 1;
   }
   const args = parsed.args;
@@ -312,6 +325,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
       case 'claim': {
         const { claim } = await import('./claim.js');
         return await claim(ctx, state, args);
+      }
+      case 'payout': {
+        const { payout } = await import('./payout.js');
+        return await payout(ctx, args);
       }
     }
   } catch (err) {
