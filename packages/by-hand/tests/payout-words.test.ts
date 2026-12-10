@@ -2,6 +2,7 @@ import './guard.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import * as W from '../src/words.js';
+import { BETTOR } from './keys.js';
 
 // The sentences as they must read, frozen here, with each place written {name}. Each sentence of the words
 // file is rendered with a marker in each place and compared with this text with the same markers put in, so a
@@ -205,7 +206,7 @@ describe('the payout words, against their frozen copy', () => {
 
   it('no abbreviations: each sentence that carries a hash or an address carries it whole, 0x and every digit', () => {
     const hash = `0x${'ab12'.repeat(16)}`;
-    const address = '0x6A487d62aA9D803cF465F3d8fcF363d6cEb1602A';
+    const address = BETTOR.address;
     const whole = (text: string, value: string) => assert.ok(text.includes(value) && !text.includes('…'), text);
     whole(W.PAYOUT_RECORD.R1('t', '1', '2', hash, '0', '1'), hash);
     whole(W.PAYOUT_RECORD.R3('t', '1', address, 'A', hash, '0', '1'), hash);
