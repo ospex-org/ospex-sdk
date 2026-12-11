@@ -35,7 +35,20 @@ export interface Seams {
   afterSerialize?(body: Record<string, unknown>): Record<string, unknown>;
   /** Replaces a signed transaction after signing and before its decode check. */
   afterTransactionSignature?(serialized: Hex): Hex;
+  /** Called after each durable step of the payout command's state commit: a test stops the run there. */
+  afterDurable?(step: string): void;
 }
+
+/** Runs a program with no arguments, its input on its stdin, in the environment given, for at most `timeoutMs`: its exit code, or null for none. */
+export type Exec = (file: string, input: string, env: Record<string, string>, timeoutMs: number) => Promise<number | null>;
+
+/** An exclusive lock held on a file, until it is released or the process ends. */
+export interface HeldLock {
+  release(): Promise<void>;
+}
+
+/** Takes the exclusive lock on a file, waiting up to `waitMs`: the lock, or null when it was still taken. */
+export type Locker = (path: string, waitMs: number) => Promise<HeldLock | null>;
 
 export interface Context {
   readonly env: Environment;
@@ -57,6 +70,10 @@ export interface Context {
   /** The one network door: both the node and the courier are reached through it. */
   readonly fetch: typeof fetch;
   readonly seams?: Seams;
+  /** The payout command's tell runner; a child process when absent. */
+  exec?: Exec;
+  /** The payout command's lock; the system's flock when absent. */
+  lock?: Locker;
   /** Non-secret event names, in order, for tests: prompt, unlock, build, read-after-yes, sign, post. */
   trace?(event: string): void;
 }

@@ -63,6 +63,23 @@ export interface Receipt {
   logs: readonly Log[] | null;
 }
 
+/** A log from the chain's history, with where it was emitted: its block, its transaction and its index in the block. */
+export interface HistoricalLog extends Log {
+  blockNumber: bigint;
+  blockHash: Hex;
+  transactionHash: Hex;
+  logIndex: bigint;
+  removed: boolean;
+}
+
+/** The logs eth_getLogs is asked for: one emitter, topics by position (null for any), and an inclusive block range. */
+export interface LogFilter {
+  address: Address;
+  topics: readonly (Hex | null)[];
+  fromBlock: bigint;
+  toBlock: bigint;
+}
+
 export interface ChainTransaction {
   hash: Hex;
   from: Address;
@@ -131,6 +148,25 @@ export function parseLogs(v: unknown): readonly Log[] | null {
       topics.push(h);
     }
     logs.push({ address: at, topics, data: body });
+  }
+  return logs;
+}
+
+/** eth_getLogs's answer with each log's metadata, or undefined when any log in it is not one this tool can read. */
+export function parseHistoricalLogs(v: unknown): readonly HistoricalLog[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const logs: HistoricalLog[] = [];
+  for (const item of v) {
+    const l = asRecord(item);
+    const [plain] = parseLogs([item]) ?? [];
+    if (l === undefined || plain === undefined) return undefined;
+    const blockNumber = quantity(l.blockNumber);
+    const blockHash = hash(l.blockHash);
+    const transactionHash = hash(l.transactionHash);
+    const logIndex = quantity(l.logIndex);
+    if (blockNumber === undefined || blockHash === undefined || transactionHash === undefined || logIndex === undefined) return undefined;
+    if (l.removed !== undefined && typeof l.removed !== 'boolean') return undefined;
+    logs.push({ ...plain, blockNumber, blockHash, transactionHash, logIndex, removed: l.removed === true });
   }
   return logs;
 }
@@ -264,6 +300,30 @@ export class Node {
 
   async pendingNonce(account: Address): Promise<bigint> {
     return (await this.read('eth_getTransactionCount', [account, 'pending'], quantity)) as bigint;
+  }
+
+  /** The account's transaction count at a block: the nonce its next transaction takes. */
+  async nonce(account: Address, at: At): Promise<bigint> {
+    return (await this.read('eth_getTransactionCount', [account, blockParam(at)], quantity)) as bigint;
+  }
+
+  /**
+   * eth_getLogs over one inclusive range, at most two physical requests: the logs with their metadata, or 'refused'
+   * when the node answered with an error or with a log this tool cannot read. No answer to either request is
+   * NodeSilent. A refused range is never an empty one.
+   */
+  async logs(filter: LogFilter): Promise<readonly HistoricalLog[] | 'refused'> {
+    const params = [{ address: filter.address, topics: [...filter.topics], fromBlock: toHex(filter.fromBlock), toBlock: toHex(filter.toBlock) }];
+    let refused = false;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const answer = await this.once('eth_getLogs', params);
+      if (answer === null) continue;
+      const logs = answer.error === undefined || answer.error === null ? parseHistoricalLogs(answer.result) : undefined;
+      if (logs !== undefined) return logs;
+      refused = true;
+    }
+    if (refused) return 'refused';
+    throw new NodeSilent('eth_getLogs');
   }
 
   async receipt(h: Hex): Promise<Receipt | null> {

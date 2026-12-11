@@ -14,7 +14,7 @@ const lines = (text: string): string[] => text.replace(/\r\n/g, '\n').replace(/\
 const PACKAGE_README = [
   '# @ospex/by-hand',
   '',
-  "A small command for one v3 order, by hand. It shows the order in plain words, signs it from a keystore after a hidden password prompt, checks the signature and the matching contract's hash, posts it to a courier, and follows a bet's record to its end. It also makes an account's two set-up transactions: the approval to the positions contract and the registration of the relay. After a game is scored, it settles the game's moneyline market and claims an account's own position. It is not released to a registry. Run the reviewed merge commit from a checkout; install and build it before opening a real keystore.",
+  "A small command for one v3 order, by hand. It shows the order in plain words, signs it from a keystore after a hidden password prompt, checks the signature and the matching contract's hash, posts it to a courier, and follows a bet's record to its end. It also makes an account's two set-up transactions: the approval to the positions contract and the registration of the relay. After a game is scored, it settles the game's moneyline market and claims an account's own position. It also has one command that runs with nobody there: payout settles the markets of scored games and pays every position that is owed to its owner, using a dedicated key for fees. Unsolicited assets or grants do not expand the two calls this command permits. It is not released to a registry. Run the reviewed merge commit from a checkout; install and build it before opening a real keystore.",
   '',
   '## Run it',
   '',
@@ -42,6 +42,12 @@ const PACKAGE_README = [
   '',
   "settle closes the game's moneyline market from its score on the chain. claim pays this account's own position on that team once the market is closed; the amount on its screen is the positions contract's own answer.",
   '',
+  '## payout',
+  '',
+  '    payout <label> [--keystores <folder>] [--show | --clear <id> | --init]',
+  '',
+  "One pass: it lists, from the chain alone, each open market whose game is scored and each position whose claim pays, then sends settleMarket and claimPositionFor for each, one at a time, each read back at a final block. The contract pays every claim to the position's owner. Set five things: POLYGON_RPC_URL, OSPEX_PAYOUT_PASSWORD_FILE, OSPEX_PAYOUT_STATE, OSPEX_PAYOUT_TELL and OSPEX_PAYOUT_DAY_CAP. Anyone can still send both calls: settle and claim above do it from your own account.",
+  '',
   '## Prices',
   '',
   'Ospex never shows a price better than it is. A bet\'s limit is rounded down to the nearest step, and you see it before you sign.',
@@ -50,14 +56,14 @@ const PACKAGE_README = [
   '',
   '## What it does not do',
   '',
-  "The command does not print, write or log keys, passwords or keystore contents, and takes a password only at its hidden prompt. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature waits for its typed yes. An unanswered setup, settle or claim send must be reconciled by its original hash before another run of that command.",
+  "The command does not print, write or log keys, passwords or keystore contents, and the by-hand commands take a password only at their hidden prompt; payout reads its keystore's password from a file its settings name. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes; payout signs with nobody there, one transaction at a time. An unanswered setup, settle or claim send must be reconciled by its original hash before another run of that command.",
   '',
   '## Reporting',
   '',
   'If a message says to report something, open an issue on this repository.',
 ];
 
-const ROOT_LINE = '- [`@ospex/by-hand`](./packages/by-hand) — a small command that shows, signs and posts one v3 order by hand, from a keystore. Not released.';
+const ROOT_LINE = '- [`@ospex/by-hand`](./packages/by-hand) — a small command that shows, signs and posts one v3 order by hand, from a keystore, and pays winners with nobody there. Not released.';
 
 describe('the READMEs', () => {
   it("the package README is the expected text, its last section Reporting, as a page shows it", async () => {

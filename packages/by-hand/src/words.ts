@@ -290,3 +290,153 @@ export const KNOWN_CODES: ReadonlySet<string> = new Set([
   'NODE_REFUSED',
   'ACCOUNT_PAUSED',
 ]);
+
+// ── The payout command ──────────────────────────────────────────────────
+
+/** The payout command's record lines, R1 to R20: one line in its record for each event, beginning with the UTC time. */
+export const PAYOUT_RECORD = {
+  R1: (time: string, m: string, g: string, hash: string, n: string, cost: string): string => `${time} settle market ${m} (game ${g}): sent ${hash}, nonce ${n}, at most ${cost} POL`,
+  R2: (time: string, m: string, g: string, b: string, status: string, outcome: string, fee: string): string =>
+    `${time} settle market ${m} (game ${g}): final at block ${b}: ${status}, outcome ${outcome}; fee ${fee} POL`,
+  R3: (time: string, m: string, owner: string, side: string, hash: string, n: string, cost: string): string =>
+    `${time} claim market ${m}, ${owner} side ${side}: sent ${hash}, nonce ${n}, at most ${cost} POL`,
+  R4: (time: string, m: string, owner: string, side: string, b: string, amount: string, fee: string): string =>
+    `${time} claim market ${m}, ${owner} side ${side}: final at block ${b}: paid ${amount} USDC to its owner; fee ${fee} POL`,
+  R5: (time: string, id: string, b: string, refusal: string, fee: string, k: string): string => `${time} ${id}: refused in final block ${b}: ${refusal}; fee ${fee} POL; strike ${k} of 2`,
+  R6: (time: string, id: string, b: string, refusal: string, k: string): string => `${time} ${id}: refused before sending, at block ${b}: ${refusal}; strike ${k} of 2`,
+  R7: (time: string, id: string): string => `${time} ${id}: held after its retry; notification pending.`,
+  R8: (time: string, id: string): string => `${time} ${id}: cleared by hand`,
+  R9: (time: string, hash: string): string => `${time} transaction ${hash}: not in a final block after 10 minutes; read again at the next pass`,
+  R10: (time: string, hash: string, n: string): string =>
+    `${time} transaction ${hash}: outcome unknown; nonce ${n} and its maximum fee remain reserved; no new transaction is signed.`,
+  R11: (time: string, id: string, b: string): string => `${time} ${id}: already paid at block ${b}, not by this program`,
+  R12: (time: string, cause: string): string => `${time} stopped: ${cause}`,
+  R13: (time: string, condition: string): string => `${time} going again: ${condition}`,
+  R14: (time: string, sentence: string): string => `${time} told the operator: ${sentence}`,
+  R15: (time: string, code: string): string => `${time} could not tell the operator: the tell program ended with ${code}; tried again at the next pass`,
+  R16: (time: string, method: string): string => `${time} the node did not answer ${method}; the pass sent nothing more`,
+  R17: (time: string, m: string, total: string, b: string, records: string): string =>
+    `${time} market ${m}: unpaid total ${total} USDC; payout coverage incomplete at final block ${b}; known unresolved records ${records}.`,
+  R18: (time: string, address: string, b: string): string => `${time} made: settlement wallet ${address}, nonce 0, at final block ${b}`,
+  R19: (time: string): string => `${time} halted: cleared by hand`,
+  R20: (time: string, address: string, finding: string, b: string): string =>
+    `${time} the settlement wallet ${address} ${finding}, read at final block ${b}; this finding does not stop payouts`,
+} as const;
+
+/** The payout command's sentences to Slack, P1 to P11 and the [FYI] sentence, each sent once by the tell program. */
+export const PAYOUT_TELL = {
+  P1: (m: string, game: string, reason: string): string =>
+    `[ACTION] Payout stuck: market ${m} of game ${game} is scored and not closed, so its winners are not paid. Its settle failed twice: ${reason}. It is not sent again until you clear it; every other payout goes on. To try it once more, tell your agent: payout clear settle-${m}`,
+  P2: (amount: string, owner: string, m: string, game: string, reason: string, id: string): string =>
+    `[ACTION] Payout stuck: ${amount} USDC owed to ${owner} on market ${m} of game ${game} is not paid. Its claim failed twice: ${reason}. It stays owed and is not sent again until you clear it; every other payout goes on. To try it once more, tell your agent: payout clear ${id}`,
+  P3: (hash: string, what: string, time: string, n: string): string =>
+    `[ACTION] Payout waiting: transaction ${hash}, the ${what}, was prepared at ${time} UTC and has no reconciled final outcome after two looks. Nothing else is signed while it remains unresolved. It is at https://polygonscan.com/tx/${hash}; that page may not yet show it. Tell your agent: reconcile payout transaction ${hash} and its nonce ${n}, then report.`,
+  P4: (pol: string, cost: string, waiting: string, address: string): string =>
+    `[ACTION] Payouts stopped: the settlement wallet holds ${pol} POL, less than the next payout's most possible fee of ${cost} POL. Waiting: ${waiting}. Send 1 POL to the settlement wallet ${address} on Polygon. The next pass rechecks funds and the remaining safety checks before sending.`,
+  P5: (day: string, spent: string, reserved: string, cap: string, waiting: string, local: string, capPlusOne: string): string =>
+    `[ACTION] Payouts stopped at the fee cap for ${day} UTC: ${spent} POL paid and ${reserved} POL reserved against ${cap} POL. The next eligible send would exceed that budget. Waiting: ${waiting}. Eligible payouts are reconsidered after 00:00 UTC, ${local} CT; a new day does not clear an unresolved transaction. To change the cap, tell your agent: set the payout cap to ${capPlusOne} POL.`,
+  P6: (address: string, finding: string, b: string, waiting: string): string =>
+    `[ACTION] Payouts stopped: the settlement wallet ${address} ${finding}, read at final block ${b}. This finding stops payouts, and nothing more is sent while it stands. Waiting: ${waiting}. Nothing for you to do on the box. Tell your agent: read the settlement wallet ${address} and report what it did and what it was given`,
+  FYI: (address: string, finding: string, b: string): string =>
+    `[FYI] The settlement wallet ${address} ${finding}, read at final block ${b}. Payouts go on. The program still sends only its two calls. Nothing for you to do.`,
+  P7: (what: string, waiting: string, time: string): string =>
+    `[ACTION] Payouts stopped: ${what}. Nothing more is sent until this is read and cleared. Waiting: ${waiting}. Nothing for you to do on the box. Tell your agent: read the payout record at ${time} UTC and report.`,
+  P8: (method: string): string =>
+    `[ACTION] Payouts paused: the Polygon node did not answer ${method} at two passes in a row. Nothing is lost; payouts go on when it answers. Nothing for you to do on the box. Tell your agent: check the payout program's Polygon node`,
+  P9: (condition: string): string => `[FYI] Payout checks can run again: ${condition}. Eligible payouts will be reconsidered; held or unresolved items remain waiting.`,
+  P10: "[ACTION] The payout program stopped on an error and did not finish its pass. Some payouts may wait. Nothing for you to do on the box. Tell your agent: the payout program failed; read journalctl --user -u ospex-payout.service and report",
+  P11: (m: string, game: string, total: string, b: string, records: string): string =>
+    `[ACTION] Payout check incomplete on market ${m} of game ${game}: the positions contract holds ${total} USDC, and the records read at final block ${b} do not account for every unpaid amount. Known unresolved records: ${records}. Proven payouts may go on; this market is not recorded as complete. Tell your agent: read market ${m}'s records and its unpaid total, and report.`,
+} as const;
+
+/** A count's ending: none for one, s for every other count, zero included. */
+const plural = (count: string): string => (count === '1' ? '' : 's');
+
+/** What fills the payout sentences' places: a finding, a cause, a condition, a reason, what is waiting. */
+export const PAYOUT_PARTS = {
+  permit: 'has given a USDC approval by signature',
+  code: 'has code',
+  sender: "is the relay's sender",
+  role: (role: string): string => `holds the timelock's ${role} role`,
+  reporter: 'was approved as a reporter',
+  credit: (x: string): string => `holds a games credit of ${x} USDC`,
+  usdc: (x: string): string => `holds ${x} USDC`,
+  approval: (account: string): string => `was given a USDC approval by ${account}`,
+  courier: (account: string): string => `was registered as a courier by ${account}`,
+  agent: (account: string): string => `was granted as an agent by ${account}`,
+  foreign: (n: string): string => `the settlement wallet sent a transaction this program did not send (nonce ${n})`,
+  claimReadBack: (hash: string, amount: string, owner: string): string => `the claim ${hash} is final, but its receipt does not show ${amount} USDC paid to ${owner} alone`,
+  settleReadBack: (hash: string, m: string): string => `the settle ${hash} is final, but market ${m} does not read closed`,
+  signed: 'the signed transaction is not the one prepared',
+  stateMissing: "the program's state file is missing",
+  stateUnread: "the program's safety state could not be read or verified",
+  stateUncommitted: "the program's safety state could not be committed",
+  stateOlder: "the program's state is older than its safety checkpoint",
+  set: (check: string): string => `the betting set does not match its signpost entry: ${check}`,
+  wrongKey: (label: string): string => `the keystore ${label} is not the settlement wallet`,
+  holdsPol: (pol: string): string => `the settlement wallet holds ${pol} POL`,
+  answers: 'the Polygon node answers',
+  final: (hash: string, b: string): string => `transaction ${hash} is in final block ${b}`,
+  findingGone: "the settlement wallet's stop finding no longer reads",
+  refusedFinal: (b: string, refusal: string): string => `refused in final block ${b}: ${refusal}`,
+  refusedBefore: (refusal: string): string => `refused before sending: ${refusal}`,
+  complete: (c: string, total: string, k: string, s: string): string =>
+    `${c} payout${plural(c)} of ${total} USDC in all to ${k} account${plural(k)}, and ${s} market${plural(s)} to close`,
+  partial: (c: string, total: string, k: string, s: string): string =>
+    `at least ${c} payout${plural(c)} of ${total} USDC in all to ${k} account${plural(k)}, and ${s} market${plural(s)} to close; the rest is not yet known, because the chain census could not finish`,
+  incomplete: 'not yet known, because the chain census could not finish',
+  noneFound: 'none found',
+  game: (id: string, away: string, home: string): string => `${id}, ${away} at ${home}`,
+  settleWhat: (m: string): string => `settle of market ${m}`,
+  claimWhat: (m: string, owner: string, side: string): string => `claim of market ${m} for ${owner} side ${side}`,
+  noExit: 'no exit code',
+  otherPayout: (now: string, read: string): string => `the call now pays ${now} USDC, not the ${read} USDC read at the final block`,
+  capCause: (day: string): string => `the fee cap for ${day} UTC`,
+  polCause: (pol: string, cost: string): string => `the settlement wallet holds ${pol} POL, less than ${cost} POL`,
+  findingCause: (address: string, finding: string): string => `the settlement wallet ${address} ${finding}`,
+} as const;
+
+/** The payout command's lines at --init, I1 to I6. */
+export const PAYOUT_INIT = {
+  I1: (address: string): string =>
+    `Made the settlement wallet ${address}. Its keystore and its password file can be read by this user account and root; processes with this account's access share that access.`,
+  I2: (b: string, pol: string, usdc: string, credit: string, permits: string, code: string, n: string): string =>
+    `Read at final block ${b}: POL ${pol}, USDC ${usdc}, games credit ${credit}, permit count ${permits}, code ${code}, nonce ${n}.`,
+  I3: (sender: string, roles: string, approvals: string, grants: string): string =>
+    `Relay sender: ${sender}. Timelock roles: ${roles}. Approvals to it: ${approvals}. Courier, agent or reporter grants to it: ${grants}.`,
+  I4: (address: string): string => `Send 1 POL to the settlement wallet ${address} on Polygon.`,
+  I5: (what: string): string => `Not made: ${what}. Nothing was written.`,
+  I6: (address: string): string =>
+    `Initialization incomplete for ${address}. Do not fund it. Its staged files are retained; tell your agent to read the initialization status and report. No state is ready for sending.`,
+} as const;
+
+/** What fills the init lines' places. */
+export const PAYOUT_INIT_PARTS = {
+  none: 'none',
+  present: 'present',
+  notThis: 'not this wallet',
+  this: 'THIS WALLET',
+  state: 'a state',
+  keystore: 'a keystore',
+  password: 'a password file',
+} as const;
+
+/** The payout command's usage, the line the README's payout section shows. */
+export const PAYOUT_USAGE = 'payout <label> [--keystores <folder>] [--show | --clear <id> | --init]';
+
+/** The payout command's own screen lines: its inputs, its lock, --clear and --show. */
+export const PAYOUT_SCREEN = {
+  path: (name: string): string => `${name} must be an absolute path.`,
+  cap: (name: string): string => `${name} must be POL as a decimal, such as 2.`,
+  origin: (name: string): string => `${name} must be timer or failure, or not set.`,
+  busy: 'Another payout run held the lock for 15 minutes. Nothing was read or sent.',
+  notHeld: (id: string): string => `Nothing is held under ${id}. Nothing was changed.`,
+  notHalted: 'The payout program is not halted. Nothing was changed.',
+  owed: (list: string): string => `Owed: ${list}.`,
+  unresolved: (list: string): string => `Unresolved: ${list}.`,
+  held: (list: string): string => `Held: ${list}.`,
+  inFlight: (x: string): string => `In flight: ${x}.`,
+  fees: (day: string, spent: string, reserved: string, cap: string): string => `Fees for ${day} UTC: ${spent} POL paid and ${reserved} POL reserved, of ${cap} POL.`,
+  halted: (x: string): string => `Halted: ${x}.`,
+  none: 'none',
+} as const;

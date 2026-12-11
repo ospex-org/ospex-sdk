@@ -3,7 +3,7 @@
 // signpost's address and the entry's number are the only constants.
 
 import { getAddress, keccak256, parseAbi, toBytes, type Address, type Hex } from 'viem';
-import { Unexpected, type Block, type Node } from './chain.js';
+import { Unexpected, type At, type Block, type Node } from './chain.js';
 
 export const SIGNPOST: Address = '0x6A487d62aA9D803cF465F3d8fcF363d6cEb1602A';
 export const ENTRY = 2n;
@@ -37,6 +37,8 @@ export const MATCHING_ABI = parseAbi([
   'function s_takingStakeCapLifted() view returns (bool)',
   'function s_filledRisk(bytes32 orderHash) view returns (uint256)',
   'function i_timelock() view returns (address)',
+  'event CourierRegistered(address indexed account, address indexed courier)',
+  'event AgentGranted(address indexed account, address indexed agent, uint32 number, uint256 stakeCap, uint64 endsAt, (uint256 gameId, address scorer, int32 lineTicks)[] lines)',
 ]);
 
 export const RELAY_ABI = parseAbi([
@@ -50,7 +52,9 @@ export const GAMES_ABI = parseAbi([
   'function getGameIdentity(uint256 gameId) view returns (string league, string homeTeam, string awayTeam, uint64 date, (uint8 seat, string id)[] hints)',
   'function getGameStart(uint256 gameId) view returns (uint64)',
   'function getGameWindow(uint256 gameId) view returns (uint64)',
+  'function getCredit(address account) view returns (uint256)',
   'error OspexGames__UnknownGame(uint256 gameId)',
+  'event ReporterApproved(address indexed reporter, uint8 kind, bytes32 codeHash, bytes fixedValues)',
 ]);
 
 export const COIN_ABI = parseAbi([
@@ -58,6 +62,8 @@ export const COIN_ABI = parseAbi([
   'function allowance(address owner, address spender) view returns (uint256)',
   'function approve(address spender, uint256 amount) returns (bool)',
   'function decimals() view returns (uint8)',
+  'function nonces(address owner) view returns (uint256)',
+  'event Approval(address indexed owner, address indexed spender, uint256 value)',
 ]);
 
 /**
@@ -68,6 +74,7 @@ export const MARKETS_ABI = parseAbi([
   'function getMarketId(uint256 gameId, address scorer, int32 lineTicks) view returns (uint256)',
   'function getMarket(uint256 marketId) view returns ((uint256 gameId, address scorer, int32 lineTicks, uint8 status, uint8 outcome))',
   'function settleMarket(uint256 marketId)',
+  'function marketCount() view returns (uint256)',
   'error OspexMarkets__AlreadySettled(uint256 marketId)',
   'error OspexMarkets__UnknownMarket(uint256 marketId)',
   'error OspexMarkets__GameNotEnded(uint256 gameId, uint8 status)',
@@ -80,6 +87,9 @@ export const MARKETS_ABI = parseAbi([
 export const POSITIONS_ABI = parseAbi([
   'function getPosition(uint256 marketId, address user, uint8 side) view returns ((uint256 risk, uint256 profit, uint8 side, bool claimed))',
   'function claimPosition(uint256 marketId, uint8 side) returns (uint256 payout)',
+  'function claimPositionFor(uint256 marketId, address account, uint8 side) returns (uint256 payout)',
+  'function s_heldTotal(uint256 marketId) view returns (uint256)',
+  'event PositionFilled(uint256 indexed marketId, address indexed maker, address indexed taker, uint8 makerSide, uint8 takerSide, uint256 makerRisk, uint256 takerRisk)',
   'error OspexPositions__NotSettled(uint256 marketId)',
   'error OspexPositions__AlreadyClaimed()',
   'error OspexPositions__NoPayout()',
@@ -88,6 +98,18 @@ export const POSITIONS_ABI = parseAbi([
 
 /** The games set's score read, from src/games/IOspexGames.sol in the public ospex-org/ospex-contracts-v2 repository. */
 export const GAME_SCORES_ABI = parseAbi(['function getGameScores(uint256 gameId) view returns (uint32 homeScore, uint32 awayScore)']);
+
+/**
+ * The timelock's role reads, OpenZeppelin's TimelockController's: hasRole and the four role ids, each read from the
+ * contract itself.
+ */
+export const TIMELOCK_ABI = parseAbi([
+  'function hasRole(bytes32 role, address account) view returns (bool)',
+  'function PROPOSER_ROLE() view returns (bytes32)',
+  'function CANCELLER_ROLE() view returns (bytes32)',
+  'function EXECUTOR_ROLE() view returns (bytes32)',
+  'function DEFAULT_ADMIN_ROLE() view returns (bytes32)',
+]);
 
 /** The coin's Transfer event, the ERC-20 standard's. */
 export const TRANSFER_ABI = parseAbi(['event Transfer(address indexed from, address indexed to, uint256 value)']);
@@ -119,6 +141,10 @@ export interface BettingSet {
   games: Address;
   timelock: Address;
   sender: Address;
+  /** The block the set's deployment began at, from its entry: where a scan of its logs starts. */
+  deployBlock: bigint;
+  /** The entry's code hashes of its eight contracts, each matched by the contract's code. */
+  codeHashes: readonly Hex[];
   /** The block B the set was read at. */
   readAt: Block;
 }
@@ -142,10 +168,21 @@ interface Entry {
 const ZERO = '0x0000000000000000000000000000000000000000';
 const NO_CODE_HASH = keccak256('0x');
 
-async function readOnce(node: Node): Promise<BettingSet | 'moved'> {
-  const b = await node.block('latest');
-  const at = b.number;
+/**
+ * The set as the signpost's entry and the set's contracts answer at one block, `at`, which is `block`: every check
+ * of readSet but the block's hash read again, which the caller makes. A contract that refuses a read, or answers what
+ * does not decode, fails that step as SetRefused.
+ */
+export async function readSetAt(node: Node, block: Block, at: At = block.number): Promise<BettingSet> {
+  try {
+    return await readChecked(node, block, at);
+  } catch (err) {
+    if (err instanceof Unexpected) throw new SetRefused(err.what);
+    throw err;
+  }
+}
 
+async function readChecked(node: Node, b: Block, at: At): Promise<BettingSet> {
   const count = await node.view<bigint>(SIGNPOST_ABI, SIGNPOST, 'entryCount', [], at);
   if (ENTRY >= count) throw new SetRefused('entryCount');
   const entry = await node.view<Entry>(SIGNPOST_ABI, SIGNPOST, 'getEntry', [ENTRY], at);
@@ -191,9 +228,6 @@ async function readOnce(node: Node): Promise<BettingSet | 'moved'> {
   if (getAddress(await node.view<Address>(RELAY_ABI, relay, 'i_timelock', [], at)) !== timelock) throw new SetRefused('relay.i_timelock');
   const sender = getAddress(await node.view<Address>(RELAY_ABI, relay, 's_sender', [], at));
 
-  const again = await node.block(at);
-  if (again.hash !== b.hash) return 'moved';
-
   return {
     status: entry.status === 0 ? 'building' : 'live',
     core,
@@ -204,21 +238,23 @@ async function readOnce(node: Node): Promise<BettingSet | 'moved'> {
     games,
     timelock,
     sender,
+    deployBlock: entry.deployBlock,
+    codeHashes: entry.codeHashes.map((h) => h.toLowerCase() as Hex),
     readAt: b,
   };
+}
+
+async function readOnce(node: Node): Promise<BettingSet | 'moved'> {
+  const b = await node.block('latest');
+  const set = await readSetAt(node, b);
+  const again = await node.block(b.number);
+  return again.hash === b.hash ? set : 'moved';
 }
 
 /** readSet: once, and once more if block B's hash changed while it was read. */
 export async function readSet(node: Node): Promise<BettingSet> {
   for (let round = 0; round < 2; round++) {
-    let read: BettingSet | 'moved';
-    try {
-      read = await readOnce(node);
-    } catch (err) {
-      // A contract of the entry that refuses a read, or answers what does not decode, fails that step.
-      if (err instanceof Unexpected) throw new SetRefused(err.what);
-      throw err;
-    }
+    const read = await readOnce(node);
     if (read !== 'moved') return read;
   }
   throw new SetRefused('eth_getBlockByNumber(B).hash');
