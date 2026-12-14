@@ -1,23 +1,149 @@
 import './guard.js';
 import { refused } from './guard.js';
 import assert from 'node:assert/strict';
-import { chmod, copyFile, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, copyFile, cp, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
+import { decodeFunctionData } from 'viem';
 import { isSupportedKeystore } from '../src/key.js';
 import { openKey, makeKeystore } from '../src/key.js';
-import { flockLocker, spawnExec } from '../src/payout.js';
-import { FILES } from '../src/payout-state.js';
-import { Protected } from '../src/render.js';
+import { CLOSED, MARKET_STATUS, named, OUTCOME } from '../src/market.js';
+import { flockLocker, spawnExec, stamp, utcDay } from '../src/payout.js';
+import { FILES, readState, type PayoutState } from '../src/payout-state.js';
+import { pol, Protected } from '../src/render.js';
+import { MARKETS_ABI, POSITIONS_ABI } from '../src/set.js';
 import * as W from '../src/words.js';
-import { BETTOR, PAYOUT, PAYOUT_LABEL, payoutMining, payoutSends, POL, tuesday, withPayout, type PayoutWorld } from './payout-world.js';
+import type { SentTransaction } from './fake-chain.js';
+import {
+  BETTOR,
+  finalOf,
+  GAME,
+  miningFinals,
+  PAYOUT,
+  PAYOUT_LABEL,
+  payoutMining,
+  payoutSends,
+  POL,
+  SET,
+  SOURCE,
+  STOPPED,
+  stopAfterLine,
+  stopAtNonce,
+  tuesday,
+  withPayout,
+  type FinalsMining,
+  type PayoutWorld,
+} from './payout-world.js';
 
 const POSIX = process.platform !== 'win32';
 
 /** The sentences told that begin with this text. */
 const toldOf = (pw: PayoutWorld, start: string): string[] => pw.told.map((t) => t.input).filter((s) => s.startsWith(start));
 const paidBettor = (pw: PayoutWorld): boolean => pw.e.chain.positions.get(`1:${BETTOR.address.toLowerCase()}:0`)?.claimed === true;
+
+/** The record's lines for the fixture's settle and claim, R1 to R4: the sent hash and nonce, or the final block and fee. */
+const SETTLE_SENT = /settle market 1 \(game 431\): sent (0x[0-9a-f]{64}), nonce (\d+), at most /;
+const SETTLE_FINAL = /settle market 1 \(game 431\): final at block (\d+): .*; fee (\S+) POL$/;
+const CLAIM_SENT = new RegExp(`claim market 1, ${BETTOR.address} side A: sent (0x[0-9a-f]{64}), nonce (\\d+), at most `);
+const CLAIM_FINAL = new RegExp(`claim market 1, ${BETTOR.address} side A: final at block (\\d+): paid .* USDC to its owner; fee (\\S+) POL$`);
+
+/** Each record line that matches, with its place in the record. */
+const linesOf = (lines: readonly string[], pattern: RegExp): Array<{ at: number; parts: string[] }> =>
+  lines.flatMap((line, at) => {
+    const m = pattern.exec(line);
+    return m === null ? [] : [{ at, parts: m.slice(1) }];
+  });
+
+/** The record's line that a pass goes again with, after a notification of its stop. */
+const GOING_AGAIN = / going again: /;
+
+/** The commits that close the fixture's two transactions: each by the nonce it moves the key to, and the line it owes. */
+const CLOSING = [
+  ['settle', 1, SETTLE_FINAL],
+  ['claim', 2, CLAIM_FINAL],
+] as const;
+
+/** The state a start would read from the state folder as it is now, read from a copy so that nothing here is completed. */
+async function startWouldRead(pw: PayoutWorld): Promise<PayoutState> {
+  const copy = await mkdtemp(join(pw.root, 'inspect-'));
+  await cp(pw.state, copy, { recursive: true });
+  const read = await readState(copy);
+  assert.ok(read.ok, JSON.stringify(read));
+  return read.state;
+}
+
+/** The call a send made, decoded by the contract it went to: its function and arguments. */
+function callOf(sent: SentTransaction): { fn: string; args: readonly unknown[] } {
+  const c = sent.to === SET.markets ? decodeFunctionData({ abi: MARKETS_ABI, data: sent.input }) : decodeFunctionData({ abi: POSITIONS_ABI, data: sent.input });
+  return { fn: c.functionName, args: c.args ?? [] };
+}
+
+/** How a stop in mid-write can leave the record's last line: whole but for its newline, or cut in its middle. */
+const CUTS = [
+  ['before its newline', (line: string) => line],
+  ['in its middle', (line: string) => line.slice(0, Math.floor(line.length / 2))],
+] as const;
+
+/**
+ * Two more passes after a stop, then the reads: the record holds R1 to R4 once each, in order, each final line with
+ * its final block and fee; the settle and the claim were each sent once; the state counts each fee once, in the day
+ * of its inclusion block, and moved the nonce by two; no [ACTION] sentence was told but `actions`, told before the
+ * stop; and one more pass adds nothing.
+ */
+async function toTheEnd(pw: PayoutWorld, mining: FinalsMining, start: number, actions: readonly string[] = []): Promise<void> {
+  const r2 = await pw.payout([], { onSleep: mining.onSleep });
+  assert.equal(r2.code, 0, r2.screen);
+  const r3 = await pw.payout([], { onSleep: mining.onSleep });
+  assert.equal(r3.code, 0, r3.screen);
+
+  const lines = await pw.record();
+  const shown = lines.join('\n');
+  const settleSent = linesOf(lines, SETTLE_SENT);
+  const settleFinal = linesOf(lines, SETTLE_FINAL);
+  const claimSent = linesOf(lines, CLAIM_SENT);
+  const claimFinal = linesOf(lines, CLAIM_FINAL);
+  assert.equal(settleSent.length, 1, shown);
+  assert.equal(settleFinal.length, 1, shown);
+  assert.equal(claimSent.length, 1, shown);
+  assert.equal(claimFinal.length, 1, shown);
+  const places = [settleSent, settleFinal, claimSent, claimFinal].map((l) => l[0]!.at);
+  assert.deepEqual(places, [...places].sort((a, b) => a - b), shown);
+
+  const sends = payoutSends(pw);
+  assert.equal(sends.length, 2);
+  const [settle, claim] = sends;
+  assert.ok(settle !== undefined && claim !== undefined);
+  assert.deepEqual(callOf(settle), { fn: 'settleMarket', args: [1n] });
+  assert.deepEqual(callOf(claim), { fn: 'claimPositionFor', args: [1n, BETTOR.address, 0] });
+  assert.deepEqual([settle.nonce, claim.nonce], [BigInt(start), BigInt(start + 1)]);
+  assert.deepEqual(settleSent[0]?.parts, [settle.hash, String(settle.nonce)]);
+  assert.deepEqual(claimSent[0]?.parts, [claim.hash, String(claim.nonce)]);
+  for (const [line, sent] of [
+    [settleFinal[0], settle],
+    [claimFinal[0], claim],
+  ] as const) {
+    const outcome = finalOf(pw, mining, sent.hash);
+    assert.deepEqual(line?.parts, [outcome.final.toString(), pol(outcome.fee)], shown);
+  }
+
+  const state = await pw.readState();
+  assert.equal(state.nonce, start + sends.length);
+  assert.equal(state.inFlight, null);
+  const byHash = (a: { h: string }, b: { h: string }): number => (a.h < b.h ? -1 : 1);
+  const counted = Object.entries(state.fees).flatMap(([day, fees]) => fees.hashes.map((h) => ({ day, h })));
+  assert.deepEqual(counted.sort(byHash), [settle, claim].map((s) => ({ day: utcDay(finalOf(pw, mining, s.hash).includedAt), h: s.hash })).sort(byHash));
+  for (const fees of Object.values(state.fees)) {
+    assert.equal(BigInt(fees.spent), fees.hashes.reduce((sum, h) => sum + finalOf(pw, mining, h).fee, 0n));
+  }
+  assert.deepEqual(toldOf(pw, '[ACTION]'), actions);
+
+  const record = await readFile(join(pw.state, FILES.record));
+  const r4 = await pw.payout([], { onSleep: mining.onSleep });
+  assert.equal(r4.code, 0, r4.screen);
+  assert.deepEqual(await readFile(join(pw.state, FILES.record)), record);
+  assert.equal(payoutSends(pw).length, sends.length);
+}
 
 describe('the state and its checkpoint', () => {
   it('a stray temporary file from a write killed before its rename changes nothing', async () => {
@@ -52,6 +178,87 @@ describe('the state and its checkpoint', () => {
         assert.ok(paidBettor(pw));
         assert.equal(payoutSends(pw).length, 2);
         assert.deepEqual(toldOf(pw, '[ACTION]'), []);
+      });
+    });
+  }
+
+  for (const [what, nonce, owed] of CLOSING) {
+    for (const step of ['journal', 'checkpoint', 'state'] as const) {
+      it(`a run stopped after the ${step} of the commit that closes the ${what}: the record holds R1, R2, R3 and R4 once each, and nothing is sent or counted twice`, async () => {
+        await withPayout(async (pw) => {
+          tuesday(pw);
+          const start = (await pw.readState()).nonce;
+          const mining = miningFinals(pw);
+          const r1 = await pw.payout([], { onSleep: mining.onSleep, seams: stopAtNonce(pw, step, start + nonce) });
+          assert.equal(r1.code, STOPPED, r1.screen);
+          assert.deepEqual(linesOf(await pw.record(), owed), []);
+          const stopped = await startWouldRead(pw);
+          const committed = step !== 'journal';
+          assert.equal(stopped.nonce, start + nonce - (committed ? 0 : 1));
+          assert.equal(stopped.inFlight === null, committed);
+          await toTheEnd(pw, mining, start);
+        });
+      });
+    }
+  }
+
+  it('a start stopped after the commit of the lines it brings back: the start after it writes each once', async () => {
+    await withPayout(async (pw) => {
+      tuesday(pw);
+      const start = (await pw.readState()).nonce;
+      const mining = miningFinals(pw);
+      const r1 = await pw.payout([], { onSleep: mining.onSleep, seams: stopAtNonce(pw, 'state', start + 1) });
+      assert.equal(r1.code, STOPPED, r1.screen);
+      const r2 = await pw.payout([], { onSleep: mining.onSleep, seams: stopAtNonce(pw, 'state', start + 1) });
+      assert.equal(r2.code, STOPPED, r2.screen);
+      await toTheEnd(pw, mining, start);
+    });
+  });
+
+  it('a run stopped inside the lines of one step, after the first: the next start writes the rest, each once', async () => {
+    await withPayout(async (pw) => {
+      tuesday(pw);
+      const start = (await pw.readState()).nonce;
+      let hold = true;
+      const mining = miningFinals(pw, { finalize: () => !hold });
+      const r1 = await pw.payout([], { onSleep: mining.onSleep });
+      assert.equal(r1.code, 0, r1.screen);
+      const r2 = await pw.payout([], { onSleep: mining.onSleep });
+      assert.equal(r2.code, 0, r2.screen);
+      const waiting = toldOf(pw, '[ACTION]');
+      assert.equal(waiting.length, 1);
+      hold = false;
+      const r3 = await pw.payout([], { onSleep: mining.onSleep, onStdout: stopAfterLine(GOING_AGAIN) });
+      assert.equal(r3.code, STOPPED, r3.screen);
+      const stopped = await pw.record();
+      assert.equal(linesOf(stopped, GOING_AGAIN).length, 1, stopped.join('\n'));
+      assert.deepEqual(linesOf(stopped, SETTLE_FINAL), []);
+      await toTheEnd(pw, mining, start, waiting);
+      assert.equal(linesOf(await pw.record(), GOING_AGAIN).length, 1);
+    });
+  });
+
+  for (const [where, cut] of CUTS) {
+    it(`a record whose last line was cut ${where}: the next start ends that line, writes the whole line once, and rewrites nothing`, async () => {
+      await withPayout(async (pw) => {
+        tuesday(pw);
+        const start = (await pw.readState()).nonce;
+        const mining = miningFinals(pw);
+        const r1 = await pw.payout([], { onSleep: mining.onSleep, seams: stopAtNonce(pw, 'state', start + 1) });
+        assert.equal(r1.code, STOPPED, r1.screen);
+        const [settle] = payoutSends(pw);
+        assert.ok(settle !== undefined);
+        const outcome = finalOf(pw, mining, settle.hash);
+        const line = W.PAYOUT_RECORD.R2(stamp(pw.clock.ms), '1', String(GAME), outcome.final.toString(), named(MARKET_STATUS, CLOSED) ?? '', named(OUTCOME, SOURCE.home) ?? '', pol(outcome.fee));
+        const path = join(pw.state, FILES.record);
+        const kept = `${await readFile(path, 'utf8')}${cut(line)}`;
+        await appendFile(path, cut(line), 'utf8');
+        await toTheEnd(pw, mining, start);
+        const after = await readFile(path, 'utf8');
+        assert.ok(after.startsWith(kept), after);
+        const lines = after.split('\n');
+        assert.equal(lines.filter((l) => l === line).length, 1, after);
+        if (cut(line) !== line) assert.equal(lines.filter((l) => l === cut(line)).length, 1, after);
       });
     });
   }

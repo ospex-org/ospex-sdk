@@ -85,11 +85,13 @@ class Sink implements Output {
     private readonly name: 'stdout' | 'stderr',
     private readonly events: ScreenEvent[],
     tty: boolean,
+    private readonly onWrite?: (text: string) => void,
   ) {
     this.isTTY = tty;
   }
   write(text: string): boolean {
     this.events.push({ stream: this.name, text });
+    this.onWrite?.(text);
     return true;
   }
 }
@@ -109,6 +111,8 @@ export interface WorldOptions {
   timeoutMs?: number;
   /** Called on every trace event, as it happens: a test moves its fakes here. */
   onTrace?: (event: string) => void;
+  /** Called on every write to stdout, after it is kept: a test stops the run here. */
+  onStdout?: (text: string) => void;
   /** The home folder; by default one that does not exist. */
   home?: string;
 }
@@ -139,7 +143,7 @@ export function world(options: WorldOptions): World & { home: string } {
     env: options.env,
     home,
     stdin: terminal,
-    stdout: new Sink('stdout', events, tty),
+    stdout: new Sink('stdout', events, tty, options.onStdout),
     stderr: new Sink('stderr', events, tty),
     now: () => clock.ms,
     sleep: async (ms) => {
