@@ -66,3 +66,77 @@ jobs:
         env:
           OSPEX_COURIER_DIR: ${{ github.workspace }}/courier-copy
         run: yarn test
+
+  # Each row plants one fault in a copy of by-hand's source outside the checkout and runs the row's test file; the job
+  # fails when a row is not as its line in packages/by-hand/tests/breaks/baseline.json.
+  breaks:
+    name: by-hand breaks battery
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Build SDK
+        run: yarn workspace @ospex/sdk build
+
+      - name: Build rules
+        run: yarn workspace @ospex/rules build
+
+      - name: Build by-hand
+        run: yarn workspace @ospex/by-hand build
+
+      - name: Run the battery
+        run: yarn workspace @ospex/by-hand test:breaks
+
+  by-hand-node-26:
+    name: by-hand build / test (Node 26.7.0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 26.7.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26.7.0'
+          cache: 'yarn'
+
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Build SDK
+        run: yarn workspace @ospex/sdk build
+
+      - name: Build rules
+        run: yarn workspace @ospex/rules build
+
+      - name: Build by-hand
+        run: yarn workspace @ospex/by-hand build
+
+      - name: Check out the courier's public source
+        uses: actions/checkout@v4
+        with:
+          repository: ospex-org/ospex-courier
+          ref: main
+          path: courier-copy
+
+      - name: Print the courier commit
+        run: git -C courier-copy rev-parse HEAD
+
+      - name: Test by-hand
+        env:
+          OSPEX_COURIER_DIR: ${{ github.workspace }}/courier-copy
+        run: yarn workspace @ospex/by-hand test

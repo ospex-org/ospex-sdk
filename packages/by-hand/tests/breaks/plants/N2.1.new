@@ -1,0 +1,2 @@
+    } else if (answer.refusal === 'OspexPositions__NoPayout') debts.push({ kind: 'claim', id, market, game, owner, side, payout: 0n, call });
+    else if (!NOT_OWED.includes(answer.refusal)) unresolved.push({ id, market, game, owner, side, refusal: answer.refusal });

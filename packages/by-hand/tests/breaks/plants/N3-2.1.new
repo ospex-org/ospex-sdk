@@ -1,0 +1,1 @@
+const end = start + span - 2n < to ? start + span - 2n : to;

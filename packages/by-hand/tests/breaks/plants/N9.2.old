@@ -1,0 +1,1 @@
+  const signed = await signChecked(run.ctx, key, fixed, debt.call);

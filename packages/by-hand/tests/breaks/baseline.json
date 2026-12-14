@@ -1,0 +1,53 @@
+{
+ "observedIn": null,
+ "rows": [
+  {
+   "id": "N1-1",
+   "class": "survived"
+  },
+  {
+   "id": "N1-2",
+   "class": "survived"
+  },
+  {
+   "id": "N2",
+   "class": "survived"
+  },
+  {
+   "id": "N3-1",
+   "class": "survived"
+  },
+  {
+   "id": "N3-2",
+   "class": "survived"
+  },
+  {
+   "id": "N4",
+   "class": "survived"
+  },
+  {
+   "id": "N5",
+   "class": "survived"
+  },
+  {
+   "id": "N6",
+   "class": "survived"
+  },
+  {
+   "id": "N7-1",
+   "class": "survived"
+  },
+  {
+   "id": "N7-2",
+   "class": "survived"
+  },
+  {
+   "id": "N8",
+   "class": "survived"
+  },
+  {
+   "id": "N9",
+   "class": "survived"
+  }
+ ]
+}
