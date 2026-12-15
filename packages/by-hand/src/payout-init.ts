@@ -6,8 +6,8 @@ import type { Context } from './context.js';
 import { keystoresFolder, makeKeystore, openKey, readKeystore } from './key.js';
 import { openChain } from './open.js';
 import { listOwed, readKey } from './owed.js';
-import { appendRecord, createState, emptyCache, FILES, makeFolder, newState, PRIVATE_FILE, PRIVATE_FOLDER, READ_ONLY_FILE, writeDurable } from './payout-state.js';
-import { flockLocker, LOCK_WAIT, LOG_SPAN, readPassword, stamp, type PayoutArgs, type PayoutSettings } from './payout.js';
+import { appendRecord, createState, emptyCache, FILES, makeFolder, newState, PRIVATE_FILE, PRIVATE_FOLDER, READ_ONLY_FILE, recordLength, writeDurable } from './payout-state.js';
+import { flockLocker, guardLine, LOCK_WAIT, LOG_SPAN, readPassword, stamp, type PayoutArgs, type PayoutSettings } from './payout.js';
 import { pol, Protected, say, usdc } from './render.js';
 import { SetRefused } from './set.js';
 import { atFinal } from './transaction.js';
@@ -118,9 +118,11 @@ async function initLocked(ctx: Context, args: PayoutArgs, settings: PayoutSettin
     say(ctx, I.I6(address));
     return 2;
   }
-  await createState(folder, { ...newState(address), cache: value.owed.cache });
+  const made = W.PAYOUT_RECORD.R18(stamp(ctx.now()), address, b);
+  guardLine(secrets, made);
+  await createState(folder, { ...newState(address), cache: value.owed.cache, record: { at: await recordLength(folder), lines: [made] } });
   await rm(join(folder, FILES.init), { force: true });
-  await appendRecord(folder, W.PAYOUT_RECORD.R18(stamp(ctx.now()), address, b));
+  await appendRecord(folder, made);
   say(ctx, I.I4(address));
   return 0;
 }

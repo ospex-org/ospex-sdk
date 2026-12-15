@@ -14,9 +14,12 @@ import {
   appendRecord,
   clearIncident,
   commitState,
+  endRecordLine,
   FILES,
   readIncident,
   readState,
+  recordLength,
+  recordTail,
   StateUncommitted,
   writeIncident,
   type InFlight,
@@ -91,6 +94,11 @@ export interface PayoutSettings {
   tell: string;
   cap: bigint;
   origin: 'timer' | 'failure' | 'manual';
+}
+
+/** Refuses a record line that holds a protected value, before the line reaches any file. */
+export function guardLine(secrets: Protected, line: string): void {
+  if (secrets.heldIn(line)) throw new Unexpected('record');
 }
 
 /** A time to the second, in UTC, as the record and the sentences write it: 2026-12-10 03:05:00. */
@@ -230,15 +238,42 @@ class Run {
 
   /** A record line and the screen's copy of it, refused when it holds a protected value. */
   async record(line: string): Promise<void> {
-    if (this.secrets.heldIn(line)) throw new Unexpected('record');
+    guardLine(this.secrets, line);
     await appendRecord(this.settings.folder, line);
     say(this.ctx, line);
   }
 
-  /** One durable transition, then its record lines. */
+  /**
+   * One durable transition carrying its record lines and the record's length before them, then those lines: a start
+   * after a stop between the two appends the lines the record does not hold.
+   */
   async commit(next: PayoutState, lines: readonly string[] = []): Promise<void> {
-    this.state = await commitState(this.settings.folder, this.state, next, this.ctx.seams?.afterDurable);
+    for (const line of lines) guardLine(this.secrets, line);
+    const record = { at: await recordLength(this.settings.folder), lines: [...lines] };
+    this.state = await commitState(this.settings.folder, this.state, { ...next, record }, this.ctx.seams?.afterDurable);
     for (const line of lines) await this.record(line);
+  }
+
+  /**
+   * The last committed step's lines that the record does not hold at their place, each appended once with its
+   * step's time. The record's last line, cut in mid-write, is ended first, whether or not a line is owed; it counts
+   * as held only when it is whole. The lines still owed are committed again at the record's end before they are
+   * appended, so a stop among them leaves the next start a place to read from.
+   */
+  async replay(): Promise<void> {
+    const { at, lines } = this.state.record;
+    const read = await recordTail(this.settings.folder, at);
+    if (read.cut) await endRecordLine(this.settings.folder);
+    const tail = read.cut && read.text !== '' ? `${read.text}\n` : read.text;
+    let place = 0;
+    let held = 0;
+    for (const line of lines) {
+      const whole = `${line}\n`;
+      if (!tail.startsWith(whole, place)) break;
+      place += whole.length;
+      held += 1;
+    }
+    if (held < lines.length) await this.commit(this.state, lines.slice(held));
   }
 
   /** Each notification not yet told, once: R14 and marked told on the tell's success, R15 otherwise. */
@@ -380,6 +415,17 @@ function whatOf(f: InFlight): string {
   return f.kind === 'settle' ? PART.settleWhat(f.market) : PART.claimWhat(f.market, f.owner ?? '', f.side ?? '');
 }
 
+/**
+ * R1 or R3 for the transaction in flight: sent, with its nonce and its most cost. Its time is the in-flight's, the
+ * time the transaction was prepared, seconds before its send, so the line is the same whether it is written after
+ * the send or at its final outcome.
+ */
+function sentLine(f: InFlight): string {
+  const time = stamp(f.time);
+  const most = pol(BigInt(f.reserved));
+  return f.kind === 'settle' ? R.R1(time, f.market, f.game, f.hash, String(f.nonce), most) : R.R3(time, f.market, f.owner ?? '', f.side ?? '', f.hash, String(f.nonce), most);
+}
+
 /** A strike on a debt: R5 or R6, and at the second the hold, R7 and P1 or P2. */
 async function strike(
   run: Run,
@@ -421,6 +467,8 @@ async function settleFinal(run: Run, node: Node, set: BettingSet, f: InFlight, f
   const counted = dayFees.hashes.includes(f.hash) ? dayFees : { spent: (BigInt(dayFees.spent) + final.fee).toString(), hashes: [...dayFees.hashes, f.hash] };
   let next: PayoutState = { ...run.state, inFlight: null, nonce: f.nonce + 1, fees: { ...run.state.fees, [day]: counted } };
   const lines: string[] = [];
+  const sent = sentLine(f);
+  if (!(await recordTail(run.settings.folder, f.recordAt)).text.startsWith(`${sent}\n`)) lines.push(sent);
   const p3 = next.alerts[`P3:${f.hash}`];
   if (p3 !== undefined) {
     next = drop(next, `P3:${f.hash}`);
@@ -604,6 +652,7 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
     day,
     time: run.ctx.now(),
     looks: 0,
+    recordAt: await recordLength(run.settings.folder),
   };
   await run.commit({ ...run.state, inFlight: f });
 
@@ -611,12 +660,7 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
     await run.commit({ ...run.state, inFlight: { ...f, looks: 1 } }, [R.R10(run.time(), f.hash, String(f.nonce))]);
     return 'stop';
   }
-  const m = debt.market.toString();
-  await run.record(
-    debt.kind === 'settle'
-      ? R.R1(run.time(), m, debt.game.toString(), f.hash, String(f.nonce), pol(most))
-      : R.R3(run.time(), m, debt.owner, f.side ?? '', f.hash, String(f.nonce), pol(most)),
-  );
+  await run.record(sentLine(f));
   const final = await waitForFinal(run.ctx, node, signed.hash, fixed, effectAt(node, set, f), run.ctx.now() + FINAL_WAIT);
   if (final === 'pending') {
     await unresolved(run, node, f);
@@ -858,6 +902,7 @@ async function locked(ctx: Context, settings: PayoutSettings, args: PayoutArgs):
   const run = new Run(ctx, settings, read.state, secrets);
   const incident = await readIncident(settings.folder);
   try {
+    await run.replay();
     if (incident !== null && incident !== 'unavailable') {
       if (!incident.told) await failure(ctx, settings, incident.key, incident.sentence, null);
       const after = await readIncident(settings.folder);
