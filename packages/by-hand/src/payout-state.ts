@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFile, mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { appendFile, mkdir, open, readFile, rename, rm, stat, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { getAddress } from 'viem';
 import { z } from 'zod';
@@ -59,6 +59,11 @@ const IN_FLIGHT = z
 
 const BLOCK = z.object({ number: DECIMAL, hash: HASH }).strict();
 
+const STEP_LINES = z.object({ at: COUNT, lines: z.array(z.string()) }).strict();
+
+/** The byte that ends each line of the record. */
+const NEW_LINE = 0x0a;
+
 const CACHE = z
   .object({
     identity: z.string(),
@@ -83,6 +88,7 @@ const STATE = z
     findings: z.record(z.string(), z.object({ side: z.enum(['stop', 'stranger']), text: z.string() }).strict()),
     silent: z.object({ count: COUNT, method: z.string() }).strict(),
     cache: CACHE,
+    record: STEP_LINES,
   })
   .strict();
 
@@ -96,6 +102,11 @@ export type PayoutState = z.infer<typeof STATE>;
 export type InFlight = z.infer<typeof IN_FLIGHT>;
 /** The disposable cache of the census: its identity, the last block scanned, the finished markets and the records. */
 export type Cache = z.infer<typeof CACHE>;
+/** The record from a place to its end, and whether its last line was cut before its new line. */
+export interface RecordTail {
+  text: string;
+  cut: boolean;
+}
 /** A failure told by its own path, apart from the state: its cause, its sentence, since when, and whether it was told. */
 export type Incident = z.infer<typeof INCIDENT>;
 
@@ -117,9 +128,24 @@ export function emptyCache(): Cache {
   return { identity: '', scanned: null, finished: {}, records: {} };
 }
 
-/** A new state for a key with nothing sent: sequence 0, nonce 0, an empty cache. */
+/** A new state for a key with nothing sent: sequence 0, nonce 0, an empty cache, no record lines owed. */
 export function newState(key: string): PayoutState {
-  return { version: 1, seq: 0, key, nonce: 0, inFlight: null, strikes: {}, held: {}, halted: null, fees: {}, alerts: {}, findings: {}, silent: { count: 0, method: '' }, cache: emptyCache() };
+  return {
+    version: 1,
+    seq: 0,
+    key,
+    nonce: 0,
+    inFlight: null,
+    strikes: {},
+    held: {},
+    halted: null,
+    fees: {},
+    alerts: {},
+    findings: {},
+    silent: { count: 0, method: '' },
+    cache: emptyCache(),
+    record: { at: 0, lines: [] },
+  };
 }
 
 async function syncFolder(folder: string): Promise<void> {
@@ -146,11 +172,13 @@ export async function writeDurable(path: string, text: string, mode = PRIVATE_FI
   await syncFolder(dirname(path));
 }
 
+const isMissing = (err: unknown): boolean => typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'ENOENT';
+
 async function readText(path: string): Promise<string | null> {
   try {
     return await readFile(path, 'utf8');
   } catch (err) {
-    if (typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'ENOENT') return null;
+    if (isMissing(err)) return null;
     throw err;
   }
 }
@@ -239,6 +267,45 @@ export async function createState(folder: string, state: PayoutState): Promise<P
 /** Appends one line to the record, flushed: the record's file is made, mode 0600, at its first line. */
 export async function appendRecord(folder: string, line: string): Promise<void> {
   await appendFile(join(folder, FILES.record), `${line}\n`, { encoding: 'utf8', mode: PRIVATE_FILE, flush: true });
+}
+
+/** Ends the record's last line, cut by a stop in mid-write, with its new line, flushed: no text is added. */
+export async function endRecordLine(folder: string): Promise<void> {
+  await appendFile(join(folder, FILES.record), '\n', { encoding: 'utf8', mode: PRIVATE_FILE, flush: true });
+}
+
+/** The record's length in bytes: 0 when it is not there. */
+export async function recordLength(folder: string): Promise<number> {
+  try {
+    return (await stat(join(folder, FILES.record))).size;
+  } catch (err) {
+    if (isMissing(err)) return 0;
+    throw err;
+  }
+}
+
+/**
+ * The record's tail: its text from byte `at` to its end, empty when the record holds no more than `at` bytes or is
+ * not there; and whether its last line was cut before its new line.
+ */
+export async function recordTail(folder: string, at: number): Promise<RecordTail> {
+  let handle: FileHandle;
+  try {
+    handle = await open(join(folder, FILES.record), 'r');
+  } catch (err) {
+    if (isMissing(err)) return { text: '', cut: false };
+    throw err;
+  }
+  try {
+    const { size } = await handle.stat();
+    if (size === 0) return { text: '', cut: false };
+    const from = Math.min(at, size - 1);
+    const bytes = Buffer.alloc(size - from);
+    await handle.read(bytes, 0, bytes.length, from);
+    return { text: at < size ? bytes.toString('utf8') : '', cut: bytes.at(-1) !== NEW_LINE };
+  } finally {
+    await handle.close();
+  }
 }
 
 /** The incident record: the failure awaiting its notification, none, or 'unavailable' when it cannot be read. */

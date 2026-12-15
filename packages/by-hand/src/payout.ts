@@ -14,9 +14,12 @@ import {
   appendRecord,
   clearIncident,
   commitState,
+  endRecordLine,
   FILES,
   readIncident,
   readState,
+  recordLength,
+  recordTail,
   StateUncommitted,
   writeIncident,
   type InFlight,
@@ -91,6 +94,11 @@ export interface PayoutSettings {
   tell: string;
   cap: bigint;
   origin: 'timer' | 'failure' | 'manual';
+}
+
+/** Refuses a record line that holds a protected value, before the line reaches any file. */
+export function guardLine(secrets: Protected, line: string): void {
+  if (secrets.heldIn(line)) throw new Unexpected('record');
 }
 
 /** A time to the second, in UTC, as the record and the sentences write it: 2026-12-10 03:05:00. */
@@ -230,15 +238,42 @@ class Run {
 
   /** A record line and the screen's copy of it, refused when it holds a protected value. */
   async record(line: string): Promise<void> {
-    if (this.secrets.heldIn(line)) throw new Unexpected('record');
+    guardLine(this.secrets, line);
     await appendRecord(this.settings.folder, line);
     say(this.ctx, line);
   }
 
-  /** One durable transition, then its record lines. */
+  /**
+   * One durable transition carrying its record lines and the record's length before them, then those lines: a start
+   * after a stop between the two appends the lines the record does not hold.
+   */
   async commit(next: PayoutState, lines: readonly string[] = []): Promise<void> {
-    this.state = await commitState(this.settings.folder, this.state, next, this.ctx.seams?.afterDurable);
+    for (const line of lines) guardLine(this.secrets, line);
+    const record = { at: await recordLength(this.settings.folder), lines: [...lines] };
+    this.state = await commitState(this.settings.folder, this.state, { ...next, record }, this.ctx.seams?.afterDurable);
     for (const line of lines) await this.record(line);
+  }
+
+  /**
+   * The last committed step's lines that the record does not hold at their place, each appended once with its
+   * step's time. The record's last line, cut in mid-write, is ended first, whether or not a line is owed; it counts
+   * as held only when it is whole. The lines still owed are committed again at the record's end before they are
+   * appended, so a stop among them leaves the next start a place to read from.
+   */
+  async replay(): Promise<void> {
+    const { at, lines } = this.state.record;
+    const read = await recordTail(this.settings.folder, at);
+    if (read.cut) await endRecordLine(this.settings.folder);
+    const tail = read.cut && read.text !== '' ? `${read.text}\n` : read.text;
+    let place = 0;
+    let held = 0;
+    for (const line of lines) {
+      const whole = `${line}\n`;
+      if (!tail.startsWith(whole, place)) break;
+      place += whole.length;
+      held += 1;
+    }
+    if (held < lines.length) await this.commit(this.state, lines.slice(held));
   }
 
   /** Each notification not yet told, once: R14 and marked told on the tell's success, R15 otherwise. */
@@ -858,6 +893,7 @@ async function locked(ctx: Context, settings: PayoutSettings, args: PayoutArgs):
   const run = new Run(ctx, settings, read.state, secrets);
   const incident = await readIncident(settings.folder);
   try {
+    await run.replay();
     if (incident !== null && incident !== 'unavailable') {
       if (!incident.told) await failure(ctx, settings, incident.key, incident.sentence, null);
       const after = await readIncident(settings.folder);
