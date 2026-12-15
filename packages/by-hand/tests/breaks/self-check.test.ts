@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, posix, win32 } from 'node:path';
+import { after, describe, it } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { applyPlants, baselineFaults, baselineOf, idsSha256, MANIFEST_IDS_SHA256, manifestFaults, manifestOf, verdict } from './manifest.js';
+import { applyPlants, baselineFaults, baselineOf, idsSha256, MANIFEST_IDS_SHA256, manifestFaults, manifestOf, scratchFault, stays, verdict, within } from './manifest.js';
 import type { Plant, RowResult } from './manifest.js';
 import { CASE_SEPARATOR, caseIds, CREDITED, FAILURE_TYPE, FAULT, framesOf, greenFaults, observePlanted, RED_ELSEWHERE, reportOf, sha256, SURVIVED, typecheckFaults } from './observe.js';
 import type { Ending, Expected, Hook, Mark, Observed, Row, Site } from './observe.js';
@@ -333,6 +334,10 @@ describe('the manifest and the baseline, as committed', () => {
     { name: 'the acceptance case is the witness', rows: withRow((row) => ({ ...row, acceptance: { file: row.witness.file, test: row.witness.test } })), fault: /acceptance case is its witness/ },
     { name: "a hook's frame outside the tests", rows: withRow((row) => ({ ...row, hooks: [{ ...HOOK, frame: 'src/payout.ts:1' }] })), fault: /not a line of the package's tests/ },
     { name: "a hook's diagnostic that is not a pattern", rows: withRow((row) => ({ ...row, hooks: [{ ...HOOK, diagnostic: '(' }] })), fault: /not a pattern/ },
+    { name: 'a site whose name climbs out by the other separator', rows: withRow((row) => ({ ...row, sites: row.sites.map((site) => ({ ...site, target: 'src/..\\..\\x.ts' })) })), fault: /outside the package's source/ },
+    { name: 'a site whose name holds a separator', rows: withRow((row) => ({ ...row, sites: row.sites.map((site) => ({ ...site, target: 'src/a\\b.ts' })) })), fault: /outside the package's source/ },
+    { name: 'a test file whose name climbs out', rows: withRow((row) => ({ ...row, tests: ['tests/..\\x.test.ts'] })), fault: /not one test file of the package/ },
+    { name: "a hook's frame whose name climbs out", rows: withRow((row) => ({ ...row, hooks: [{ ...HOOK, frame: 'tests/..\\x.ts:1' }] })), fault: /not a line of the package's tests/ },
   ];
   for (const refusal of refusals) {
     it(`refused: ${refusal.name}`, () => {
@@ -379,5 +384,46 @@ describe('the verdict', () => {
     assert.deepEqual(verdict(notValid, COMMITTED_ROWS, lines, []).totals.invalid, [firstId]);
     assert.equal(verdict(results, COMMITTED_ROWS, lines, ['a fault']).ok, false);
     for (const changed of [results.slice(1), [...results, only(results[0])], differing, notValid]) assert.equal(verdict(changed, COMMITTED_ROWS, lines, []).ok, false);
+  });
+});
+
+describe('where the battery may write', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'by-hand-scratch-')));
+  const checkout = join(root, 'checkout');
+  const ignored = join(checkout, 'ignored');
+  const elsewhere = join(root, 'elsewhere');
+  const link = join(root, 'link');
+  mkdirSync(ignored, { recursive: true });
+  mkdirSync(elsewhere);
+  symlinkSync(checkout, link, 'junction');
+
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  it('a path at or under a root lies within it, by the posix and the win32 rules; a sibling, a parent and another drive do not', () => {
+    assert.deepEqual(
+      [within('/repo', '/repo', posix), within('/repo', '/repo/tmp/w', posix), within('/repo', '/repo/..w', posix), within('/repo', '/repo2/w', posix), within('/repo', '/', posix), within('/repo', '/repo/../w', posix)],
+      [true, true, true, false, false, false],
+    );
+    assert.deepEqual(
+      [within('C:\\repo', 'c:\\REPO\\tmp', win32), within('C:\\repo', 'C:\\repo2\\w', win32), within('C:\\repo', 'D:\\repo\\w', win32), within('C:\\repo', 'C:\\repo\\..\\w', win32)],
+      [true, false, false, false],
+    );
+  });
+
+  it('a relative path stays under its root by both conventions only with no empty, . or .. segment, no drive and nothing absolute', () => {
+    assert.deepEqual(['src/payout.ts', 'packages/by-hand/tests/breaks/plants/N1-1.1.old', '.github/workflows/ci.yml'].map(stays), [true, true, true]);
+    assert.deepEqual(['src/..\\..\\x.ts', '../x', 'src/./a.ts', 'src//a.ts', '/etc/x', '\\\\host\\share\\x', 'C:\\x', 'C:x', ''].map(stays), [false, false, false, false, false, false, false, false, false]);
+  });
+
+  it('acceptance: a work folder outside the checkout, made or not yet made, is no fault', () => {
+    assert.equal(scratchFault(checkout, join(elsewhere, 'by-hand-breaks')), null);
+    assert.equal(scratchFault(checkout, join(elsewhere, 'not-yet', 'by-hand-breaks')), null);
+  });
+
+  it('refused: a work folder inside the checkout, inside an ignored folder of it, or reached through a link into it; and a work folder that holds the checkout', () => {
+    assert.match(scratchFault(checkout, join(checkout, 'by-hand-breaks')) ?? '', /inside the checkout/);
+    assert.match(scratchFault(checkout, join(ignored, 'by-hand-breaks')) ?? '', /inside the checkout/);
+    assert.match(scratchFault(checkout, join(link, 'tmp', 'by-hand-breaks')) ?? '', /inside the checkout/);
+    assert.match(scratchFault(checkout, root) ?? '', /inside the work folder/);
   });
 });

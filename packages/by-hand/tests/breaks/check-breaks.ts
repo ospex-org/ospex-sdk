@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { applyPlants, baselineFaults, baselineOf, manifestFaults, manifestOf, rowLines, verdict } from './manifest.js';
+import { applyPlants, baselineFaults, baselineOf, manifestFaults, manifestOf, rowLines, scratchFault, stays, verdict } from './manifest.js';
 import type { Baseline, Plant, RowResult } from './manifest.js';
 import { caseIds, FAULT, greenFaults, hasCase, observePlanted, reportOf, sha256, typecheckFaults } from './observe.js';
 import type { Ending, Observed, Report, Row } from './observe.js';
@@ -272,6 +272,8 @@ function showLog(label: string, ran: Ran): void {
 }
 
 function buildTree(repo: string, files: Map<string, Buffer>, tree: string, pkgDir: string): void {
+  const leaving = [...files.keys()].filter((path) => !stays(path));
+  if (leaving.length > 0) throw new Error(`committed paths that would leave the tree: ${leaving.map((path) => JSON.stringify(path)).join(', ')}`);
   for (const [path, bytes] of files) {
     mkdirSync(dirname(join(tree, path)), { recursive: true });
     writeFileSync(join(tree, path), bytes, { flag: 'wx' });
@@ -300,7 +302,8 @@ async function runRow(row: Row, battery: Battery, own: Map<string, Own>, tools: 
   const ownReport = mine?.report ?? null;
   const ownFaults = mine === undefined ? [`${FAULT.noReport}: no own green of ${file}`] : mine.faults;
   const missingCases = ownReport === null ? [] : [row.witness, row.acceptance].filter((wanted) => !hasCase(ownReport, wanted)).map((wanted) => `${FAULT.noCase}: ${wanted.file} > ${wanted.test}`);
-  const before = [...(applied?.faults ?? [`${FAULT.notApplied}: no plants`]), ...ownFaults, ...(ownFaults.length > 0 ? [] : missingCases)];
+  const leaving = [row.id, ...(applied?.planted.keys() ?? [])].filter((path) => !stays(path)).map((path) => `${FAULT.notApplied}: ${JSON.stringify(path)} would leave the tree`);
+  const before = [...leaving, ...(applied?.faults ?? [`${FAULT.notApplied}: no plants`]), ...ownFaults, ...(ownFaults.length > 0 ? [] : missingCases)];
   if (applied === undefined || mine === undefined || before.length > 0) return { id: row.id, observed: invalid(before), restored: true };
   const faults: string[] = [];
   let typecheck: Ran;
@@ -409,6 +412,11 @@ async function main(): Promise<number> {
   say(`BASELINE ${battery.baseline.observedIn === null ? 'declared before any hosted run: expectations, not observations; no line earns credit' : `observed in ${battery.baseline.observedIn}`}`);
   const before = census(repo);
   const work = join(tmpdir(), WORK_NAME);
+  const unsafe = scratchFault(repo, work);
+  if (unsafe !== null) {
+    say(`REFUSED: ${unsafe}`);
+    return 1;
+  }
   quarantine(work);
   const tree = join(work, `${RUN_PREFIX}${Date.now()}-${process.pid}`, 'tree');
   const logs = join(dirname(tree), 'logs');

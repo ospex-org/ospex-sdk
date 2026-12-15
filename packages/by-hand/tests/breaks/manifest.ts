@@ -1,3 +1,7 @@
+import { existsSync, realpathSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep, win32 } from 'node:path';
+import type { PlatformPath } from 'node:path';
+
 import { CLASSES, CREDITED, equalsBaseline, FAULT, RED_ELSEWHERE, sha256 } from './observe.js';
 import type { Case, Expected, Failure, FailureShown, Hook, Observed, Row, RowClass, Site } from './observe.js';
 import { fields, list, parsed, text, texts } from './shape.js';
@@ -6,11 +10,61 @@ import { fields, list, parsed, text, texts } from './shape.js';
 export const MANIFEST_IDS_SHA256 = 'a9600661edceb0f342c9d91bdcf8e2fef0e9fdc4fab2b1146bf51138e92027ac';
 
 const SAFE_ID = /^N[0-9]+(?:-[0-9]+)?$/;
-const TEST_FILE = /^tests\/[^/]+\.test\.ts$/;
-const TEST_FRAME = /^tests\/[^/]+\.ts:[1-9][0-9]*$/;
-const SOURCE_FILE = /^src\/[^/]+\.ts$/;
+const SAFE_NAME = '[A-Za-z0-9_][A-Za-z0-9._-]*';
+const TEST_FILE = new RegExp(`^tests/${SAFE_NAME}\\.test\\.ts$`);
+const TEST_FRAME = new RegExp(`^tests/${SAFE_NAME}\\.ts:[1-9][0-9]*$`);
+const SOURCE_FILE = new RegExp(`^src/${SAFE_NAME}\\.ts$`);
+const SEPARATORS = /[\\/]/;
+const DRIVE = /^[A-Za-z]:/;
+const UNSAFE_SEGMENTS = ['', '.', '..'];
 const SHA256 = /^[0-9a-f]{64}$/;
 const MESSAGE_LIMIT = 600;
+
+/** The path rules of one convention: the platform's in a run, posix's or win32's in a check. */
+export type PathRules = Pick<PlatformPath, 'relative' | 'isAbsolute' | 'sep'>;
+
+/** The platform's path rules. */
+export const PLATFORM_RULES: PathRules = { relative, isAbsolute, sep };
+
+/** Both conventions' path rules, so that a check can hold under each. */
+export const CONVENTIONS: readonly PathRules[] = [posix, win32];
+
+/** Whether a path is a root or lies under it, by one convention's rules. Both are taken as they are given: canonical, or joined under a canonical root. */
+export function within(root: string, candidate: string, rules: PathRules = PLATFORM_RULES): boolean {
+  const rest = rules.relative(root, candidate);
+  return rest === '' || (rest !== '..' && !rest.startsWith(`..${rules.sep}`) && !rules.isAbsolute(rest));
+}
+
+/**
+ * Whether a path relative to a root stays under it by both conventions: split at either separator, it has no empty,
+ * `.` or `..` segment, no drive, and it is absolute by neither.
+ */
+export function stays(path: string): boolean {
+  return path.split(SEPARATORS).every((segment) => !UNSAFE_SEGMENTS.includes(segment)) && !DRIVE.test(path) && CONVENTIONS.every((rules) => !rules.isAbsolute(path));
+}
+
+function canonicalOf(path: string): string {
+  const rest: string[] = [];
+  let head = resolve(path);
+  while (!existsSync(head) && dirname(head) !== head) {
+    rest.unshift(basename(head));
+    head = dirname(head);
+  }
+  return join(realpathSync(head), ...rest);
+}
+
+/**
+ * Why a work folder cannot hold a battery's tree, or null when it can. The checkout and the work folder are each taken
+ * by their canonical path (a part of the work folder not yet made is joined to its nearest existing folder's), and
+ * neither may contain the other.
+ */
+export function scratchFault(checkout: string, work: string): string | null {
+  const home = realpathSync(checkout);
+  const scratch = canonicalOf(work);
+  if (within(home, scratch)) return `the work folder ${scratch} is inside the checkout ${home}`;
+  if (within(scratch, home)) return `the checkout ${home} is inside the work folder ${scratch}`;
+  return null;
+}
 
 /** The ids' census: the sha256 of the ids in manifest order, one to a line. */
 export function idsSha256(ids: readonly string[]): string {
