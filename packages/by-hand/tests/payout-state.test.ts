@@ -35,6 +35,7 @@ import {
   type FinalsMining,
   type PayoutWorld,
 } from './payout-world.js';
+import { signatures } from './runs.js';
 
 const POSIX = process.platform !== 'win32';
 
@@ -57,6 +58,9 @@ const linesOf = (lines: readonly string[], pattern: RegExp): Array<{ at: number;
 
 /** The record's line for a key made by --init. */
 const MADE = / made: settlement wallet 0x[0-9a-fA-F]{40}, nonce 0, at final block /;
+
+/** The time between --init and the first start: long enough that a line stamped at the start shows another time. */
+const UNTIL_FIRST_START_MS = 60 * 60 * 1000;
 
 /** The record's line for a send that the node did not answer: its hash and nonce. */
 const UNKNOWN = /transaction (0x[0-9a-f]{64}): outcome unknown; nonce (\d+) /;
@@ -101,7 +105,7 @@ const CUTS = [
  * Two more passes after a stop, then the reads: the record holds R1 to R4 once each, in order, each final line with
  * its final block and fee; the settle and the claim were each sent once; the state counts each fee once, in the day
  * of its inclusion block, and moved the nonce by two; no [ACTION] sentence was told but `actions`, told before the
- * stop; and one more pass adds nothing.
+ * stop; and one more pass adds no line, signature or send.
  */
 async function toTheEnd(pw: PayoutWorld, mining: FinalsMining, start: number, actions: readonly string[] = []): Promise<void> {
   const r2 = await pw.payout([], { onSleep: mining.onSleep });
@@ -155,6 +159,8 @@ async function toTheEnd(pw: PayoutWorld, mining: FinalsMining, start: number, ac
   assert.equal(r4.code, 0, r4.screen);
   assert.deepEqual(await readFile(join(pw.state, FILES.record)), record);
   assert.equal(payoutSends(pw).length, sends.length);
+  assert.equal(signatures(r4.world), 0, r4.screen);
+  assert.equal(r4.world.trace.includes('send'), false, r4.screen);
 }
 
 describe('the state and its checkpoint', () => {
@@ -594,7 +600,7 @@ describe('--init', () => {
     });
   }
 
-  it('a stop between the first state and R18: the first start writes R18 once, with the time --init made it', async () => {
+  it('a stop between the first state and R18: the first start writes R18 once, with the time --init made it, and one more pass adds nothing', async () => {
     await withPayout(
       async (pw) => {
         const r1 = await pw.payout(['--init']);
@@ -602,13 +608,20 @@ describe('--init', () => {
         const made = await pw.record();
         assert.equal(made.filter((l) => MADE.test(l)).length, 1, made.join('\n'));
         await rm(join(pw.state, FILES.record));
-        await pw.payout([], { onSleep: payoutMining(pw) });
+        pw.clock.ms += UNTIL_FIRST_START_MS;
+        const r2 = await pw.payout([], { onSleep: payoutMining(pw) });
+        assert.equal(r2.code, 0, r2.screen);
         const lines = await pw.record();
-        assert.deepEqual(
-          lines.filter((l) => MADE.test(l)),
-          made,
-          lines.join('\n'),
-        );
+        assert.deepEqual(lines, made, lines.join('\n'));
+        const record = await readFile(join(pw.state, FILES.record));
+        const r3 = await pw.payout([], { onSleep: payoutMining(pw) });
+        assert.equal(r3.code, 0, r3.screen);
+        assert.deepEqual(await readFile(join(pw.state, FILES.record)), record);
+        for (const r of [r2, r3]) {
+          assert.equal(signatures(r.world), 0, r.screen);
+          assert.equal(r.world.trace.includes('send'), false, r.screen);
+        }
+        assert.deepEqual(toldOf(pw, '[ACTION]'), []);
       },
       { fresh: true },
     );
