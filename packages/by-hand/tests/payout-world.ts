@@ -3,15 +3,16 @@
 // runs of one test, as runs of separate processes share the lock file. Nothing here reads the real environment.
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after } from 'node:test';
 import { keccak256, toBytes, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import type { Context, Exec, HeldLock, Locker, Seams } from '../src/context.js';
+import { Halt, type Context, type Exec, type HeldLock, type Locker, type Seams } from '../src/context.js';
 import { run } from '../src/main.js';
-import { createState, FILES, newState, type PayoutState } from '../src/payout-state.js';
+import { createState, FILES, newState, type DurableStep, type PayoutState } from '../src/payout-state.js';
 import { BETTOR, example, GAME, MAKER, POL, SET, type Example } from './example.js';
 import { SOURCE, type SentTransaction } from './fake-chain.js';
 import { keystoreText } from './keystore-maker.js';
@@ -49,6 +50,8 @@ export interface RunOptions {
   env?: Record<string, string | undefined>;
   /** Called on every wait, after the clock moved. */
   onSleep?: (ms: number) => void;
+  /** Called on every write to stdout, after it is kept. */
+  onStdout?: (text: string) => void;
 }
 
 export interface PayoutWorld {
@@ -136,7 +139,7 @@ export async function payoutWorld(options: WorldChoice = {}): Promise<PayoutWorl
         PATH: '/usr/bin:/bin',
         ...o.env,
       };
-      const w = world({ env, origins: e.origins, typed: [], tty: false, startMs: clock.ms, ...(o.seams === undefined ? {} : { seams: o.seams }), ...(o.onSleep === undefined ? {} : { onSleep: o.onSleep }) });
+      const w = world({ env, origins: e.origins, typed: [], tty: false, startMs: clock.ms, ...(o.seams === undefined ? {} : { seams: o.seams }), ...(o.onSleep === undefined ? {} : { onSleep: o.onSleep }), ...(o.onStdout === undefined ? {} : { onStdout: o.onStdout }) });
       const exec: Exec = async (file, input, childEnv) => {
         told.push({ file, input, env: childEnv });
         return pw.tellCode(input);
@@ -241,5 +244,78 @@ export function tuesday(pw: PayoutWorld): void {
 
 /** The sends the fake received from the payout key. */
 export const payoutSends = (pw: PayoutWorld): SentTransaction[] => pw.e.chain.sends.filter((s) => s.from === PAYOUT.address);
+
+/** The code a run stopped by a test ends with: it ends as a stopped process does, with nothing more written or told. */
+export const STOPPED = 2;
+
+/**
+ * Seams that stop a run after `step` of the first commit whose state moves the payout key's nonce to `nonce`: the
+ * commit of the final outcome of the transaction sent with the nonce before it.
+ */
+export function stopAtNonce(pw: PayoutWorld, step: DurableStep, nonce: number): Seams {
+  let closing = false;
+  let stopped = false;
+  return {
+    afterDurable: (s) => {
+      if (stopped) return;
+      if (s === 'journal') closing = (JSON.parse(readFileSync(join(pw.state, FILES.journal), 'utf8')) as PayoutState).nonce === nonce;
+      if (closing && s === step) {
+        stopped = true;
+        throw new Halt(STOPPED);
+      }
+    },
+  };
+}
+
+/**
+ * An onStdout that stops a run after the first line it says that matches `pattern`: that line is in the record, and
+ * any line after it in the same step is not.
+ */
+export function stopAfterLine(pattern: RegExp): (text: string) => void {
+  let stopped = false;
+  return (text) => {
+    if (stopped || !pattern.test(text)) return;
+    stopped = true;
+    throw new Halt(STOPPED);
+  };
+}
+
+/** The onSleep that mines as payoutMining does, and each final block it makes, in order. */
+export interface FinalsMining {
+  onSleep: (ms: number) => void;
+  finals: bigint[];
+}
+
+/** Mines each send as payoutMining does with `m`, and keeps each final block that mining makes. */
+export function miningFinals(pw: PayoutWorld, m: PayoutMining = {}): FinalsMining {
+  const mine = payoutMining(pw, m);
+  const finals: bigint[] = [];
+  return {
+    finals,
+    onSleep: (ms) => {
+      mine(ms);
+      if (finals.at(-1) !== pw.e.chain.finalized) finals.push(pw.e.chain.finalized);
+    },
+  };
+}
+
+/** A mined send as the fake chain holds it: its inclusion block's time, the first final block that holds it, and its fee. */
+export interface MinedSend {
+  includedAt: bigint;
+  final: bigint;
+  fee: bigint;
+}
+
+/** A mined send's receipt and blocks, read from the fake chain. */
+export function finalOf(pw: PayoutWorld, m: FinalsMining, hash: string): MinedSend {
+  const receipt: Record<string, unknown> = pw.e.chain.receipts.get(hash) ?? {};
+  const { blockNumber, gasUsed, effectiveGasPrice } = receipt;
+  assert.ok(typeof blockNumber === 'string' && typeof gasUsed === 'string' && typeof effectiveGasPrice === 'string', `no receipt for ${hash}`);
+  const included = pw.e.chain.blocks.get(BigInt(blockNumber));
+  assert.ok(included !== undefined, `no block ${blockNumber}`);
+  const final = m.finals.find((f) => f >= included.number);
+  assert.ok(final !== undefined, `no final block holds ${hash}`);
+  return { includedAt: included.timestamp, final, fee: BigInt(gasUsed) * BigInt(effectiveGasPrice) };
+}
 
 export { BETTOR, MAKER, POL, SET, SOURCE, GAME };
