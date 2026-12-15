@@ -54,6 +54,7 @@ const IN_FLIGHT = z
     day: DAY,
     time: COUNT,
     looks: COUNT,
+    recordAt: COUNT,
   })
   .strict();
 

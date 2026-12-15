@@ -415,6 +415,17 @@ function whatOf(f: InFlight): string {
   return f.kind === 'settle' ? PART.settleWhat(f.market) : PART.claimWhat(f.market, f.owner ?? '', f.side ?? '');
 }
 
+/**
+ * R1 or R3 for the transaction in flight: sent, with its nonce and its most cost. Its time is the in-flight's, the
+ * time the transaction was prepared, seconds before its send, so the line is the same whether it is written after
+ * the send or at its final outcome.
+ */
+function sentLine(f: InFlight): string {
+  const time = stamp(f.time);
+  const most = pol(BigInt(f.reserved));
+  return f.kind === 'settle' ? R.R1(time, f.market, f.game, f.hash, String(f.nonce), most) : R.R3(time, f.market, f.owner ?? '', f.side ?? '', f.hash, String(f.nonce), most);
+}
+
 /** A strike on a debt: R5 or R6, and at the second the hold, R7 and P1 or P2. */
 async function strike(
   run: Run,
@@ -456,6 +467,8 @@ async function settleFinal(run: Run, node: Node, set: BettingSet, f: InFlight, f
   const counted = dayFees.hashes.includes(f.hash) ? dayFees : { spent: (BigInt(dayFees.spent) + final.fee).toString(), hashes: [...dayFees.hashes, f.hash] };
   let next: PayoutState = { ...run.state, inFlight: null, nonce: f.nonce + 1, fees: { ...run.state.fees, [day]: counted } };
   const lines: string[] = [];
+  const sent = sentLine(f);
+  if (!(await recordTail(run.settings.folder, f.recordAt)).text.startsWith(`${sent}\n`)) lines.push(sent);
   const p3 = next.alerts[`P3:${f.hash}`];
   if (p3 !== undefined) {
     next = drop(next, `P3:${f.hash}`);
@@ -639,6 +652,7 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
     day,
     time: run.ctx.now(),
     looks: 0,
+    recordAt: await recordLength(run.settings.folder),
   };
   await run.commit({ ...run.state, inFlight: f });
 
@@ -646,12 +660,7 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
     await run.commit({ ...run.state, inFlight: { ...f, looks: 1 } }, [R.R10(run.time(), f.hash, String(f.nonce))]);
     return 'stop';
   }
-  const m = debt.market.toString();
-  await run.record(
-    debt.kind === 'settle'
-      ? R.R1(run.time(), m, debt.game.toString(), f.hash, String(f.nonce), pol(most))
-      : R.R3(run.time(), m, debt.owner, f.side ?? '', f.hash, String(f.nonce), pol(most)),
-  );
+  await run.record(sentLine(f));
   const final = await waitForFinal(run.ctx, node, signed.hash, fixed, effectAt(node, set, f), run.ctx.now() + FINAL_WAIT);
   if (final === 'pending') {
     await unresolved(run, node, f);
