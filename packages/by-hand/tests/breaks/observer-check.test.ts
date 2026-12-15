@@ -1,4 +1,4 @@
-import { excluded, LOADER_WATCHED, loaderArtifact, readFileFlags, readOnly, since, touches } from '../observe.js';
+import { excluded, LOADER_WATCHED, loaderArtifact, readFileFlags, readOnly, resolvedThroughNoLink, since, touches } from '../observe.js';
 import type { Touch } from '../observe.js';
 import assert from 'node:assert/strict';
 import { closeSync, constants, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -34,6 +34,15 @@ function counted(mark: number, file: string): string[] {
 
 function exportOf(loaded: unknown, key: string): unknown {
   return typeof loaded === 'object' && loaded !== null ? Reflect.get(loaded, key) : undefined;
+}
+
+function linkedFolders(name: string, files: Record<string, string>): { real: string; link: string } {
+  const real = join(ROOT, `${name}-real`);
+  const link = join(ROOT, `${name}-link`);
+  mkdirSync(real);
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(real, file), text);
+  symlinkSync(real, link, 'junction');
+  return { real, link };
 }
 
 describe('the observer: what the loader reads to load code is left out, and nothing else', () => {
@@ -96,6 +105,34 @@ describe('the observer: what the loader reads to load code is left out, and noth
     assert.deepEqual(counted(mark, settings), ['read']);
   });
 
+  it('acceptance: two modules in a canonical folder, one importing the other by a relative name, leave no counted touch; both are left out where the loader is watched', async () => {
+    const { real } = linkedFolders('pair', { 'first.mjs': "export { loaded } from './second.mjs';\n", 'second.mjs': 'export const loaded = 11;\n' });
+    const mark = touches.length;
+    const left = excluded.length;
+    assert.equal(exportOf(await import(pathToFileURL(join(real, 'first.mjs')).href), 'loaded'), 11);
+    assert.deepEqual([...counted(mark, join(real, 'first.mjs')), ...counted(mark, join(real, 'second.mjs'))], []);
+    const out = excluded.slice(left);
+    assert.deepEqual([out.some((touch) => names(touch, join(real, 'first.mjs'))), out.some((touch) => names(touch, join(real, 'second.mjs')))], [LOADER_WATCHED, LOADER_WATCHED]);
+  });
+
+  it('counterexample: a module imported through a link to its folder is counted where the loader is watched, and nothing of it is left out', async () => {
+    const { real, link } = linkedFolders('through', { 'through.mjs': 'export const loaded = 9;\n' });
+    const mark = touches.length;
+    const left = excluded.length;
+    assert.equal(exportOf(await import(pathToFileURL(join(link, 'through.mjs')).href), 'loaded'), 9);
+    assert.equal(counted(mark, join(real, 'through.mjs')).length > 0, LOADER_WATCHED);
+    assert.deepEqual(excluded.slice(left), []);
+  });
+
+  it('counterexample: a sibling that a module reached through a link imports by a relative name is counted where the loader is watched, as that module is', async () => {
+    const { real, link } = linkedFolders('sibling', { 'parent.mjs': "export { loaded } from './child.mjs';\n", 'child.mjs': 'export const loaded = 10;\n' });
+    const mark = touches.length;
+    const left = excluded.length;
+    assert.equal(exportOf(await import(pathToFileURL(join(link, 'parent.mjs')).href), 'loaded'), 10);
+    assert.deepEqual([counted(mark, join(real, 'parent.mjs')).length > 0, counted(mark, join(real, 'child.mjs')).length > 0], [LOADER_WATCHED, LOADER_WATCHED]);
+    assert.deepEqual(excluded.slice(left), []);
+  });
+
   it('counterexample: a JSON file loaded as data is never left out; required, it is counted; imported, it is counted where the loader is watched', async () => {
     const required = fileWith('{"data":1}', 'json');
     const imported = fileWith('{"data":2}', 'json');
@@ -129,6 +166,14 @@ describe("the observer's test of a loader artifact", () => {
     });
   }
 
+  const unknownNumbers = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -1, 0.5, 2 ** 30, Number.MAX_SAFE_INTEGER];
+  for (const flags of unknownNumbers) {
+    it(`refused: an unknown number as flags, ${String(flags)}`, () => {
+      assert.equal(readOnly(flags), false);
+      assert.equal(loaderArtifact(file, flags, file), false);
+    });
+  }
+
   it('refused: another file, a missing file, a descriptor and a buffer', () => {
     const other = fileWith('export const loaded = 6;\n', 'mjs');
     assert.equal(loaderArtifact(other, undefined, file), false);
@@ -146,5 +191,31 @@ describe("the observer's test of a loader artifact", () => {
     assert.equal(loaderArtifact(join(link, 'linked.mjs'), undefined, join(link, 'linked.mjs')), false);
     assert.equal(loaderArtifact(join(link, 'linked.mjs'), undefined, join(real, 'linked.mjs')), false);
     assert.equal(loaderArtifact(join(real, 'linked.mjs'), undefined, join(real, 'linked.mjs')), true);
+  });
+});
+
+describe('whether a resolution came through no link', () => {
+  const { real, link } = linkedFolders('resolve', { 'a.mjs': '', 'b.ts': '' });
+  const parent = pathToFileURL(join(real, 'a.mjs')).href;
+  const resolved = pathToFileURL(join(real, 'b.ts')).href;
+  const elsewhere = fileWith('', 'mjs');
+
+  it('acceptance: a relative name, a file URL or an absolute path to a canonical folder, with the stem the loader resolved', () => {
+    assert.deepEqual([resolvedThroughNoLink('./b.js', parent, resolved), resolvedThroughNoLink(resolved, undefined, resolved), resolvedThroughNoLink(join(real, 'b.ts'), undefined, resolved)], [true, true, true]);
+  });
+
+  it('refused: a name through a link, a bare name, another stem, another folder, a relative name with no parent, and a URL that is not a file', () => {
+    assert.deepEqual(
+      [
+        resolvedThroughNoLink(pathToFileURL(join(link, 'b.ts')).href, undefined, resolved),
+        resolvedThroughNoLink('./b.js', pathToFileURL(join(link, 'a.mjs')).href, resolved),
+        resolvedThroughNoLink('some-package', parent, resolved),
+        resolvedThroughNoLink('./c.js', parent, resolved),
+        resolvedThroughNoLink('./b.js', pathToFileURL(elsewhere).href, resolved),
+        resolvedThroughNoLink('./b.js', undefined, resolved),
+        resolvedThroughNoLink('node:fs', parent, 'node:fs'),
+      ],
+      [false, false, false, false, false, false, false],
+    );
   });
 });

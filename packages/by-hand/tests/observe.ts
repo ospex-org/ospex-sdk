@@ -4,7 +4,7 @@
 
 import * as moduleApi from 'node:module';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
-import { resolve } from 'node:path';
+import { dirname, isAbsolute, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The modules' shared objects, which the ES module bindings follow, not their read-only namespaces.
@@ -20,8 +20,9 @@ export interface Touch {
 export const touches: Touch[] = [];
 
 /**
- * The touches not counted: each a read-only open, by the runtime's loader, of the very file it was loading as code at
- * that moment, on this thread. Kept so a check can see that nothing else was left out.
+ * The touches not counted: each a read-only read or open, by the runtime's loader, of the very file it was loading as
+ * code at that moment, on this thread, where every resolution to that file came through no link. Kept so a check can
+ * see that nothing else was left out.
  */
 export const excluded: Touch[] = [];
 
@@ -31,7 +32,11 @@ export const CODE_FORMATS: readonly string[] = ['module', 'commonjs', 'module-ty
 /** The string flags that open a file for reading alone. */
 export const READ_ONLY_FLAGS: readonly string[] = ['r', 'rs', 'sr'];
 
-const WRITE_BITS = fs.constants.O_WRONLY | fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_APPEND;
+/** The numeric flags that open a file for reading alone: the runtime's values for the string flags above. Any other number is not. */
+export const READ_ONLY_NUMBERS: readonly number[] = [fs.constants.O_RDONLY, fs.constants.O_RDONLY | fs.constants.O_SYNC];
+
+const FILE_URL = 'file:';
+const RELATIVE = /^\.{1,2}\//;
 
 const describe = (v: unknown): string => (typeof v === 'string' ? v : v instanceof URL ? v.pathname : Buffer.isBuffer(v) ? v.toString('utf8') : typeof v === 'number' ? `fd ${v}` : String(v));
 
@@ -49,7 +54,7 @@ const loads: Loading[] = [];
 export function readOnly(flags: unknown): boolean {
   if (flags === undefined) return true;
   if (typeof flags === 'string') return READ_ONLY_FLAGS.includes(flags);
-  if (typeof flags === 'number') return (flags & WRITE_BITS) === 0;
+  if (typeof flags === 'number') return READ_ONLY_NUMBERS.includes(flags);
   return false;
 }
 
@@ -70,7 +75,7 @@ function canonical(path: string): string | null {
 
 function pathOf(target: unknown): string | null {
   if (typeof target === 'string') return resolve(target);
-  if (target instanceof URL) return target.protocol === 'file:' ? fileURLToPath(target) : null;
+  if (target instanceof URL) return target.protocol === FILE_URL ? fileURLToPath(target) : null;
   return null;
 }
 
@@ -109,24 +114,65 @@ for (const name of ['writeFileSync', 'appendFileSync', 'createWriteStream', 'wri
 for (const name of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) wrap(child, name, 'child');
 syncBuiltinESMExports();
 
+function filePath(url: string | URL): string | null {
+  try {
+    return fileURLToPath(url);
+  } catch {
+    return null;
+  }
+}
+
 function moduleFile(url: string): string | null {
-  if (!url.startsWith('file:')) return null;
-  const path = fileURLToPath(url);
-  return canonical(path) === path ? path : null;
+  if (!url.startsWith(FILE_URL)) return null;
+  const path = filePath(url);
+  return path !== null && canonical(path) === path ? path : null;
 }
 
 function fieldOf(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
 }
 
+/** For each URL the loader resolved on this thread since the watch began: whether every resolution to it came through no link. */
+const proven = new Map<string, boolean>();
+
+function namedPath(specifier: string, parentURL: unknown): string | null {
+  if (specifier.startsWith(FILE_URL)) return filePath(specifier);
+  if (RELATIVE.test(specifier)) return typeof parentURL === 'string' && parentURL.startsWith(FILE_URL) ? filePath(new URL(specifier, parentURL)) : null;
+  return isAbsolute(specifier) ? resolve(specifier) : null;
+}
+
 /**
- * The load hook: for a file URL the loader reaches through no link, it holds the touches the loader makes while it
- * reads that file on this thread, and leaves them out only when the file loaded as code and its import named no type.
- * Anything else is counted, and so is everything held when the load fails.
+ * Whether one resolution came through no link. The specifier names a path, relative to a parent this watch has not
+ * seen arrive through a link, as a file URL, or absolute; that path's folder is canonical and is the resolved file's
+ * folder; the two names share their stem, as the loader may map an extension; and the resolved file is canonical. A
+ * bare name, a folder or anything else is not.
+ */
+export function resolvedThroughNoLink(specifier: string, parentURL: unknown, url: string): boolean {
+  if (typeof parentURL === 'string' && proven.get(parentURL) === false) return false;
+  const named = namedPath(specifier, parentURL);
+  const file = moduleFile(url);
+  if (named === null || file === null) return false;
+  const folder = dirname(named);
+  return canonical(folder) === folder && folder === dirname(file) && parse(named).name === parse(file).name;
+}
+
+/** The resolve hook: it records, for the URL the loader resolved, whether this resolution and every earlier one came through no link. */
+function watchResolve(specifier: string, context: unknown, nextResolve: (specifier: string, context: unknown) => unknown): unknown {
+  const result = nextResolve(specifier, context);
+  const url = fieldOf(result, 'url');
+  if (typeof url === 'string') proven.set(url, (proven.get(url) ?? true) && resolvedThroughNoLink(specifier, fieldOf(context, 'parentURL'), url));
+  return result;
+}
+
+/**
+ * The load hook: for a canonical file URL that every resolution reached through no link, it holds the touches the
+ * loader makes while it reads that file on this thread, and leaves them out only when the file loaded as code and its
+ * import named no type. Anything else is counted, a load it cannot prove included, and so is everything held when the
+ * load fails.
  */
 function watchLoad(url: string, context: unknown, nextLoad: (url: string, context: unknown) => unknown): unknown {
   const file = moduleFile(url);
-  if (file === null) return nextLoad(url, context);
+  if (file === null || proven.get(url) !== true) return nextLoad(url, context);
   const load: Loading = { file, held: [] };
   loads.push(load);
   let result: unknown;
@@ -148,7 +194,7 @@ const registerHooks: unknown = Reflect.get(moduleApi, 'registerHooks');
 
 /** Whether the runtime loads modules on this thread through hooks, so the loader's own reads can be told apart; where it does not, they never reach this watch. */
 export const LOADER_WATCHED = typeof registerHooks === 'function';
-if (typeof registerHooks === 'function') registerHooks({ load: watchLoad });
+if (typeof registerHooks === 'function') registerHooks({ resolve: watchResolve, load: watchLoad });
 
 /** The touches since a mark. */
 export function since(mark: number): Touch[] {
