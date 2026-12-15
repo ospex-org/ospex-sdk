@@ -55,6 +55,14 @@ export const FAILURE_TYPE = {
 
 /** The states a case of a report can have. */
 export const STATE = { passed: 'passed', failed: 'failed', skipped: 'skipped', todo: 'todo' } as const;
+
+/** The marks a report's record can carry that keep what it holds from running as a case would, each with the fault it is. */
+export const MARK_FAULT = { skip: FAULT.skipped, todo: FAULT.todo, expectFailure: FAULT.expectedFailure } as const;
+
+/** One of the marks a report's record can carry. */
+export type Mark = keyof typeof MARK_FAULT;
+
+const MARKS: readonly Mark[] = ['skip', 'todo', 'expectFailure'];
 const FILE_URL = 'file:';
 const NODE_MODULES = 'node_modules';
 const FRAME = /^\s+at (?:.*? \()?(.+?):(\d+):\d+\)?$/;
@@ -150,10 +158,21 @@ export interface OutsideSeen extends FailureShown {
   failureType: string;
 }
 
-/** A run's report as the battery reads it: its cases in the order they ended, the failures outside every case, and whether it ended. */
+/** A suite, or the file itself, that the report marks: its name (empty for the file) and the mark. */
+export interface MarkedSeen {
+  file: string;
+  test: string;
+  mark: Mark;
+}
+
+/**
+ * A run's report as the battery reads it: its cases in the order they ended, the failures outside every case, each
+ * mark on a suite or on the file, and whether it ended.
+ */
 export interface Report {
   cases: CaseSeen[];
   outside: OutsideSeen[];
+  marked: MarkedSeen[];
   ended: boolean;
 }
 
@@ -222,11 +241,12 @@ function failureOf(file: string, test: string, error: ErrorJson | null, root: st
 /**
  * The reporter's file, read against the package's root in the tree. A file outside the root, a line after the end
  * line, or a line that is not the reporter's is refused. A suite that failed for a reason other than its cases is a
- * failure outside every case.
+ * failure outside every case, and each mark of a suite or of the file is kept.
  */
 export function reportOf(lines: string, root: string): Report {
   const cases: CaseSeen[] = [];
   const outside: OutsideSeen[] = [];
+  const marked: MarkedSeen[] = [];
   let ended = false;
   for (const [at, line] of lines.split('\n').entries()) {
     if (line.trim() === '') continue;
@@ -247,6 +267,7 @@ export function reportOf(lines: string, root: string): Report {
     const test = path === null ? '' : path.join(CASE_SEPARATOR);
     const suite = flag(item.get('suite'), `${what}: suite`);
     if (path === null || suite) {
+      for (const mark of MARKS) if (flag(item.get(mark), `${what}: ${mark}`)) marked.push({ file, test, mark });
       if (!passed && !(suite && failureType === FAILURE_TYPE.subtests)) outside.push({ ...failureOf(file, test, error, root), failureType });
       continue;
     }
@@ -254,7 +275,7 @@ export function reportOf(lines: string, root: string): Report {
     const expectFailure = flag(item.get('expectFailure'), `${what}: expectFailure`);
     cases.push({ file, test, state, expectFailure, failureType, error: state === STATE.failed ? failureOf(file, test, error, root) : null });
   }
-  return { cases, outside, ended };
+  return { cases, outside, marked, ended };
 }
 
 /** The errors tsc printed, each as `code file:line`, sorted. The exit code is not read. */
@@ -315,9 +336,9 @@ function failureTypeFault(failureType: string): string {
 
 /**
  * The faults of a completed run, whatever its phase: it ended by itself, its report is whole, it ran cases of its one
- * file alone, and none is skipped, left to do, marked to fail, or failed by anything but its own code. A failure
- * outside every case is a fault unless it is one of the hooks given. When the own green's cases are given, the run
- * must have run exactly those.
+ * file alone, no case, suite or file is skipped, left to do or marked to fail, and no case failed by anything but its
+ * own code. A failure outside every case is a fault unless it is one of the hooks given. When the own green's cases
+ * are given, the run must have run exactly those.
  */
 export function completedFaults(phase: string, ending: Ending, report: Report | null, file: string, ownCases: readonly string[] | null, hooks: readonly Hook[]): string[] {
   const stopped = stoppedFaults(phase, ending);
@@ -334,6 +355,7 @@ export function completedFaults(phase: string, ending: Ending, report: Report | 
     if (item.expectFailure) faults.push(`${FAULT.expectedFailure}: ${phase}: ${id}`);
     if (item.state === STATE.failed && item.failureType !== FAILURE_TYPE.caseCode) faults.push(`${failureTypeFault(item.failureType)}: ${phase}: ${id}: ${item.failureType}`);
   }
+  for (const item of report.marked) faults.push(`${MARK_FAULT[item.mark]}: ${phase}: ${item.test === '' ? `the file ${item.file}` : `the suite ${item.file}${CASE_SEPARATOR}${item.test}`}`);
   for (const failure of report.outside) {
     if (hooks.some((hook) => isHook(failure, hook))) continue;
     faults.push(`${failure.failureType === FAILURE_TYPE.hook ? FAULT.hook : FAULT.notCaseCode}: ${phase}: outside every case${failure.test === '' ? '' : ` in ${failure.test}`}: ${failure.failureType} ${failure.error} at ${failure.frame}`);

@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { applyPlants, baselineFaults, baselineOf, idsSha256, MANIFEST_IDS_SHA256, manifestFaults, manifestOf, verdict } from './manifest.js';
 import type { Plant, RowResult } from './manifest.js';
 import { CASE_SEPARATOR, caseIds, CREDITED, FAILURE_TYPE, FAULT, framesOf, greenFaults, observePlanted, RED_ELSEWHERE, reportOf, sha256, SURVIVED, typecheckFaults } from './observe.js';
-import type { Ending, Expected, Hook, Observed, Row, Site } from './observe.js';
+import type { Ending, Expected, Hook, Mark, Observed, Row, Site } from './observe.js';
 import { REPORT_END_KEY } from './reporter.js';
 import type { ErrorJson, EventJson } from './reporter.js';
 
@@ -70,6 +70,14 @@ function suiteFailed(error: ErrorJson): EventJson {
   return { ...passed(''), passed: false, path: [SUITE], suite: true, error };
 }
 
+function suiteRecord(mark: Mark | null): EventJson {
+  return { ...passed(''), path: [SUITE], suite: true, skip: mark === 'skip', todo: mark === 'todo', expectFailure: mark === 'expectFailure' };
+}
+
+function fileRecord(mark: Mark): EventJson {
+  return { ...suiteRecord(mark), path: null, suite: false };
+}
+
 function reportText(events: readonly EventJson[], ended = true): string {
   return [...events.map((item) => JSON.stringify(item)), ...(ended ? [JSON.stringify({ [REPORT_END_KEY]: true })] : [])].join('\n');
 }
@@ -128,6 +136,13 @@ describe('the report, as the battery reads it', () => {
     const byHook = reportOf(reportText([...GREEN, suiteFailed(hookAt(99, 'a suite hook'))]), ROOT);
     assert.deepEqual(byHook.outside.map((item) => [item.failureType, item.test, item.frame]), [[FAILURE_TYPE.hook, SUITE, `${HELPER}:99`]]);
   });
+
+  it('a suite or the file marked to skip, to do or to fail keeps its mark beside the cases; the same suite unmarked has none', () => {
+    const report = reportOf(reportText([...GREEN, suiteRecord('skip'), suiteRecord('todo'), suiteRecord('expectFailure'), fileRecord('skip')]), ROOT);
+    assert.deepEqual(report.marked.map((item) => [item.file, item.test, item.mark]), [[FILE, SUITE, 'skip'], [FILE, SUITE, 'todo'], [FILE, SUITE, 'expectFailure'], [FILE, '', 'skip']]);
+    assert.equal(report.cases.length, GREEN.length);
+    assert.deepEqual(reportOf(reportText([...GREEN, suiteRecord(null)]), ROOT).marked, []);
+  });
 });
 
 describe('a green phase: the own green, the self-check and each restored run', () => {
@@ -135,10 +150,18 @@ describe('a green phase: the own green, the self-check and each restored run', (
     assert.deepEqual(greenFaults('green', exited(0), reportOf(reportText(GREEN), ROOT), FILE, OWN), []);
   });
 
+  it('acceptance: a suite unmarked beside cases that all passed: no fault', () => {
+    assert.deepEqual(greenFaults('green', exited(0), reportOf(reportText([...GREEN, suiteRecord(null)]), ROOT), FILE, OWN), []);
+  });
+
   const refusals: Array<{ name: string; fault: string; events?: EventJson[]; ending?: Ending; ended?: boolean }> = [
     { name: 'a case skipped', fault: FAULT.skipped, events: [passed(DECIDING), passed(ACCEPTING), { ...passed(OTHER), skip: true }] },
     { name: 'a case left to do', fault: FAULT.todo, events: [passed(DECIDING), passed(ACCEPTING), { ...passed(OTHER), todo: true }] },
     { name: 'a case marked to fail', fault: FAULT.expectedFailure, events: [passed(DECIDING), passed(ACCEPTING), { ...passed(OTHER), expectFailure: true }] },
+    { name: 'a suite skipped', fault: FAULT.skipped, events: [...GREEN, suiteRecord('skip')] },
+    { name: 'a suite left to do', fault: FAULT.todo, events: [...GREEN, suiteRecord('todo')] },
+    { name: 'a suite marked to fail', fault: FAULT.expectedFailure, events: [...GREEN, suiteRecord('expectFailure')] },
+    { name: 'the file skipped', fault: FAULT.skipped, events: [...GREEN, fileRecord('skip')] },
     { name: 'a case cancelled', fault: FAULT.cancelled, events: [passed(DECIDING), passed(ACCEPTING), failed(OTHER, runnerError(FAILURE_TYPE.cancelled, thrownError('Error', 'cancelled', [])))] },
     { name: 'a case timed out', fault: FAULT.timedOut, events: [passed(DECIDING), passed(ACCEPTING), failed(OTHER, runnerError(FAILURE_TYPE.timeout, thrownError('Error', 'timed out', [])))] },
     { name: "a case's own hook failed", fault: FAULT.hook, events: [passed(DECIDING), passed(ACCEPTING), failed(OTHER, hookAt(12, 'before each'))] },
@@ -170,6 +193,11 @@ describe('the planted phase, classified', () => {
   it('red: the deciding case failed with its error at its line, and the acceptance case passed', () => {
     const o = planted([witnessFailed, passed(ACCEPTING), passed(OTHER)], 1);
     assert.deepEqual([o.rowClass, o.witness, o.acceptance, o.faults], [CREDITED, true, 'passed', []]);
+  });
+
+  it('red, beside a suite unmarked: the class is the witness', () => {
+    const o = planted([witnessFailed, passed(ACCEPTING), passed(OTHER), suiteRecord(null)], 1);
+    assert.deepEqual([o.rowClass, o.faults], [CREDITED, []]);
   });
 
   it('red, with the declared hook failed too: the hook is shown and the class is the witness', () => {
@@ -210,6 +238,8 @@ describe('the planted phase, classified', () => {
   const refusals: Array<{ name: string; fault: string; events: EventJson[]; exit: number }> = [
     { name: 'a hook of the file that the row does not declare failed', fault: FAULT.hook, events: [witnessFailed, passed(ACCEPTING), passed(OTHER), outside(hookAt(99, '2 sends of one sender were in flight at once'))], exit: 1 },
     { name: "the declared hook's line failed with another message", fault: FAULT.hook, events: [witnessFailed, passed(ACCEPTING), passed(OTHER), outside(hookAt(HOOK_LINE, 'something else'))], exit: 1 },
+    { name: 'a suite skipped beside a red witness', fault: FAULT.skipped, events: [witnessFailed, passed(ACCEPTING), passed(OTHER), suiteRecord('skip')], exit: 1 },
+    { name: 'a suite left to do beside a red witness and the declared hook', fault: FAULT.todo, events: [witnessFailed, passed(ACCEPTING), passed(OTHER), DECLARED_HOOK, suiteRecord('todo')], exit: 1 },
     { name: 'a case failed and the exit is 0', fault: FAULT.exit, events: [witnessFailed, passed(ACCEPTING), passed(OTHER)], exit: 0 },
     { name: 'every case passed and the exit is 1', fault: FAULT.exit, events: GREEN, exit: 1 },
     { name: 'the deciding case cancelled', fault: FAULT.cancelled, events: [failed(DECIDING, runnerError(FAILURE_TYPE.cancelled, thrownError('Error', 'cancelled', []))), passed(ACCEPTING), passed(OTHER)], exit: 1 },
