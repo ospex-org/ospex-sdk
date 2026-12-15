@@ -1,0 +1,3 @@
+    if (scanned) finished[id.toString()] = { number: f.number.toString(), hash: f.hash };
+    const total = await node.view<bigint>(POSITIONS_ABI, set.positions, 's_heldTotal', [id], at);
+    if (total === 0n) {

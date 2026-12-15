@@ -1,0 +1,4 @@
+    if (run.state.inFlight !== null) {
+      if ((await resolveInFlight(run, node, set, snap)) === 'stop') return;
+      continue;
+    }

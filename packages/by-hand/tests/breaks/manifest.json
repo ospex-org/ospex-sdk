@@ -1,0 +1,341 @@
+{
+ "rows": [
+  {
+   "id": "N1-1",
+   "guard": "A payout reaches only its owner: each claim owed is built for the account its fill names, never for the key.",
+   "tests": [
+    "tests/payout-scan.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/owed.ts",
+     "beforeSha256": "21fbd336671507fec5169ed2d62d36c858ffb15a577728ea26765eb3e0180195",
+     "afterSha256": "ba7524223aad5618c369bc2f0452c339b98eaab7f3bcf1b34b73fd9e60e442ca",
+     "spanBeforeSha256": "c0a41d393f0b708d3d67d17a6355d485e4d8dcc8d9afa32fd3d815bc3ec2e791",
+     "spanAfterSha256": "2541009e508a4e9bc4a3289089ac05efb9e4cc66cfade31b5e3f02b58f8a55de"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-scan.test.ts",
+    "test": "the owed list, before simulation of a send or any signature > three fills, three owners: the claims owed are exactly the owners the fills name, on their sides, and never the key",
+    "error": "AssertionError",
+    "frame": "tests/payout-scan.test.ts:251"
+   },
+   "acceptance": {
+    "file": "tests/payout-scan.test.ts",
+    "test": "the list, swept (from --show) > 1 records on side A winning: each owner is owed exactly its claim"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N1-2",
+   "guard": "A payout reaches only its owner, at the read-back: a claim's receipt shows exactly one transfer out of the positions contract.",
+   "tests": [
+    "tests/payout.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "38e09c1678e751779f3e8e8a4a1a79b8faa68b8948573dd205570b99cccb50ad",
+     "spanBeforeSha256": "11a30de7ea6c0a86850e131ba7d1da65761717496c6b159c3306e456c6b4efb7",
+     "spanAfterSha256": "a6db24a5c6ec84662135de74d1d80a2d9958619b5c974a90dc5ea272e8423a04"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout.test.ts",
+    "test": "a payout reaches its owner and no one else > a claim whose receipt carries a second transfer out of the positions contract halts with P7; nothing follows",
+    "error": "AssertionError",
+    "frame": "tests/payout.test.ts:101"
+   },
+   "acceptance": {
+    "file": "tests/payout.test.ts",
+    "test": "a payout reaches its owner and no one else > acceptance: a receipt with the one right transfer is R4, and the pass goes on to the next claim"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N2",
+   "guard": "No claim is owed for a side with no payout.",
+   "tests": [
+    "tests/payout-scan.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/owed.ts",
+     "beforeSha256": "21fbd336671507fec5169ed2d62d36c858ffb15a577728ea26765eb3e0180195",
+     "afterSha256": "ad3c1c26c558a62def4e13aa3c096ef36f7984f65e9af0bc873de62a7de71bfa",
+     "spanBeforeSha256": "98896d1a926f805411f9e149b762d75f1e2150f5562e9aeeb6afbf9c28ff7d97",
+     "spanAfterSha256": "b72ef8a547759eca8d0de0baa4bc950f6f4a0dadd58c5f688e7c9408816c59aa"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-scan.test.ts",
+    "test": "the owed list, before simulation of a send or any signature > the loser answering NoPayout is not on the list; the winner is",
+    "error": "AssertionError",
+    "frame": "tests/payout-scan.test.ts:264"
+   },
+   "acceptance": {
+    "file": "tests/payout-scan.test.ts",
+    "test": "the list, swept (from --show) > outcome Push: both sides are owed their refunds"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N3-1",
+   "guard": "Nothing owed is dropped across a stop and a start: a market is finished only when its unpaid total reads 0.",
+   "tests": [
+    "tests/payout-scan.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/owed.ts",
+     "beforeSha256": "21fbd336671507fec5169ed2d62d36c858ffb15a577728ea26765eb3e0180195",
+     "afterSha256": "659e6628874a7615770f0d115f5eff267ba53a434f7a7acff8c39da6cbf2e23c",
+     "spanBeforeSha256": "4298d80933943301c25471d8e01196c65ced226d9d4350718542d1f061170b45",
+     "spanAfterSha256": "818af01956518d9e085dfee45fd0b435e9ec86c707b01e50a263065ffdf5bcb0"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-scan.test.ts",
+    "test": "an owed item survives a stop and a start > case 2: a completed pass settles the market and leaves its unpaid total; the restart finds and sends the claim",
+    "error": "AssertionError",
+    "frame": "tests/payout-scan.test.ts:89"
+   },
+   "acceptance": {
+    "file": "tests/payout-scan.test.ts",
+    "test": "an owed item survives a stop and a start > acceptance: nothing owed and a complete census, nothing is sent"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N3-2",
+   "guard": "Nothing owed is dropped in the scan: adjacent log windows leave no block unread.",
+   "tests": [
+    "tests/payout-scan.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/owed.ts",
+     "beforeSha256": "21fbd336671507fec5169ed2d62d36c858ffb15a577728ea26765eb3e0180195",
+     "afterSha256": "8d63766289d8770b0638e7a017a5e702ca7f291578b0b7f7bc879f11f4ec8ef7",
+     "spanBeforeSha256": "bec3647b1ff9a86cf178e40a3ca2e3d886b16dc53044f0936b4a6963158ac924",
+     "spanAfterSha256": "c08f04196fab53680665a4d42647775462bb5b6f74225444acf8fefbafd6bd8c"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-scan.test.ts",
+    "test": "an owed item survives a stop and a start > fills at the edges of the log windows, 2000k - 1, 2000k and 2000k + 1 blocks from the deploy block, are every one paid",
+    "error": "AssertionError",
+    "frame": "tests/payout-scan.test.ts:101"
+   },
+   "acceptance": {
+    "file": "tests/payout-scan.test.ts",
+    "test": "an owed item survives a stop and a start > a duplicated log is counted once; a removed log leaves its range unread"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N4",
+   "guard": "A held debt is not sent before it is cleared.",
+   "tests": [
+    "tests/payout.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "2fd851371a19e123cc7b81d88164b289172a41b6c5d1c9e64f3ce5de00872afb",
+     "spanBeforeSha256": "c6ec834d1415323053ed0a303095cf07cabefe7e2bfb001a2ed566ccaedd6009",
+     "spanAfterSha256": "cd3ee53010a2c2e950e0ee3ff4190ef2c585ce47951ddd096ebae9d13e6ec285"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout.test.ts",
+    "test": "a held debt is not sent again before it is cleared > refused in a final block twice: held, P2 told once; passes 3 to 5 send nothing for it and pay the other debt; after --clear it is sent once",
+    "error": "AssertionError",
+    "frame": "tests/payout.test.ts:178"
+   },
+   "acceptance": {
+    "file": "tests/payout.test.ts",
+    "test": "payout: one pass of the fixture of Tue 12/8 > settles market 1, then pays the bettor its 20,000 units, and writes R1 to R4"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N5",
+   "guard": "The day cap is never passed: the fees paid and the candidate's most possible fee together are compared with the cap.",
+   "tests": [
+    "tests/payout-stops.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "059be2d99f21b711ea68a3f11cd3eb0cb345dd602651183fecc86909c24013d3",
+     "spanBeforeSha256": "fa46f9c52c02fa1fc347842c6333e52ae3fd393bd7d4fdcc3e59ce71e40152e0",
+     "spanAfterSha256": "ac0e040a1fe09b020ebb380452354e79f0f52fec9ff4243e1ffb42314485a1d6"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-stops.test.ts",
+    "test": "the day cap is never passed > a candidate that crosses the cap only through its reservation is never signed",
+    "error": "AssertionError",
+    "frame": "tests/payout-stops.test.ts:198"
+   },
+   "acceptance": {
+    "file": "tests/payout-stops.test.ts",
+    "test": "the day cap is never passed > cap 1 POL, base fee 30 gwei, 1 debts: paid fees within the cap, no send that could pass it signed, P5 once"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N6",
+   "guard": "One send in flight at a time: a pass with a transaction in flight resolves it before anything else.",
+   "tests": [
+    "tests/payout.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "5230cf217c5c2d8e83cc68a5a9cc4f7ee33edc1f92f8c7841d66d36cca2cfee0",
+     "spanBeforeSha256": "146c5444a8667580e844f1faa3d2ac86a9b17c470a11df295551ec9e9028a3ac",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout.test.ts",
+    "test": "one send in flight at a time > a dropped send stays unresolved: no second signature or send; included later, it is reconciled and the next debt sent",
+    "error": "AssertionError",
+    "frame": "tests/payout.test.ts:275"
+   },
+   "acceptance": {
+    "file": "tests/payout.test.ts",
+    "test": "payout: one pass of the fixture of Tue 12/8 > a second pass with nothing owed sends nothing, writes no record line and tells nothing"
+   },
+   "hooks": [
+    {
+     "error": "AssertionError",
+     "frame": "tests/payout-world.ts:171",
+     "diagnostic": "[0-9]+ sends of one sender were in flight at once"
+    }
+   ]
+  },
+  {
+   "id": "N7-1",
+   "guard": "A stop-side finding stops payouts: a signed USDC approval by the key is a stop.",
+   "tests": [
+    "tests/payout-stops.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "a15e22000b569c5dd1045ea6fc58fe19cd5e2b2d74afd63d01a73ec2eb80c739",
+     "spanBeforeSha256": "d4672912f22940e2b388d0727f94025de031f8e3991730966f4fcb3e2e6254ac",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-stops.test.ts",
+    "test": "a stop-side finding stops payouts; a stranger-side finding does not > stop row, alone: a permit count of 1: nothing is signed, P6 is told once naming it",
+    "error": "AssertionError",
+    "frame": "tests/payout-stops.test.ts:50"
+   },
+   "acceptance": {
+    "file": "tests/payout-stops.test.ts",
+    "test": "a stop-side finding stops payouts; a stranger-side finding does not > acceptance: every read clean, the debts are sent; a stop finding gone is P9"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N7-2",
+   "guard": "A stranger-side finding does not stop payouts: USDC sent to the key is told, and the payouts go on.",
+   "tests": [
+    "tests/payout-stops.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "474f863b846e2593ca800b8b809ba934d08e3890966430e9472242180d8e51fb",
+     "spanBeforeSha256": "92fc4011cde02c1bf51e79fac1b108744b20ce9b6d41427e53b8e81b1b073bdf",
+     "spanAfterSha256": "a989f8b5b5d218b27210cb8a8948313dda692e5de53a2f24f3d4bdfad4c279d7"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-stops.test.ts",
+    "test": "a stop-side finding stops payouts; a stranger-side finding does not > stranger row, alone: USDC of 1 unit: the payout is sent, R20 once and the [FYI] sentence once, also after a later pass and a cache rebuild",
+    "error": "AssertionError",
+    "frame": "tests/payout-stops.test.ts:74"
+   },
+   "acceptance": {
+    "file": "tests/payout-stops.test.ts",
+    "test": "a stop-side finding stops payouts; a stranger-side finding does not > acceptance: every read clean, the debts are sent; a stop finding gone is P9"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N8",
+   "guard": "No secret reaches a place it may not: a state failure's record line holds no password and no path to it.",
+   "tests": [
+    "tests/payout-secrets.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "287d751abc73ccbe41e17f6dfde9d561cc3b5a6e2f04abfb2d63871e168c3bd6",
+     "spanBeforeSha256": "1850e283becd1f3c2aaea64bec8967494538cae7fa96dd28f72d34d73c76bb91",
+     "spanAfterSha256": "81ef61e70d1b5bde88c6137f74c96648da2833ffb1a534e0f65da5e91c990cd1"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-secrets.test.ts",
+    "test": "where the payout secrets may go > a held claim, a halt and a state failure, with hostile text in each refusal",
+    "error": "AssertionError",
+    "frame": "tests/payout-secrets.test.ts:46"
+   },
+   "acceptance": {
+    "file": "tests/payout-secrets.test.ts",
+    "test": "where the payout secrets may go > a pass that pays, with hostile text in the node errors it reads past; a stranger's USDC to the key puts its public address in the [FYI] and R20"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N9",
+   "guard": "A pass never waits on a person: nothing before a send asks for a typed yes.",
+   "tests": [
+    "tests/payout-headless.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "ed0a035797776bdd2f2e0e46fd3464af6c503e0a337092550ff6413367417e57",
+     "spanBeforeSha256": "f6d3643b79e4b7839fbb05aa437a13cf2e5626c8935ef241241950f48a4e6adc",
+     "spanAfterSha256": "6c4554b0de250cefaa270678ef9d6b324c6b8b104333817b2c02f584c9e5785f"
+    },
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "ed0a035797776bdd2f2e0e46fd3464af6c503e0a337092550ff6413367417e57",
+     "afterSha256": "fd9d32bf8b058cb77c9e75a8fb4e0471142cca00aa948b6829318f46d0fed746",
+     "spanBeforeSha256": "efb675e89b8d033e779cb671f68bf1f989053ecffbb1e5d506e2427b3337a18b",
+     "spanAfterSha256": "4099a7c60603088b73fb3064304f26ec679e66975e15dd583673e0f0b4f46191"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-headless.test.ts",
+    "test": "a pass waits on nobody > a pass with no terminal and its input closed ends with its sends made, and nothing prompted",
+    "error": "AssertionError",
+    "frame": "tests/payout-headless.test.ts:50"
+   },
+   "acceptance": {
+    "file": "tests/payout-headless.test.ts",
+    "test": "the by-hand commands keep their typed yes > quote, a declined yes: no signature, no post, no send"
+   },
+   "hooks": []
+  }
+ ]
+}

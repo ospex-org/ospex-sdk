@@ -1,0 +1,1 @@
+  if (reads.permits > 0n) stops.push({ key: 'permit', text: PART.permit, log: false });

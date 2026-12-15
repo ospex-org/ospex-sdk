@@ -1,0 +1,2 @@
+  if (!(await promptYes(run.ctx, run.ctx.stdout, W.S9))) return 'stop';
+  const signed = await signChecked(run.ctx, key, fixed, debt.call);

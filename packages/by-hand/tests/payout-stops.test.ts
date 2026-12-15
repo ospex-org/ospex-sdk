@@ -2,11 +2,11 @@ import './guard.js';
 import { refused } from './guard.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Hex } from 'viem';
+import { decodeFunctionData, formatEther, parseAbi, type Hex } from 'viem';
 import { STRANGER, STRANGER_KEY } from './keys.js';
 import { keystoreText } from './keystore-maker.js';
 import { ROLE_IDS } from './payout-chain.js';
-import { BETTOR, market, PAYOUT, PAYOUT_DEPLOY, PAYOUT_PASSWORD, payoutMining, payoutSends, POL, tuesday, withPayout, type PayoutWorld } from './payout-world.js';
+import { BETTOR, market, PAYOUT, PAYOUT_DEPLOY, PAYOUT_PASSWORD, payoutMining, payoutSends, POL, SET, SOURCE, tuesday, withPayout, type PayoutWorld } from './payout-world.js';
 
 const GWEI = 1_000_000_000n;
 
@@ -197,6 +197,29 @@ describe('the day cap is never passed', () => {
         await pw.payout([], { onSleep: mine, env: { OSPEX_PAYOUT_DAY_CAP: '0.011' } });
         assert.equal(payoutSends(pw).length, 1);
         assert.equal(toldOf(pw, '[ACTION] Payouts stopped at the fee cap for ').length, 1);
+      },
+      { pol: 10n * POL },
+    );
+  });
+
+  it("a cap from the fixture's gas and fees, one wei short of the settle's fee and the claim's most: the settle is sent, then P5, and the claim is not signed", async () => {
+    await withPayout(
+      async (pw) => {
+        tuesday(pw);
+        const maxFee = 2n * pw.e.chain.blocks.get(pw.e.chain.latest)!.baseFeePerGas + pw.e.chain.tip;
+        const mostWithAQuarterMoreGas = (estimate: bigint): bigint => ((estimate * 5n + 3n) / 4n) * maxFee;
+        const settleMost = mostWithAQuarterMoreGas(pw.e.chain.gasEstimates.settleMarket);
+        const cap = pw.fake.gasUsed * pw.fake.effectiveGasPrice + mostWithAQuarterMoreGas(pw.fake.claimForEstimate) - 1n;
+        assert.ok(settleMost <= cap, `the settle's most, ${settleMost}, within the cap, ${cap}`);
+        const r = await pw.payout([], { onSleep: payoutMining(pw), env: { OSPEX_PAYOUT_DAY_CAP: formatEther(cap) } });
+        assert.equal(r.code, 0, r.screen);
+        assert.deepEqual(payoutSends(pw).map((s) => s.to), [SET.markets]);
+        const settle = decodeFunctionData({ abi: parseAbi(['function settleMarket(uint256 marketId)']), data: payoutSends(pw)[0]!.input });
+        assert.deepEqual([settle.functionName, settle.args], ['settleMarket', [1n]]);
+        assert.equal(pw.e.chain.markets.get(1n)!.status, SOURCE.closed);
+        assert.equal(r.world.trace.filter((t) => t === 'sign').length, 1);
+        assert.equal(toldOf(pw, '[ACTION] Payouts stopped at the fee cap for ').length, 1);
+        assert.equal(paidBettor(pw), false);
       },
       { pol: 10n * POL },
     );
