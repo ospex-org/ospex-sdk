@@ -143,6 +143,7 @@ jobs:
       - name: Test by-hand
         env:
           OSPEX_COURIER_DIR: ${{ github.workspace }}/courier-copy
+          TSX_DISABLE_CACHE: '1'
         run: yarn workspace @ospex/by-hand test
 
       - name: Check what the file observer leaves out
