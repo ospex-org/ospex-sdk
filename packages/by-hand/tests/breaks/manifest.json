@@ -36,8 +36,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "8a530394868f96e0ab072d0b0cd68148ad109ce29e2ab3bc4ffe28a92db98ddd",
-     "afterSha256": "e37d0e1cd9b0ecd1d60dac71b0b79fc42b92e4b2198e198a797301b1cba6f595",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "38e09c1678e751779f3e8e8a4a1a79b8faa68b8948573dd205570b99cccb50ad",
      "spanBeforeSha256": "11a30de7ea6c0a86850e131ba7d1da65761717496c6b159c3306e456c6b4efb7",
      "spanAfterSha256": "a6db24a5c6ec84662135de74d1d80a2d9958619b5c974a90dc5ea272e8423a04"
     }
@@ -144,8 +144,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "8a530394868f96e0ab072d0b0cd68148ad109ce29e2ab3bc4ffe28a92db98ddd",
-     "afterSha256": "0b6d4ea038d2d693b3dec21355989525c8e7035872ac15ba01d657510e1a81b6",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "2fd851371a19e123cc7b81d88164b289172a41b6c5d1c9e64f3ce5de00872afb",
      "spanBeforeSha256": "c6ec834d1415323053ed0a303095cf07cabefe7e2bfb001a2ed566ccaedd6009",
      "spanAfterSha256": "cd3ee53010a2c2e950e0ee3ff4190ef2c585ce47951ddd096ebae9d13e6ec285"
     }
@@ -171,8 +171,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "8a530394868f96e0ab072d0b0cd68148ad109ce29e2ab3bc4ffe28a92db98ddd",
-     "afterSha256": "daffdcb2f6a8243b5db70cd6ab89abc74750e5ecebbd01fc732282887bd120d7",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "059be2d99f21b711ea68a3f11cd3eb0cb345dd602651183fecc86909c24013d3",
      "spanBeforeSha256": "fa46f9c52c02fa1fc347842c6333e52ae3fd393bd7d4fdcc3e59ce71e40152e0",
      "spanAfterSha256": "ac0e040a1fe09b020ebb380452354e79f0f52fec9ff4243e1ffb42314485a1d6"
     }
@@ -198,8 +198,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "8a530394868f96e0ab072d0b0cd68148ad109ce29e2ab3bc4ffe28a92db98ddd",
-     "afterSha256": "a07fa2c30760687086ab5e103d8c78ae5b6fa24eaa7b5d78294a6157bb0580c7",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "5230cf217c5c2d8e83cc68a5a9cc4f7ee33edc1f92f8c7841d66d36cca2cfee0",
      "spanBeforeSha256": "146c5444a8667580e844f1faa3d2ac86a9b17c470a11df295551ec9e9028a3ac",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -217,7 +217,7 @@
    "hooks": [
     {
      "error": "AssertionError",
-     "frame": "tests/payout-world.ts:168",
+     "frame": "tests/payout-world.ts:171",
      "diagnostic": "[0-9]+ sends of one sender were in flight at once"
     }
    ]
@@ -231,8 +231,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "8a530394868f96e0ab072d0b0cd68148ad109ce29e2ab3bc4ffe28a92db98ddd",
-     "afterSha256": "dbe6090a30a91fd8f283028991d4eec15392b9f5e4f895ee2231d88a14829056",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "a15e22000b569c5dd1045ea6fc58fe19cd5e2b2d74afd63d01a73ec2eb80c739",
      "spanBeforeSha256": "d4672912f22940e2b388d0727f94025de031f8e3991730966f4fcb3e2e6254ac",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -258,8 +258,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "8a530394868f96e0ab072d0b0cd68148ad109ce29e2ab3bc4ffe28a92db98ddd",
-     "afterSha256": "8a565e1c5f8d074c84a0c75c36529a8b9dc582fe2e7e8e895aa90b6bb288ed7e",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "474f863b846e2593ca800b8b809ba934d08e3890966430e9472242180d8e51fb",
      "spanBeforeSha256": "92fc4011cde02c1bf51e79fac1b108744b20ce9b6d41427e53b8e81b1b073bdf",
      "spanAfterSha256": "a989f8b5b5d218b27210cb8a8948313dda692e5de53a2f24f3d4bdfad4c279d7"
     }
@@ -285,8 +285,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "8a530394868f96e0ab072d0b0cd68148ad109ce29e2ab3bc4ffe28a92db98ddd",
-     "afterSha256": "6393e08f086d5580892b9d1ba54d64fc47d96c5c3339aa72e4157e3ad6f6b9c7",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "287d751abc73ccbe41e17f6dfde9d561cc3b5a6e2f04abfb2d63871e168c3bd6",
      "spanBeforeSha256": "1850e283becd1f3c2aaea64bec8967494538cae7fa96dd28f72d34d73c76bb91",
      "spanAfterSha256": "81ef61e70d1b5bde88c6137f74c96648da2833ffb1a534e0f65da5e91c990cd1"
     }
@@ -312,15 +312,15 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "8a530394868f96e0ab072d0b0cd68148ad109ce29e2ab3bc4ffe28a92db98ddd",
-     "afterSha256": "b9edf1b64ba55ce975ddfdbc354745bcf64c9ce09fbefc1b669281a06e6da5b3",
+     "beforeSha256": "ae31db29434366829bdadfd6c89d80e11f2be118660f070ef152f176f047a879",
+     "afterSha256": "ed0a035797776bdd2f2e0e46fd3464af6c503e0a337092550ff6413367417e57",
      "spanBeforeSha256": "f6d3643b79e4b7839fbb05aa437a13cf2e5626c8935ef241241950f48a4e6adc",
      "spanAfterSha256": "6c4554b0de250cefaa270678ef9d6b324c6b8b104333817b2c02f584c9e5785f"
     },
     {
      "target": "src/payout.ts",
-     "beforeSha256": "b9edf1b64ba55ce975ddfdbc354745bcf64c9ce09fbefc1b669281a06e6da5b3",
-     "afterSha256": "c21b5def38f056ebed57097096bbf2f351d7fdb172470b0da7058e5373d291c3",
+     "beforeSha256": "ed0a035797776bdd2f2e0e46fd3464af6c503e0a337092550ff6413367417e57",
+     "afterSha256": "fd9d32bf8b058cb77c9e75a8fb4e0471142cca00aa948b6829318f46d0fed746",
      "spanBeforeSha256": "efb675e89b8d033e779cb671f68bf1f989053ecffbb1e5d506e2427b3337a18b",
      "spanAfterSha256": "4099a7c60603088b73fb3064304f26ec679e66975e15dd583673e0f0b4f46191"
     }
