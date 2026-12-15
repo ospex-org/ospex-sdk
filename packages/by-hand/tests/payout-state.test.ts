@@ -55,6 +55,18 @@ const linesOf = (lines: readonly string[], pattern: RegExp): Array<{ at: number;
     return m === null ? [] : [{ at, parts: m.slice(1) }];
   });
 
+/** The record's line for a key made by --init. */
+const MADE = / made: settlement wallet 0x[0-9a-fA-F]{40}, nonce 0, at final block /;
+
+/** The record's line for a send that the node did not answer: its hash and nonce. */
+const UNKNOWN = /transaction (0x[0-9a-f]{64}): outcome unknown; nonce (\d+) /;
+
+/** The fixture's two sends, each by its call, with the record's line for it sent and the line for its final outcome. */
+const SENDS = [
+  ['settle', 'settleMarket', SETTLE_SENT, SETTLE_FINAL],
+  ['claim', 'claimPositionFor', CLAIM_SENT, CLAIM_FINAL],
+] as const;
+
 /** The record's line that a pass goes again with, after a notification of its stop. */
 const GOING_AGAIN = / going again: /;
 
@@ -259,6 +271,35 @@ describe('the state and its checkpoint', () => {
         const lines = after.split('\n');
         assert.equal(lines.filter((l) => l === line).length, 1, after);
         if (cut(line) !== line) assert.equal(lines.filter((l) => l === cut(line)).length, 1, after);
+      });
+    });
+  }
+
+  for (const [what, fn, sentLine, finalLine] of SENDS) {
+    it(`a ${what} sent with no answer from the node, final at a later pass: the record holds R10, then its sent line, then its final line, and its hash in one sent line`, async () => {
+      await withPayout(async (pw) => {
+        tuesday(pw);
+        const start = (await pw.readState()).nonce;
+        const mining = miningFinals(pw, {
+          after: (tx) => {
+            pw.e.chain.sendAnswer = callOf(tx).fn === fn ? 'drop' : 'hash';
+          },
+        });
+        const r1 = await pw.payout([], { onSleep: mining.onSleep });
+        assert.equal(r1.code, 0, r1.screen);
+        const hash = linesOf(await pw.record(), UNKNOWN)[0]?.parts[0];
+        assert.ok(hash !== undefined);
+        await toTheEnd(pw, mining, start);
+        const lines = await pw.record();
+        const shown = lines.join('\n');
+        const unknown = linesOf(lines, UNKNOWN);
+        const sent = linesOf(lines, sentLine);
+        const final = linesOf(lines, finalLine);
+        assert.deepEqual(unknown.map((l) => l.parts[0]), [hash], shown);
+        assert.deepEqual(sent.map((l) => l.parts[0]), [hash], shown);
+        assert.deepEqual([unknown, sent, final].map((l) => l.length), [1, 1, 1], shown);
+        assert.ok(unknown[0]!.at < sent[0]!.at && sent[0]!.at < final[0]!.at, shown);
+        assert.equal(lines.filter((l) => l.includes(`: sent ${hash},`)).length, 1, shown);
       });
     });
   }
@@ -552,6 +593,26 @@ describe('--init', () => {
       );
     });
   }
+
+  it('a stop between the first state and R18: the first start writes R18 once, with the time --init made it', async () => {
+    await withPayout(
+      async (pw) => {
+        const r1 = await pw.payout(['--init']);
+        assert.equal(r1.code, 0, r1.screen);
+        const made = await pw.record();
+        assert.equal(made.filter((l) => MADE.test(l)).length, 1, made.join('\n'));
+        await rm(join(pw.state, FILES.record));
+        await pw.payout([], { onSleep: payoutMining(pw) });
+        const lines = await pw.record();
+        assert.deepEqual(
+          lines.filter((l) => MADE.test(l)),
+          made,
+          lines.join('\n'),
+        );
+      },
+      { fresh: true },
+    );
+  });
 
   it('a read that is not clean: I1 to I3 and I6, no I4, no state, exit 2', async () => {
     await withPayout(
