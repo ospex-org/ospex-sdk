@@ -36,14 +36,35 @@ function exportOf(loaded: unknown, key: string): unknown {
   return typeof loaded === 'object' && loaded !== null ? Reflect.get(loaded, key) : undefined;
 }
 
+function filesIn(name: string, files: Record<string, string>, links: Record<string, string> = {}): string {
+  const folder = join(ROOT, name);
+  mkdirSync(folder);
+  for (const [file, text] of Object.entries(files)) writeFileSync(join(folder, file), text);
+  for (const [link, target] of Object.entries(links)) symlinkSync(target, join(folder, link), 'file');
+  return folder;
+}
+
 function linkedFolders(name: string, files: Record<string, string>): { real: string; link: string } {
-  const real = join(ROOT, `${name}-real`);
+  const real = filesIn(`${name}-real`, files);
   const link = join(ROOT, `${name}-link`);
-  mkdirSync(real);
-  for (const [file, text] of Object.entries(files)) writeFileSync(join(real, file), text);
   symlinkSync(real, link, 'junction');
   return { real, link };
 }
+
+function fileLinksRefused(): boolean {
+  const probe = join(ROOT, 'file-link-probe');
+  try {
+    symlinkSync('file-link-target', probe, 'file');
+  } catch (error) {
+    if (Reflect.get(Object(error), 'code') === 'EPERM') return true;
+    throw error;
+  }
+  rmSync(probe);
+  return false;
+}
+
+/** Why a case that needs a file link does not run here, or false where the system lets the test make one. */
+const FILE_LINK_SKIP: string | false = fileLinksRefused() ? 'this system does not let the test make a file link' : false;
 
 describe('the observer: what the loader reads to load code is left out, and nothing else', () => {
   it('a module loaded for the first time leaves no counted touch, and what is left out is that file alone, read for reading alone', async () => {
@@ -113,6 +134,27 @@ describe('the observer: what the loader reads to load code is left out, and noth
     assert.deepEqual([...counted(mark, join(real, 'first.mjs')), ...counted(mark, join(real, 'second.mjs'))], []);
     const out = excluded.slice(left);
     assert.deepEqual([out.some((touch) => names(touch, join(real, 'first.mjs'))), out.some((touch) => names(touch, join(real, 'second.mjs')))], [LOADER_WATCHED, LOADER_WATCHED]);
+  });
+
+  it('acceptance: a TypeScript module importing a .js name that the loader maps to the .ts file beside it leaves no counted touch; both are left out where the loader is watched', async () => {
+    const folder = filesIn('mapped', { 'package.json': '{"type":"module"}\n', 'first.ts': "export { loaded } from './second.js';\n", 'second.ts': 'export const loaded: number = 13;\n' });
+    const first = join(folder, 'first.ts');
+    const second = join(folder, 'second.ts');
+    const mark = touches.length;
+    const left = excluded.length;
+    assert.equal(exportOf(await import(pathToFileURL(first).href), 'loaded'), 13);
+    assert.deepEqual([...counted(mark, first), ...counted(mark, second)], []);
+    const out = excluded.slice(left);
+    assert.deepEqual([out.some((touch) => names(touch, first)), out.some((touch) => names(touch, second))], [LOADER_WATCHED, LOADER_WATCHED]);
+  });
+
+  it('counterexample: a module imported by a name that is a file link to a sibling of the same stem is counted where the loader is watched, and nothing of it is left out', { skip: FILE_LINK_SKIP }, async () => {
+    const folder = filesIn('leaf', { 'entry.mjs': 'export const loaded = 12;\n' }, { 'entry.js': 'entry.mjs' });
+    const mark = touches.length;
+    const left = excluded.length;
+    assert.equal(exportOf(await import(pathToFileURL(join(folder, 'entry.js')).href), 'loaded'), 12);
+    assert.equal(counted(mark, join(folder, 'entry.mjs')).length > 0, LOADER_WATCHED);
+    assert.deepEqual(excluded.slice(left), []);
   });
 
   it('counterexample: a module imported through a link to its folder is counted where the loader is watched, and nothing of it is left out', async () => {
@@ -217,5 +259,21 @@ describe('whether a resolution came through no link', () => {
       ],
       [false, false, false, false, false, false, false],
     );
+  });
+
+  it('refused: a name that is there but is not the file the loader resolved, a name with no extension, and names the loader does not map to that file', () => {
+    const folder = filesIn('names', { 'c.js': '', 'c.ts': '', 'd.ts': '' });
+    const parentHere = pathToFileURL(join(folder, 'c.js')).href;
+    const d = pathToFileURL(join(folder, 'd.ts')).href;
+    assert.deepEqual(
+      [resolvedThroughNoLink('./c.js', parentHere, pathToFileURL(join(folder, 'c.ts')).href), resolvedThroughNoLink('./d', parentHere, d), resolvedThroughNoLink('./d.mjs', parentHere, d), resolvedThroughNoLink('./d.json', parentHere, d)],
+      [false, false, false, false],
+    );
+  });
+
+  it('refused: a name that is a file link to a sibling of the same stem, and a missing name whose first candidate is such a link', { skip: FILE_LINK_SKIP }, () => {
+    const folder = filesIn('leaf-names', { 'e.mjs': '', 'f.tsx': '' }, { 'e.js': 'e.mjs', 'f.ts': 'f.tsx' });
+    const parentHere = pathToFileURL(join(folder, 'e.mjs')).href;
+    assert.deepEqual([resolvedThroughNoLink('./e.js', parentHere, parentHere), resolvedThroughNoLink('./f.js', parentHere, pathToFileURL(join(folder, 'f.tsx')).href)], [false, false]);
   });
 });

@@ -4,7 +4,7 @@
 
 import * as moduleApi from 'node:module';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
-import { dirname, isAbsolute, parse, resolve } from 'node:path';
+import { dirname, isAbsolute, join, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The modules' shared objects, which the ES module bindings follow, not their read-only namespaces.
@@ -21,8 +21,8 @@ export const touches: Touch[] = [];
 
 /**
  * The touches not counted: each a read-only read or open, by the runtime's loader, of the very file it was loading as
- * code at that moment, on this thread, where every resolution to that file came through no link. Kept so a check can
- * see that nothing else was left out.
+ * code at that moment, on this thread, where every resolution to that file passed the link checks below. Kept so a
+ * check can see that nothing else was left out.
  */
 export const excluded: Touch[] = [];
 
@@ -34,6 +34,17 @@ export const READ_ONLY_FLAGS: readonly string[] = ['r', 'rs', 'sr'];
 
 /** The numeric flags that open a file for reading alone: the runtime's values for the string flags above. Any other number is not. */
 export const READ_ONLY_NUMBERS: readonly number[] = [fs.constants.O_RDONLY, fs.constants.O_RDONLY | fs.constants.O_SYNC];
+
+/**
+ * The extensions the transform loader tries, in order, for a relative name that ends in one of these extensions and is
+ * not there.
+ */
+const LOADER_EXTENSIONS = new Map<string, readonly string[]>([
+  ['.js', ['.ts', '.tsx', '.js', '.jsx']],
+  ['.jsx', ['.tsx', '.ts', '.jsx', '.js']],
+  ['.cjs', ['.cts']],
+  ['.mjs', ['.mts']],
+]);
 
 const FILE_URL = 'file:';
 const RELATIVE = /^\.{1,2}\//;
@@ -132,7 +143,24 @@ function fieldOf(value: unknown, key: string): unknown {
   return typeof value === 'object' && value !== null ? Reflect.get(value, key) : undefined;
 }
 
-/** For each URL the loader resolved on this thread since the watch began: whether every resolution to it came through no link. */
+/** What a path names, its last part's link not followed: nothing, a link, something else, or a path that cannot be read. */
+type Entry = 'missing' | 'link' | 'present' | 'unread';
+
+function entryAt(path: string): Entry {
+  try {
+    const stats = fs.lstatSync(path, { throwIfNoEntry: false });
+    return stats === undefined ? 'missing' : stats.isSymbolicLink() ? 'link' : 'present';
+  } catch {
+    return 'unread';
+  }
+}
+
+function linkFree(path: string): boolean {
+  const entry = entryAt(path);
+  return entry === 'missing' || entry === 'present';
+}
+
+/** For each URL the loader resolved on this thread since the watch began: whether every resolution to it passed the link checks. */
 const proven = new Map<string, boolean>();
 
 function namedPath(specifier: string, parentURL: unknown): string | null {
@@ -142,10 +170,11 @@ function namedPath(specifier: string, parentURL: unknown): string | null {
 }
 
 /**
- * Whether one resolution came through no link. The specifier names a path, relative to a parent this watch has not
- * seen arrive through a link, as a file URL, or absolute; that path's folder is canonical and is the resolved file's
- * folder; the two names share their stem, as the loader may map an extension; and the resolved file is canonical. A
- * bare name, a folder or anything else is not.
+ * Whether one resolution passed the link checks. The specifier names a path, relative to a parent this watch has not
+ * seen fail them, as a file URL, or absolute; that path's folder is canonical and is the resolved file's folder; and
+ * the resolved file is canonical. The named file is then the resolved file itself, no link and canonical; or it is not
+ * there, and the resolved file is one of the loader's candidates for that name, none of which is a link. A bare name,
+ * a folder, a name the loader does not map, or anything else is not. No check here sees a hard link.
  */
 export function resolvedThroughNoLink(specifier: string, parentURL: unknown, url: string): boolean {
   if (typeof parentURL === 'string' && proven.get(parentURL) === false) return false;
@@ -153,10 +182,15 @@ export function resolvedThroughNoLink(specifier: string, parentURL: unknown, url
   const file = moduleFile(url);
   if (named === null || file === null) return false;
   const folder = dirname(named);
-  return canonical(folder) === folder && folder === dirname(file) && parse(named).name === parse(file).name;
+  if (canonical(folder) !== folder || folder !== dirname(file)) return false;
+  const entry = entryAt(named);
+  if (entry !== 'missing') return entry === 'present' && canonical(named) === named && named === file;
+  const { name, ext } = parse(named);
+  const candidates = (LOADER_EXTENSIONS.get(ext) ?? []).map((candidate) => join(folder, `${name}${candidate}`));
+  return candidates.includes(file) && candidates.every(linkFree);
 }
 
-/** The resolve hook: it records, for the URL the loader resolved, whether this resolution and every earlier one came through no link. */
+/** The resolve hook: it records, for the URL the loader resolved, whether this resolution and every earlier one passed the link checks. */
 function watchResolve(specifier: string, context: unknown, nextResolve: (specifier: string, context: unknown) => unknown): unknown {
   const result = nextResolve(specifier, context);
   const url = fieldOf(result, 'url');
@@ -165,7 +199,7 @@ function watchResolve(specifier: string, context: unknown, nextResolve: (specifi
 }
 
 /**
- * The load hook: for a canonical file URL that every resolution reached through no link, it holds the touches the
+ * The load hook: for a canonical file URL whose every resolution passed the link checks, it holds the touches the
  * loader makes while it reads that file on this thread, and leaves them out only when the file loaded as code and its
  * import named no type. Anything else is counted, a load it cannot prove included, and so is everything held when the
  * load fails.
