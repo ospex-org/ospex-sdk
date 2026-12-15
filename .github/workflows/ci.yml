@@ -99,6 +99,10 @@ jobs:
       - name: Run the battery
         run: yarn workspace @ospex/by-hand test:breaks
 
+      - name: Check what the file observer leaves out
+        if: ${{ !cancelled() }}
+        run: yarn workspace @ospex/by-hand tsx --test tests/breaks/observer-check.test.ts
+
   by-hand-node-26:
     name: by-hand build / test (Node 26.7.0)
     runs-on: ubuntu-latest
@@ -140,3 +144,7 @@ jobs:
         env:
           OSPEX_COURIER_DIR: ${{ github.workspace }}/courier-copy
         run: yarn workspace @ospex/by-hand test
+
+      - name: Check what the file observer leaves out
+        if: ${{ !cancelled() }}
+        run: yarn workspace @ospex/by-hand tsx --test tests/breaks/observer-check.test.ts
