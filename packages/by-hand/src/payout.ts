@@ -76,6 +76,8 @@ const SEPARATOR_WIDTH = 1;
 const TIME_WIDTH = 8;
 /** The cap's notification for one UTC day is keyed by this prefix and the day. */
 const CAP_ALERT = 'P5:';
+/** The refusal of a settle whose market is already closed. */
+const ALREADY_SETTLED = 'OspexMarkets__AlreadySettled';
 const P = W.PAYOUT_TELL;
 const R = W.PAYOUT_RECORD;
 const PART = W.PAYOUT_PARTS;
@@ -590,6 +592,32 @@ function ended(run: Run, state: PayoutState, key: string, condition: string, lin
   return next;
 }
 
+/** What a claim's call pays, from its answer's bytes; Unexpected when they are not a payout. */
+function paidBy(data: Hex): bigint {
+  try {
+    return decodeFunctionResult({ abi: POSITIONS_ABI, functionName: 'claimPositionFor', data });
+  } catch {
+    throw new Unexpected('claimPositionFor');
+  }
+}
+
+/**
+ * Whether a fresh final block still shows the debt owed: its call made again as the key at a final block named by its
+ * hash. A settle refused as already settled, and a claim refused as not owed or paying 0, are no debt; every other
+ * answer is owed. A final block behind the census's is Unexpected, and a read that fails throws as any read does.
+ */
+async function owedAtFinal(node: Node, debt: Debt, census: Block, from: Address): Promise<boolean> {
+  const { value } = await atFinal(node, async (at, f) => {
+    if (f.number < census.number) throw new Unexpected('final block before the census');
+    return node.callRaw(debt.call.to, debt.call.data, at, from);
+  });
+  if (isRevert(value)) {
+    const refusal = refusalName(value, debt.kind === 'settle' ? MARKETS_ABI : POSITIONS_ABI);
+    return debt.kind === 'settle' ? refusal !== ALREADY_SETTLED : !NOT_OWED.includes(refusal);
+  }
+  return debt.kind === 'settle' || paidBy(value) !== 0n;
+}
+
 /**
  * "One send" for one debt: its call again at the latest block, the prepared envelope and its nonce, the cap, the POL,
  * the checked signature, the transaction in flight made durable, the one send, and the wait for its final outcome.
@@ -609,16 +637,11 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
   const simulated = await node.callRaw(debt.call.to, debt.call.data, at, key.address);
   if (isRevert(simulated)) {
     const refusal = refusalName(simulated, debt.kind === 'settle' ? MARKETS_ABI : POSITIONS_ABI);
-    if (refusal === 'OspexMarkets__AlreadySettled' || NOT_OWED.includes(refusal)) return 'skip';
+    if ((refusal === ALREADY_SETTLED || NOT_OWED.includes(refusal)) && !(await owedAtFinal(node, debt, snap.block, key.address))) return 'skip';
     return struck(refusal);
   }
   if (debt.kind === 'claim') {
-    let answer: bigint;
-    try {
-      answer = decodeFunctionResult({ abi: POSITIONS_ABI, functionName: 'claimPositionFor', data: simulated });
-    } catch {
-      throw new Unexpected('claimPositionFor');
-    }
+    const answer = paidBy(simulated);
     if (answer !== debt.payout) return struck(PART.otherPayout(usdc(answer), usdc(debt.payout)));
   }
 
