@@ -34,6 +34,8 @@ settle closes the game's moneyline market from its score on the chain. claim pay
 
 One pass: it lists, from the chain alone, each open market whose game is scored and each position whose claim pays, then sends settleMarket and claimPositionFor for each, one at a time, each read back at a final block. The contract pays every claim to the position's owner. Set five things: POLYGON_RPC_URL, OSPEX_PAYOUT_PASSWORD_FILE, OSPEX_PAYOUT_STATE, OSPEX_PAYOUT_TELL and OSPEX_PAYOUT_DAY_CAP. Anyone can still send both calls: settle and claim above do it from your own account.
 
+Run payout \<label> --init once, first. It makes payout's dedicated key and saves it as an encrypted keystore plus a file holding its random password, which each pass reads because nobody is there to type it. It refuses if a keystore, a password file or a payout state is already there.
+
 ## Prices
 
 Ospex never shows a price better than it is. A bet's limit is rounded down to the nearest step, and you see it before you sign.
@@ -42,7 +44,7 @@ Ospex never shows a price better than it is. A bet's limit is rounded down to th
 
 ## What it does not do
 
-The command does not print, write or log keys, passwords or keystore contents, and the by-hand commands take a password only at their hidden prompt; payout reads its keystore's password from a file its settings name. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes; payout signs with nobody there, one transaction at a time. An unanswered setup, settle or claim send must be reconciled by its original hash before another run of that command.
+Except for the keystore and password file that payout --init makes, the command does not print, write or log keys, passwords or keystore contents, and the by-hand commands take a password only at their hidden prompt. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes; payout signs with nobody there, one transaction at a time. An unanswered setup, settle or claim send must be reconciled by its original hash before another run of that command.
 
 ## Reporting
 
