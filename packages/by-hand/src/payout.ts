@@ -28,7 +28,7 @@ import {
 import { pol, Protected, say, usdc } from './render.js';
 import { MARKETS_ABI, POSITIONS_ABI, SetRefused, type BettingSet } from './set.js';
 import { NODE_SETTING, readSetting } from './settings.js';
-import { atFinal, coversMost, prepare, sendOnce, signChecked, waitForFinal, type Final, type Fixed } from './transaction.js';
+import { atFinal, coversMost, prepare, sendOnce, signChecked, waitForFinal, type ChainIdShown, type Final, type Fixed } from './transaction.js';
 import * as W from './words.js';
 
 /** One second, one minute and one day, in milliseconds. */
@@ -37,6 +37,11 @@ const MINUTE_MS = 60 * SECOND_MS;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 /** How long a pass waits for its transaction in a final block before it ends and reads it again at the next pass. */
 export const FINAL_WAIT = 10 * MINUTE_MS;
+/**
+ * How a transaction of this command, read back by its hash, must show its chain: 137 or no chain id. Every hash it
+ * waits for is signChecked's, of bytes checked as chain 137 when they were signed, and saved before the one send.
+ */
+const READ_BACK_CHAIN: ChainIdShown = 'orAbsent';
 /** The most blocks one eth_getLogs request covers. */
 export const LOG_SPAN = 2000n;
 /** How long the tell program has to carry one sentence. */
@@ -311,6 +316,19 @@ function halt(run: Run, state: PayoutState, what: string, owed: Owed | null): { 
   return { state: queue(halted, `P7:${time}`, 'P7', P.P7(what, waiting(owed), time)), lines: [R.R12(time, what)] };
 }
 
+/**
+ * A read's answer, or `silent` when the node gave none (NodeSilent); any other failure is thrown. Only for a read
+ * whose answer decides nothing: a name for a record line or a sentence.
+ */
+async function unlessSilent<T, F>(read: Promise<T>, silent: F): Promise<T | F> {
+  try {
+    return await read;
+  } catch (err) {
+    if (err instanceof NodeSilent) return silent;
+    throw err;
+  }
+}
+
 /** The game's number and its two teams, away at home, as the games set names them. */
 async function gameName(run: Run, node: Node, set: BettingSet, game: bigint, at: At): Promise<string> {
   const { home, away } = await readIdentity(run.ctx, node, set, game, at, run.secrets);
@@ -444,7 +462,7 @@ async function strike(
   if (count >= STRIKES_TO_HOLD) {
     next = { ...next, held: { ...next.held, [f.id]: { time: now, reason } } };
     lines.push(R.R7(run.time(), f.id));
-    const game = await gameName(run, node, set, f.game, at);
+    const game = await unlessSilent(gameName(run, node, set, f.game, at), f.game.toString());
     const sentence = f.kind === 'settle' ? P.P1(f.market.toString(), game, reason) : P.P2(usdc(f.payout), f.owner ?? '', f.market.toString(), game, reason, f.id);
     next = queue(next, `hold:${f.id}`, f.kind === 'settle' ? 'P1' : 'P2', sentence);
   }
@@ -490,8 +508,8 @@ async function settleFinal(run: Run, node: Node, set: BettingSet, f: InFlight, f
       await run.commit(next, lines);
       return 'next';
     }
-    const out = await node.callRaw(getAddress(f.to), f.data as Hex, at, key);
-    const refusal = isRevert(out) ? refusalName(out, f.kind === 'settle' ? MARKETS_ABI : POSITIONS_ABI) : W.UNREAD_REFUSAL;
+    const out = await unlessSilent(node.callRaw(getAddress(f.to), f.data as Hex, at, key), null);
+    const refusal = out !== null && isRevert(out) ? refusalName(out, f.kind === 'settle' ? MARKETS_ABI : POSITIONS_ABI) : W.UNREAD_REFUSAL;
     const reason = PART.refusedFinal(b, refusal);
     const struck = await strike(run, node, set, next, { id: f.debt, kind: f.kind, market, game: BigInt(f.game), owner, payout: BigInt(f.expected) }, reason, (k) => R.R5(time, f.debt, b, refusal, fee, k), at);
     await run.commit(struck.state, [...lines, ...struck.lines]);
@@ -538,7 +556,7 @@ async function resolveInFlight(run: Run, node: Node, set: BettingSet, snap: Snap
     await run.commit(h.state, h.lines);
     return 'stop';
   }
-  const final = await waitForFinal(run.ctx, node, f.hash as Hex, fixedOf(f, key), effectAt(node, set, f), run.ctx.now() + FINAL_WAIT);
+  const final = await waitForFinal(run.ctx, node, f.hash as Hex, fixedOf(f, key), effectAt(node, set, f), run.ctx.now() + FINAL_WAIT, READ_BACK_CHAIN);
   if (final !== 'pending') return settleFinal(run, node, set, f, final, snap.owed);
   await unresolved(run, node, f);
   return 'stop';
@@ -661,7 +679,7 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
     return 'stop';
   }
   await run.record(sentLine(f));
-  const final = await waitForFinal(run.ctx, node, signed.hash, fixed, effectAt(node, set, f), run.ctx.now() + FINAL_WAIT);
+  const final = await waitForFinal(run.ctx, node, signed.hash, fixed, effectAt(node, set, f), run.ctx.now() + FINAL_WAIT, READ_BACK_CHAIN);
   if (final === 'pending') {
     await unresolved(run, node, f);
     return 'stop';
