@@ -6,8 +6,8 @@ import { CLASSES, CREDITED, equalsBaseline, FAULT, RED_ELSEWHERE, sha256 } from 
 import type { Case, Expected, Failure, FailureShown, Hook, Observed, Row, RowClass, Site } from './observe.js';
 import { fields, list, parsed, text, texts } from './shape.js';
 
-/** The census of the manifest's twelve ids, in its order: a row added, dropped, renamed or moved changes it. */
-export const MANIFEST_IDS_SHA256 = 'a9600661edceb0f342c9d91bdcf8e2fef0e9fdc4fab2b1146bf51138e92027ac';
+/** The census of the manifest's fourteen ids, in its order: a row added, dropped, renamed or moved changes it. */
+export const MANIFEST_IDS_SHA256 = 'b032834225304eb08e25bc4b8ca538df3dc05146499f3e7ed37faba0571faef6';
 
 const SAFE_ID = /^N[0-9]+(?:-[0-9]+)?$/;
 const SAFE_NAME = '[A-Za-z0-9_][A-Za-z0-9._-]*';

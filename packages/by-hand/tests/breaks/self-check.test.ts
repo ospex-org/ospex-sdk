@@ -317,8 +317,8 @@ function withRow(change: (row: Row) => Row): Row[] {
 }
 
 describe('the manifest and the baseline, as committed', () => {
-  it('acceptance: twelve rows, their ids the frozen census, no fault, and a baseline line for each', () => {
-    assert.equal(COMMITTED_ROWS.length, 12);
+  it('acceptance: fourteen rows, their ids the frozen census, no fault, and a baseline line for each', () => {
+    assert.equal(COMMITTED_ROWS.length, 14);
     assert.equal(idsSha256(COMMITTED_ROWS.map((row) => row.id)), MANIFEST_IDS_SHA256);
     assert.deepEqual(manifestFaults(COMMITTED_ROWS), []);
     assert.deepEqual(baselineFaults(COMMITTED_BASELINE.lines, COMMITTED_ROWS), []);

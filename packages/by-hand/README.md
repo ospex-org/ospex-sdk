@@ -21,6 +21,7 @@ Set two things in the window first: POLYGON_RPC_URL, your node, and OSPEX_COURIE
     stop <label> <order hash> [--odds american|decimal]
     settle <label> --game <id>
     claim <label> --game <id> --team home|away
+    approve <label> <USDC>
 
 \<label> is a keystore's file name in ~/ospex-keystores, or in the folder given by --keystores. Make one with: cast wallet new ~/ospex-keystores \<label>
 
@@ -44,7 +45,7 @@ Ospex never shows a price better than it is. A bet's limit is rounded down to th
 
 ## What it does not do
 
-Except for the keystore and password file that payout --init makes, the command does not print, write or log keys, passwords or keystore contents, and the by-hand commands take a password only at their hidden prompt. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes; payout signs with nobody there, one transaction at a time. An unanswered setup, settle or claim send must be reconciled by its original hash before another run of that command.
+Except for the keystore and password file that payout --init makes, the command does not print, write or log keys, passwords or keystore contents, and the by-hand commands take a password only at their hidden prompt. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes; payout signs with nobody there, one transaction at a time. An unanswered setup, settle, claim or approve send must be reconciled by its original hash before another run of that command.
 
 ## Reporting
 

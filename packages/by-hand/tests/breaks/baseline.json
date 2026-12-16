@@ -48,6 +48,14 @@
   {
    "id": "N9",
    "class": "red"
+  },
+  {
+   "id": "N10",
+   "class": "survived"
+  },
+  {
+   "id": "N11",
+   "class": "survived"
   }
  ]
 }

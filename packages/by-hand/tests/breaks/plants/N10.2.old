@@ -1,0 +1,1 @@
+  return call.functionName === 'approve' && getAddress(call.args[0]) === set.positions && call.args[1] === amount;

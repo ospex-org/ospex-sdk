@@ -113,7 +113,7 @@ describe('arguments', () => {
     for (const argv of [['setup', 'x', 'y'], ['quote', 'x', ...PRICED, '--yes'], ['bet', 'x', ...PRICED, '--keystores'], ['record', '0x1234'], ['stop', 'x', `${HASH}0`]]) {
       assert.deepEqual(parseArgs(argv), { ok: false, line: W.A8 }, argv.join(' '));
     }
-    assert.equal(W.A10, "Commands: setup, quote, bet, record, stop, settle, claim. The package's README shows each one.");
+    assert.equal(W.A10, "Commands: setup, quote, bet, record, stop, settle, claim, approve. The package's README shows each one.");
   });
 
 });

@@ -13,7 +13,9 @@ export const A6 = "--game must be a game's number on the games set, such as 12."
 export const A7 = "A label is a keystore's file name: letters, digits and hyphens.";
 export const A8 = "Commands: setup, quote, bet, record, stop. The package's README shows each one.";
 export const A9 = '--odds must be american or decimal.';
-export const A10 = "Commands: setup, quote, bet, record, stop, settle, claim. The package's README shows each one.";
+export const A10 = "Commands: setup, quote, bet, record, stop, settle, claim, approve. The package's README shows each one.";
+export const A11 = 'The amount must be plain USDC with at most six decimal places, such as 1.234567 or 0. Nothing was signed.';
+export const A12 = 'That amount is too large for an approval. Nothing was signed.';
 
 // ── Unlock ──────────────────────────────────────────────────────────────
 
@@ -146,7 +148,7 @@ export const S12Registration = (block: string): string => `The relay is register
 export const S13 = (label: string): string => `Set-up is done for ${label}.`;
 export const S14 = (label: string, pol: string, cost: string): string => `${label} holds ${pol} POL; this may cost up to ${cost} POL. Add POL first. This transaction was not sent.`;
 /** The commands that send a transaction: the send path's sentences name the one that sent it. */
-export type Sender = 'setup' | 'settle' | 'claim';
+export type Sender = 'setup' | 'settle' | 'claim' | 'approve';
 
 export const S15 = (hash: string, block: string, sender: Sender): string =>
   `Transaction ${hash} is in a final block ${block}, and the chain refused it. Only this transaction's fee was spent. Reconcile this receipt before any new ${sender} send.`;
@@ -198,6 +200,25 @@ export const C12 = (payout: string): string => `Its receipt does not show one pa
 export const C13 = 'At that block the position reads claimed.';
 export const C14 = 'At that block the position does not read claimed. Stop and report it.';
 export const C15 = (usdc: string): string => `This account at that block: ${usdc} USDC.`;
+
+// ── The approval ────────────────────────────────────────────────────────
+
+export const V1 = (label: string, address: string): string => `APPROVAL FOR ${label} (${address})`;
+export const V1b = (block: string, hash: string): string => `Read at final block ${block}, ${hash}.`;
+export const V2 = (chain: string, coin: string): string => `Chain: Polygon (${chain}). Coin: USDC, ${coin}.`;
+export const V3 = (positions: string): string => `Spender: the positions contract, ${positions}.`;
+export const V4 = (registered: 'yes' | 'no'): string => `Relay registered: ${registered}.`;
+export const V5 = 'This account has not registered the relay. This approval does not register it.';
+export const V6 = (amount: string, block: string): string => `The allowance is already ${amount} USDC at final block ${block}. Nothing was signed.`;
+export const V7 = (old: string, amount: string): string => `Allowance for the positions contract: ${old} USDC now, ${amount} USDC after this.`;
+export const V8 = (old: string, amount: string): string => `This lowers it from ${old} to ${amount} USDC.`;
+export const V9 = 'Once this lands, the positions contract can draw no more USDC from this account. Signed quotes are not cancelled.';
+export const V10 = (amount: string): string => `This sets the allowance to ${amount} USDC. It does not add to it.`;
+export const V11 = 'No USDC moves now. USDC already drawn is not given back.';
+export const V11b = 'The old allowance can still be used until this lands.';
+export const V12 = 'Quotes signed earlier that the old allowance was too small for can fill once this lands.';
+export const V13 = (block: string, amount: string): string => `In final block ${block}: the allowance is ${amount} USDC.`;
+export const V14 = (block: string, read: string, amount: string): string => `In final block ${block} the allowance reads ${read} USDC, not ${amount}. Stop and report it.`;
 
 // ── The stop ────────────────────────────────────────────────────────────
 

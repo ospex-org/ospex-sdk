@@ -17,7 +17,8 @@ type SetupArgs = Extract<Args, { command: 'setup' }>;
 /** The approval's amount: 50,000 units, 0.05 USDC. It sets the allowance; it does not add to it. */
 export const APPROVAL = 50_000n;
 
-interface Standing {
+/** An account's balances, allowance and registration, read at one final block. */
+export interface Standing {
   block: Block;
   pol: bigint;
   coin: bigint;
@@ -26,7 +27,7 @@ interface Standing {
 }
 
 /** The account's balances, allowance and registration, all at one final block, whose hash is read again after. */
-async function standing(node: Node, set: BettingSet, account: Address): Promise<Standing> {
+export async function standing(node: Node, set: BettingSet, account: Address): Promise<Standing> {
   const { block, value } = await atFinal(node, async (at) => {
     const polBalance = await node.balance(account, at);
     const coin = await node.view<bigint>(COIN_ABI, set.coin, 'balanceOf', [account], at);
@@ -42,24 +43,43 @@ export interface Shown extends Fixed {
   kind: 'approval' | 'registration';
 }
 
+/** An approval to send: its amount in units, and the two lines its read-back at a final block prints. */
+export interface Approval {
+  amount: bigint;
+  done(block: string): string;
+  differs(block: string, allowance: string): string;
+}
+
+/** Set-up's approval: the constant, and its own two lines. */
+const SETUP_APPROVAL: Approval = { amount: APPROVAL, done: W.S11Approval, differs: W.S18Approval };
+
+/** The approval of `amount` units to the verified positions contract, on the verified coin: its destination and calldata. */
+export function approvalData(set: BettingSet, amount: bigint): { to: Address; data: Hex } {
+  return { to: set.coin, data: encodeFunctionData({ abi: COIN_ABI, functionName: 'approve', args: [set.positions, amount] }) };
+}
+
+/** Whether a calldata is the approval of `amount` units to the verified positions contract, decoded: its function and its arguments. */
+export function isApproval(set: BettingSet, amount: bigint, data: Hex): boolean {
+  const call = decodeFunctionData({ abi: COIN_ABI, data });
+  return call.functionName === 'approve' && getAddress(call.args[0]) === set.positions && call.args[1] === amount;
+}
+
 /** The call's data, encoded from the verified set's addresses and the constant. */
 export function callData(kind: 'approval' | 'registration', set: BettingSet): { to: Address; data: Hex } {
-  if (kind === 'approval') return { to: set.coin, data: encodeFunctionData({ abi: COIN_ABI, functionName: 'approve', args: [set.positions, APPROVAL] }) };
+  if (kind === 'approval') return approvalData(set, APPROVAL);
   return { to: set.matching, data: encodeFunctionData({ abi: MATCHING_ABI, functionName: 'registerCourier', args: [set.relay] }) };
 }
 
 /** Whether a calldata is the set-up call of this kind, decoded: its function and its arguments. */
 function isSetupCall(kind: 'approval' | 'registration', set: BettingSet, data: Hex): boolean {
-  if (kind === 'approval') {
-    const call = decodeFunctionData({ abi: COIN_ABI, data });
-    return call.functionName === 'approve' && getAddress(call.args[0]) === set.positions && call.args[1] === APPROVAL;
-  }
+  if (kind === 'approval') return isApproval(set, APPROVAL, data);
   const call = decodeFunctionData({ abi: MATCHING_ABI, data });
   return call.functionName === 'registerCourier' && getAddress(call.args[0]) === set.relay;
 }
 
-/** The set-up call of this kind, for the send path. */
-function setupCall(kind: 'approval' | 'registration', set: BettingSet): Call {
+/** The set-up call of this kind, for the send path: the approval of `amount`, or the registration. */
+function setupCall(kind: 'approval' | 'registration', set: BettingSet, amount: bigint): Call {
+  if (kind === 'approval') return { ...approvalData(set, amount), isThisCall: (data) => isApproval(set, amount, data) };
   return { ...callData(kind, set), isThisCall: (data) => isSetupCall(kind, set, data) };
 }
 
@@ -102,21 +122,35 @@ export async function setup(ctx: Context, run: RunState, args: SetupArgs): Promi
   return 0;
 }
 
-/** One set-up transaction through the send path, and its read-back: the allowance or the registration at the final block. */
-async function sendSetup(ctx: Context, run: RunState, node: Node, set: BettingSet, key: Unlocked, label: string, kind: 'approval' | 'registration'): Promise<void> {
+/**
+ * One set-up transaction through the send path, and its read-back: the allowance or the registration at the final
+ * block. An approval is set-up's own unless one is given; `sender` names the command that sends it.
+ */
+export async function sendSetup(
+  ctx: Context,
+  run: RunState,
+  node: Node,
+  set: BettingSet,
+  key: Unlocked,
+  label: string,
+  kind: 'approval' | 'registration',
+  sender: W.Sender = 'setup',
+  approval: Approval = SETUP_APPROVAL,
+): Promise<void> {
+  const amount = approval.amount;
   const effectAt = async (at: { hash: Hex }) => {
     const allowance = await node.view<bigint>(COIN_ABI, set.coin, 'allowance', [key.address, set.positions], at);
     const registered = await node.view<boolean>(MATCHING_ABI, set.matching, 'isCourier', [key.address, set.relay], at);
     return { allowance, registered };
   };
-  await sendOne(ctx, run, node, key, label, 'setup', setupCall(kind, set), effectAt, (final) => {
+  await sendOne(ctx, run, node, key, label, sender, setupCall(kind, set, amount), effectAt, (final) => {
     const n = commas(final.block.number);
     if (kind === 'approval') {
-      if (final.effect.allowance !== APPROVAL) {
-        say(ctx, W.S18Approval(n, usdc(final.effect.allowance)));
+      if (final.effect.allowance !== amount) {
+        say(ctx, approval.differs(n, usdc(final.effect.allowance)));
         return 1;
       }
-      say(ctx, W.S11Approval(n));
+      say(ctx, approval.done(n));
       return 0;
     }
     if (!final.effect.registered) {
