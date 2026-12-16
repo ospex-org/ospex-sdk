@@ -78,13 +78,21 @@ export async function atFinal<T>(node: Node, read: (at: { hash: Hex }, block: Bl
   }
 }
 
-/** Whether the chain's transaction is the one sent: its hash, sender, nonce, chain, recipient, value and calldata. */
-export function isOurs(t: ChainTransaction, hash: Hex, fixed: Fixed): boolean {
+/**
+ * How a transaction read back by its hash must show its chain: `required`, chain 137 in the node's answer; or
+ * `orAbsent`, chain 137 or no chain id. A caller passes `orAbsent` only for a hash of bytes that were checked as chain
+ * 137 when signed: the chain id is among the bytes the hash is taken over, so no other chain's transaction has it. A
+ * chain id that is there and is not 137 refuses under both.
+ */
+export type ChainIdShown = 'required' | 'orAbsent';
+
+/** Whether the chain's transaction is the one sent: its hash, sender, nonce, chain as `chain` has it, recipient, value and calldata. */
+export function isOurs(t: ChainTransaction, hash: Hex, fixed: Fixed, chain: ChainIdShown = 'required'): boolean {
   return (
     t.hash === hash &&
     t.from === fixed.from &&
     t.nonce === BigInt(fixed.nonce) &&
-    t.chainId === BigInt(CHAIN_ID) &&
+    (t.chainId === BigInt(CHAIN_ID) || (chain === 'orAbsent' && t.chainId === null)) &&
     t.to !== null &&
     t.to === getAddress(fixed.to) &&
     t.value === 0n &&
@@ -144,11 +152,12 @@ export async function sendOnce(ctx: Context, node: Node, signed: Signed): Promis
  * the inclusion block's hash matching at a height no later than the final header F, the effect read at F, and F's
  * hash read again. A missing receipt, a disagreement or a failed read is read again: it is never a reason to send
  * again. The receipt is read every 2 seconds and the final header every 4. With `until`, a time on the context's
- * clock, it answers 'pending' once that time has come; without it, it waits with no limit.
+ * clock, it answers 'pending' once that time has come; without it, it waits with no limit. `chain` is how the
+ * transaction must show its chain, `required` unless the caller passes otherwise.
  */
 export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>): Promise<Final<T>>;
-export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>, until: number): Promise<Final<T> | 'pending'>;
-export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>, until?: number): Promise<Final<T> | 'pending'> {
+export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>, until: number, chain?: ChainIdShown): Promise<Final<T> | 'pending'>;
+export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>, until?: number, chain: ChainIdShown = 'required'): Promise<Final<T> | 'pending'> {
   let final: Block | null = null;
   let tick = 0;
   for (;; tick++) {
@@ -160,7 +169,7 @@ export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed
       const receipt = await node.receipt(hash);
       if (receipt === null || receipt.transactionHash !== hash) continue;
       const tx = await node.transaction(hash);
-      if (tx === null || !isOurs(tx, hash, fixed)) continue;
+      if (tx === null || !isOurs(tx, hash, fixed, chain)) continue;
       if (final === null || tick % 2 === 0) final = await node.block('finalized');
       if (receipt.blockNumber > final.number) continue;
       const inclusion = await node.block(receipt.blockNumber);
