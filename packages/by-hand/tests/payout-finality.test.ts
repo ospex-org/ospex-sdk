@@ -93,16 +93,14 @@ function callAtHash(method: string, params: unknown[], selector: Hex, to?: strin
 }
 
 /**
- * The read that names why a settle failed in its final block, its call made again from the key at that block: silent,
- * or answering with a refusal the command reads by name. Every other request is answered as before.
+ * The node silent at the read that names why a settle failed in its final block, its call made again from the key at
+ * that block. Every other request is answered as before.
  */
-function namingRead(pw: PayoutWorld, answer: 'silent' | 'named'): void {
+function silentNaming(pw: PayoutWorld): void {
   const inner = pw.e.chain.intercept;
-  const refusal = encodeErrorResult({ abi: FAKE_ABI.MARKETS, errorName: NAMED_REFUSAL, args: [GAME, NOT_ENDED_STATUS] });
   pw.e.chain.intercept = (method, params) => {
     const naming = callAtHash(method, params, SETTLE_SELECTOR) && (params[0] as { from?: string }).from !== undefined;
-    if (!naming) return inner?.(method, params);
-    return answer === 'silent' ? { reply: { drop: true } } : { error: { ...REVERTED, data: refusal } };
+    return naming ? { reply: { drop: true } } : inner?.(method, params);
   };
 }
 
@@ -122,6 +120,23 @@ function twoSettles(pw: PayoutWorld): void {
 function failingSettleOne(pw: PayoutWorld, times: number): FinalsMining {
   let left = times;
   return miningFinals(pw, { status: (tx) => (settled(tx) === 1n && left-- > 0 ? 0 : 1) });
+}
+
+/** Mining that fails settle-1's first send, whose final block, and no other, refuses settle-1's call with a refusal the command reads by name. */
+function failingNamed(pw: PayoutWorld): FinalsMining {
+  const data = encodeErrorResult({ abi: FAKE_ABI.MARKETS, errorName: NAMED_REFUSAL, args: [GAME, NOT_ENDED_STATUS] });
+  const mining = failingSettleOne(pw, 1);
+  let bound = false;
+  return {
+    ...mining,
+    onSleep: (ms) => {
+      mining.onSleep(ms);
+      const first = payoutSends(pw)[0];
+      if (bound || first === undefined) return;
+      bound = true;
+      answeredAt(pw, SETTLE_CALL, finalOf(pw, mining, first.hash).final, { error: { ...REVERTED, data } });
+    },
+  };
 }
 
 /** How the node's answer for a transaction by its hash shows its chain id: absent, null, or another chain's. */
@@ -253,7 +268,7 @@ describe('a transaction that failed in a final block, when the read that names i
   it('red: settle-1 failed in its final block and its naming read silent: resolved once with R5 and the unread refusal, and settle-2 is sent and paid', async () => {
     await withPayout(async (pw) => {
       twoSettles(pw);
-      namingRead(pw, 'silent');
+      silentNaming(pw);
       const start = (await pw.readState()).nonce;
       const mining = failingSettleOne(pw, 1);
       const r = await pw.payout([], { onSleep: mining.onSleep });
@@ -268,9 +283,8 @@ describe('a transaction that failed in a final block, when the read that names i
   it('control: the same with the naming read answering: R5 names the refusal, and settle-2 is sent and paid', async () => {
     await withPayout(async (pw) => {
       twoSettles(pw);
-      namingRead(pw, 'named');
       const start = (await pw.readState()).nonce;
-      const mining = failingSettleOne(pw, 1);
+      const mining = failingNamed(pw);
       const r = await pw.payout([], { onSleep: mining.onSleep });
       assert.equal(r.code, 0, r.screen);
       await assertFailedThenNext(pw, mining, start, NAMED_REFUSAL);
@@ -283,7 +297,7 @@ describe('a transaction that failed in a final block, when the read that names i
     it(`a run stopped after the ${step} of the commit that resolves settle-1, its naming read silent: the next start counts each fee and writes each line once`, async () => {
       await withPayout(async (pw) => {
         twoSettles(pw);
-        namingRead(pw, 'silent');
+        silentNaming(pw);
         const start = (await pw.readState()).nonce;
         const mining = failingSettleOne(pw, 1);
         const r1 = await pw.payout([], { onSleep: mining.onSleep, seams: stopAtNonce(pw, step, start + 1) });
@@ -472,9 +486,9 @@ interface Refused {
   told: (reason: string) => string;
 }
 
-/** Whether a request is an eth_call made at a block named by its number, with this calldata. */
-function callAtNumber(method: string, params: unknown[], data: Hex): boolean {
-  return method === 'eth_call' && typeof params[1] === 'string' && params[1].startsWith(NUMBER_PREFIX) && (params[0] as { data?: string }).data?.toLowerCase() === data.toLowerCase();
+/** Whether a request is an eth_call made at the latest block, named by its number, with this calldata. */
+function callAtLatest(pw: PayoutWorld, method: string, params: unknown[], data: Hex): boolean {
+  return method === 'eth_call' && params[1] === toHex(pw.e.chain.latest) && (params[0] as { data?: string }).data?.toLowerCase() === data.toLowerCase();
 }
 
 /** The block each eth_call of this calldata named, from request `from` on, in order: `number <n>`, or `hash <n>` for a block named by its hash. */
@@ -537,7 +551,7 @@ function atLatestCheck(pw: PayoutWorld, call: Hex, to: bigint): void {
   const inner = pw.e.chain.intercept;
   let done = false;
   pw.e.chain.intercept = (method, params) => {
-    if (!done && callAtNumber(method, params, call)) {
+    if (!done && callAtLatest(pw, method, params, call)) {
       done = true;
       const census = pw.e.chain.blocks.get(pw.e.chain.finalized);
       assert.ok(census !== undefined);
@@ -607,7 +621,7 @@ function rereadSilent(pw: PayoutWorld, call: Hex): { stop: () => void } {
   let checked = false;
   pw.e.chain.intercept = (method, params) => {
     if (method === 'eth_call') {
-      if (callAtNumber(method, params, call)) checked = true;
+      if (callAtLatest(pw, method, params, call)) checked = true;
       else if (on && checked && callAtHash(method, params, call)) return { reply: { drop: true } };
       else checked = false;
     }

@@ -268,6 +268,7 @@ describe('one send in flight at a time', () => {
     await withPayout(async (pw) => {
       tuesday(pw);
       pw.e.chain.sendAnswer = 'drop';
+      pw.e.chain.countsPending = false;
       const held = payoutMining(pw, { include: () => false });
       const r1 = await pw.payout([], { onSleep: held });
       assert.match(untimed(await pw.record()).at(-1)!, /^transaction 0x[0-9a-f]{64}: outcome unknown; nonce 0 and its maximum fee remain reserved; no new transaction is signed\.$/);

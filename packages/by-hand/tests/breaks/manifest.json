@@ -73,7 +73,7 @@
     "file": "tests/payout-ground.test.ts",
     "test": "payout ground > N1-block final: a claim in flight whose receipt is in a final block that does not show it claimed, while the latest block does: P7, no paid line, and nothing new signed or sent",
     "error": "AssertionError",
-    "frame": "tests/payout-ground.test.ts:398"
+    "frame": "tests/payout-ground.test.ts:402"
    },
    "acceptance": {
     "file": "tests/payout-ground.test.ts",
@@ -235,7 +235,7 @@
     "file": "tests/payout-ground.test.ts",
     "test": "payout ground > N5-block balance: the key's POL covers the most possible fee at the final block and not at the latest: P4, and nothing signed or sent",
     "error": "AssertionError",
-    "frame": "tests/payout-ground.test.ts:426"
+    "frame": "tests/payout-ground.test.ts:430"
    },
    "acceptance": {
     "file": "tests/payout-ground.test.ts",
@@ -262,7 +262,7 @@
     "file": "tests/payout.test.ts",
     "test": "one send in flight at a time > a dropped send stays unresolved: no second signature or send; included later, it is reconciled and the next debt sent",
     "error": "AssertionError",
-    "frame": "tests/payout.test.ts:278"
+    "frame": "tests/payout.test.ts:279"
    },
    "acceptance": {
     "file": "tests/payout.test.ts",
@@ -349,7 +349,7 @@
     "file": "tests/payout-ground.test.ts",
     "test": "payout ground > N7-block code: code at the key's address at the final block and none at the latest: P6, and nothing signed or sent",
     "error": "AssertionError",
-    "frame": "tests/payout-ground.test.ts:444"
+    "frame": "tests/payout-ground.test.ts:448"
    },
    "acceptance": {
     "file": "tests/payout-ground.test.ts",

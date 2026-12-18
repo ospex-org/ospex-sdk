@@ -303,9 +303,11 @@ export class FakeChain {
   tip = 30_000_000_000n;
   readonly gasEstimates = { approve: 56_000n, registerCourier: 48_000n, settleMarket: 52_584n, claimPosition: 101_172n };
   readonly sends: SentTransaction[] = [];
-  /** The sends the node answered, by hash: those no block holds yet are pending. A send whose answer was dropped is not one. */
-  private readonly taken = new Set<Hex>();
   sendAnswer: SendAnswer = 'hash';
+  /** Whether a send from here on joins the node's pending count, whatever its answer. False is a node whose count stays behind until a block holds the send. */
+  countsPending = true;
+  /** The sends that did not join the node's pending count, by hash. */
+  private readonly uncounted = new Set<Hex>();
   /** Called with each raw send, after it is recorded: a test mines it here. */
   onSend: ((tx: SentTransaction) => void) | null = null;
   readonly transactions = new Map<string, Record<string, unknown>>();
@@ -398,11 +400,11 @@ export class FakeChain {
     return a;
   }
 
-  /** The nonce an account's next transaction takes: the latest block's, past each of its pending sends that follow it. */
+  /** The nonce an account's next transaction takes: the latest block's, past each send in the node's pending count that follows it. */
   private pendingNonce(address: string): bigint | null {
     const latest = this.stateNamed('latest');
     if (latest === null) return null;
-    const pending = new Set(this.sends.filter((s) => s.from === getAddress(address) && this.taken.has(s.hash) && !this.receipts.has(s.hash)).map((s) => s.nonce));
+    const pending = new Set(this.sends.filter((s) => s.from === getAddress(address) && !this.uncounted.has(s.hash) && !this.receipts.has(s.hash)).map((s) => s.nonce));
     let nonce = accountIn(latest, address).nonce;
     while (pending.has(nonce)) nonce += 1n;
     return nonce;
@@ -501,7 +503,7 @@ export class FakeChain {
     const from = getAddress(await recoverTransactionAddress({ serializedTransaction: raw as Parameters<typeof recoverTransactionAddress>[0]['serializedTransaction'] }));
     const sent: SentTransaction = { raw, hash, from, to: getAddress(tx.to as string), nonce: BigInt(tx.nonce ?? 0), input: (tx.data ?? '0x') as Hex };
     this.sends.push(sent);
-    if (this.sendAnswer !== 'drop') this.taken.add(hash);
+    if (!this.countsPending) this.uncounted.add(hash);
     this.transactions.set(hash, {
       hash,
       from,

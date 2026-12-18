@@ -222,9 +222,10 @@ describe('the fake chain answers from the block a request names', () => {
     });
   });
 
-  for (const [what, answer, pending] of [
-    ['answered', 'hash', 1n],
-    ['whose answer was dropped', 'drop', 0n],
+  for (const [what, answer, counted, pending] of [
+    ['answered', 'hash', true, 1n],
+    ['whose answer was dropped', 'drop', true, 1n],
+    ["whose answer was dropped, which the node's pending count leaves out", 'drop', false, 0n],
   ] as const) {
     it(`a send ${what}, in no block: the pending nonce is ${pending}, the latest block's is 0; once mined, both are 1`, async () => {
       await withPayout(async (pw) => {
@@ -232,8 +233,11 @@ describe('the fake chain answers from the block a request names', () => {
         const chain = pw.e.chain;
         const nonces = async (): Promise<string[]> => [await ask(pw, 'eth_getTransactionCount', [PAYOUT.address, 'pending']), await ask(pw, 'eth_getTransactionCount', [PAYOUT.address, 'latest'])];
         chain.sendAnswer = answer;
+        chain.countsPending = counted;
         await pw.payout([], { onSleep: payoutMining(pw, { include: () => false }) });
         assert.deepEqual(countsOf(pw), ONE);
+        chain.sendAnswer = 'hash';
+        chain.countsPending = true;
         assert.deepEqual(await nonces(), [JSON.stringify(toHex(pending)), '"0x0"']);
         const block = chain.blocks.get(nextHead(pw))!;
         pw.fake.mine(payoutSends(pw)[0]!, block);
