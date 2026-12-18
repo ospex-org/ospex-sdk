@@ -371,7 +371,7 @@ describe('the verdict', () => {
 
   it('acceptance: every row once, valid and equal to its line, and no fault', () => {
     const { totals, ok } = verdict(results, COMMITTED_ROWS, lines, []);
-    assert.deepEqual([ok, totals.observed, totals.missing, totals.extra, totals.differing, totals.invalid], [true, 12, [], [], [], []]);
+    assert.deepEqual([ok, totals.observed, totals.missing, totals.extra, totals.differing, totals.invalid], [true, 14, [], [], [], []]);
   });
 
   it('refused: a row missing, a row twice, a row differing, a row not valid, and a fault of the battery', () => {
