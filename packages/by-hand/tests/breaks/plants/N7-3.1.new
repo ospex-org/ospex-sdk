@@ -1,0 +1,2 @@
+const at: At = { hash: (await node.block('latest')).hash };
+  const pinned

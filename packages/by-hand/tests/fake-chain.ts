@@ -1,6 +1,7 @@
 // A fake Polygon node over JSON-RPC. It answers from its own state, decodes calls with its own copies of the contracts'
 // ABIs (from the contracts' sources, not from the tool), and computes getOrderHash with its own copy of the order's
-// type. A raw transaction sent to it is recorded and never forwarded.
+// type. A raw transaction sent to it is recorded and never forwarded. A request that names a block, by number, tag or
+// hash, is answered from that block's state: a transaction's effects show from its block on, and never below it.
 
 import {
   decodeFunctionData,
@@ -118,6 +119,9 @@ const ORDER_TYPE = {
   ],
 } as const;
 
+/** How a request names a block by its number. */
+const NUMBER = /^0x[0-9a-f]+$/i;
+
 const MODULE_NAMES = ['MARKET_MODULE', 'POSITION_MODULE', 'MATCHING_MODULE', 'MONEYLINE_SCORER_MODULE', 'SPREAD_SCORER_MODULE', 'TOTAL_SCORER_MODULE'] as const;
 
 export interface FakeBlock {
@@ -182,6 +186,55 @@ export interface SentTransaction {
 
 type Rpc = { result: unknown } | { error: { code: number; message: string; data?: Hex } } | { reply: Reply };
 
+/** What a claim's call answers for one record: the contract's rule, or a test's replacement. */
+export type ClaimAnswer = bigint | 'NoPayout' | 'AlreadyClaimed' | 'NotSettled' | 'MarketShort' | 'unknown';
+
+/** The fields of the fake that make one block's state: what its accounts and contracts answer from. */
+const STATE_FIELDS = [
+  'entryCount',
+  'entry',
+  'code',
+  'modules',
+  'coreGames',
+  'coreToken',
+  'coreFinalized',
+  'relayMatching',
+  'relayTimelock',
+  'relaySender',
+  'matchingTimelock',
+  'coinDecimals',
+  'games',
+  'markets',
+  'positions',
+  'claimRefusal',
+  'accounts',
+  'filledRisk',
+  'takingCap',
+  'capLifted',
+  'orderHashOverride',
+  'held',
+  'claimAnswers',
+  'credit',
+  'permits',
+  'roles',
+] as const;
+
+/** The state one block answers from. */
+export type ChainState = Pick<FakeChain, (typeof STATE_FIELDS)[number]>;
+
+/** A copy of a state that no later change to it reaches. */
+function copyOf(state: ChainState): ChainState {
+  return structuredClone(Object.fromEntries(STATE_FIELDS.map((field) => [field, state[field]])) as ChainState);
+}
+
+/** The account at an address in a state: one the state does not hold has nothing. */
+export function accountIn(state: ChainState, address: string): FakeAccount {
+  return state.accounts.get(address.toLowerCase()) ?? { pol: 0n, coin: 0n, allowance: 0n, registered: false, version: 0n, floor: 0n, nonce: 0n };
+}
+
+/** What a node answers when a request names a block it does not have. */
+export const NO_BLOCK = { error: { code: -32000, message: 'header not found' } } as const;
+
 /** What a test does with a raw send: answer with its hash, another hash, an error, or nothing. */
 export type SendAnswer = 'hash' | 'other hash' | 'error' | 'drop';
 
@@ -191,6 +244,10 @@ export class FakeChain {
   latest = 0n;
   finalized = 0n;
   private salt = 0;
+  /** The state of the blocks up to `last`, as it was before the change at the block after it; by `last`, ascending. */
+  private readonly closed: Array<{ last: bigint; state: ChainState }> = [];
+  /** The state a test gave one block, by that block's hash. */
+  private readonly staged = new Map<Hex, ChainState>();
 
   entryCount = 3n;
   entry = {
@@ -217,6 +274,7 @@ export class FakeChain {
   coreFinalized = true;
   relayMatching: Address = SET.matching;
   relayTimelock: Address = SET.timelock;
+  relaySender: Address = SET.sender;
   matchingTimelock: Address = SET.timelock;
   coinDecimals = 6;
 
@@ -229,12 +287,24 @@ export class FakeChain {
   readonly filledRisk = new Map<string, bigint>();
   takingCap = 10_000n;
   capLifted = false;
+  /** The held total per market: what the positions contract still holds for its claims. */
+  readonly held = new Map<bigint, bigint>();
+  /** A claim's answer per record, `positionKey`, replacing the contract's rule. */
+  readonly claimAnswers = new Map<string, ClaimAnswer>();
+  /** The games set's credit per account. */
+  readonly credit = new Map<string, bigint>();
+  /** The coin's permit count per account. */
+  readonly permits = new Map<string, bigint>();
+  /** The accounts holding each of the timelock's roles. */
+  readonly roles = new Map<Hex, Set<string>>();
   /** Replaces the contract's order hash, for a test of the tool's comparison. */
   orderHashOverride: Hex | null = null;
 
   tip = 30_000_000_000n;
   readonly gasEstimates = { approve: 56_000n, registerCourier: 48_000n, settleMarket: 52_584n, claimPosition: 101_172n };
   readonly sends: SentTransaction[] = [];
+  /** The sends the node answered, by hash: those no block holds yet are pending. A send whose answer was dropped is not one. */
+  private readonly taken = new Set<Hex>();
   sendAnswer: SendAnswer = 'hash';
   /** Called with each raw send, after it is recorded: a test mines it here. */
   onSend: ((tx: SentTransaction) => void) | null = null;
@@ -286,20 +356,68 @@ export class FakeChain {
     this.blocks.set(number, { ...old, hash: keccak256(toBytes(`fake block ${number} ${this.salt}`)) });
   }
 
+  /**
+   * The state a block answers from: the one a test gave it, else the one it had before a later block's change, else
+   * the fields of this chain as they stand.
+   */
+  stateAt(b: FakeBlock): ChainState {
+    return this.staged.get(b.hash) ?? this.closed.find((c) => b.number <= c.last)?.state ?? this;
+  }
+
+  /** The state at the block a request names by number, tag or hash; null when the chain has no such block. */
+  stateNamed(param: unknown): ChainState | null {
+    const b = this.at(param);
+    return b === null ? null : this.stateAt(b);
+  }
+
+  /**
+   * Gives one block a state of its own: the state it has now, changed by `change`. It belongs to the block by its
+   * hash, no other block shows it, and no later change reaches it.
+   */
+  stage(number: bigint, change: (state: ChainState) => void): void {
+    const b = this.blocks.get(number);
+    if (b === undefined) throw new Error(`the fake chain has no block ${number}`);
+    const state = copyOf(this.stateAt(b));
+    change(state);
+    this.staged.set(b.hash, state);
+  }
+
+  /** Makes a change that shows from block `first` on: every block below it keeps the state it had. */
+  changeFrom(first: bigint, change: (state: ChainState) => void): void {
+    const last = first - 1n;
+    const after = this.closed.findIndex((c) => c.last >= last);
+    const at = after === -1 ? this.closed.length : after;
+    if (this.closed[at]?.last !== last) this.closed.splice(at, 0, { last, state: copyOf(this.closed[at]?.state ?? this) });
+    for (const c of this.closed) if (c.last >= first) change(c.state);
+    change(this);
+  }
+
   account(address: Address, values: Partial<FakeAccount> = {}): FakeAccount {
     const a: FakeAccount = { pol: 0n, coin: 0n, allowance: 0n, registered: false, version: 0n, floor: 0n, nonce: 0n, ...values };
     this.accounts.set(address.toLowerCase(), a);
     return a;
   }
 
-  private acct(address: string): FakeAccount {
-    return this.accounts.get(address.toLowerCase()) ?? { pol: 0n, coin: 0n, allowance: 0n, registered: false, version: 0n, floor: 0n, nonce: 0n };
+  /** The nonce an account's next transaction takes: the latest block's, past each of its pending sends that follow it. */
+  private pendingNonce(address: string): bigint | null {
+    const latest = this.stateNamed('latest');
+    if (latest === null) return null;
+    const pending = new Set(this.sends.filter((s) => s.from === getAddress(address) && this.taken.has(s.hash) && !this.receipts.has(s.hash)).map((s) => s.nonce));
+    let nonce = accountIn(latest, address).nonce;
+    while (pending.has(nonce)) nonce += 1n;
+    return nonce;
   }
 
+  /** The block a request names by number, tag or hash: null when the chain has none, or when it is past the head. */
   private at(param: unknown): FakeBlock | null {
+    const b = this.named(param);
+    return b === null || b.number > this.latest ? null : b;
+  }
+
+  private named(param: unknown): FakeBlock | null {
     if (param === 'latest' || param === 'pending' || param === undefined) return this.blocks.get(this.latest) ?? null;
     if (param === 'finalized' || param === 'safe') return this.blocks.get(this.finalized) ?? null;
-    if (typeof param === 'string') return this.blocks.get(BigInt(param)) ?? null;
+    if (typeof param === 'string') return NUMBER.test(param) ? (this.blocks.get(BigInt(param)) ?? null) : null;
     if (typeof param === 'object' && param !== null && 'blockHash' in param) {
       const h = (param as { blockHash: string }).blockHash.toLowerCase();
       for (const b of this.blocks.values()) if (b.hash === h) return b;
@@ -327,7 +445,6 @@ export class FakeChain {
   }
 
   private async answer(method: string, params: unknown[]): Promise<Rpc> {
-    const notFound: Rpc = { error: { code: -32000, message: 'header not found' } };
     switch (method) {
       case 'eth_chainId':
         return { result: toHex(this.chainId) };
@@ -338,18 +455,18 @@ export class FakeChain {
         return { result: b === null ? null : this.blockJson(b) };
       }
       case 'eth_getCode': {
-        if (this.at(params[1]) === null) return notFound;
-        return { result: this.code.get(String(params[0]).toLowerCase()) ?? '0x' };
+        const state = this.stateNamed(params[1]);
+        return state === null ? NO_BLOCK : { result: state.code.get(String(params[0]).toLowerCase()) ?? '0x' };
       }
       case 'eth_getBalance': {
-        if (this.at(params[1]) === null) return notFound;
-        return { result: toHex(this.acct(String(params[0])).pol) };
+        const state = this.stateNamed(params[1]);
+        return state === null ? NO_BLOCK : { result: toHex(accountIn(state, String(params[0])).pol) };
       }
       case 'eth_call': {
         const b = this.at(params[1]);
-        if (b === null) return notFound;
+        if (b === null) return NO_BLOCK;
         const call = params[0] as { to: string; data: Hex; from?: string };
-        return this.call(getAddress(call.to), call.data, b.number, call.from === undefined ? null : getAddress(call.from));
+        return this.call(this.stateAt(b), getAddress(call.to), call.data, b.number, call.from === undefined ? null : getAddress(call.from));
       }
       case 'eth_estimateGas': {
         const call = params[0] as { data: Hex };
@@ -361,8 +478,12 @@ export class FakeChain {
       }
       case 'eth_maxPriorityFeePerGas':
         return { result: toHex(this.tip) };
-      case 'eth_getTransactionCount':
-        return { result: toHex(this.acct(String(params[0])).nonce) };
+      case 'eth_getTransactionCount': {
+        const address = String(params[0]);
+        const state = this.stateNamed(params[1]);
+        const nonce = params[1] === 'pending' ? this.pendingNonce(address) : state === null ? null : accountIn(state, address).nonce;
+        return nonce === null ? NO_BLOCK : { result: toHex(nonce) };
+      }
       case 'eth_sendRawTransaction':
         return this.send(params[0] as Hex);
       case 'eth_getTransactionByHash':
@@ -380,6 +501,7 @@ export class FakeChain {
     const from = getAddress(await recoverTransactionAddress({ serializedTransaction: raw as Parameters<typeof recoverTransactionAddress>[0]['serializedTransaction'] }));
     const sent: SentTransaction = { raw, hash, from, to: getAddress(tx.to as string), nonce: BigInt(tx.nonce ?? 0), input: (tx.data ?? '0x') as Hex };
     this.sends.push(sent);
+    if (this.sendAnswer !== 'drop') this.taken.add(hash);
     this.transactions.set(hash, {
       hash,
       from,
@@ -402,7 +524,7 @@ export class FakeChain {
     }
   }
 
-  /** Puts a sent transaction in a block, with its receipt, and applies its effect. */
+  /** Puts a sent transaction in a block, with its receipt, and applies its effect from that block on. */
   mine(tx: SentTransaction, at: FakeBlock, status: 0 | 1 = 1): void {
     this.receipts.set(tx.hash, {
       transactionHash: tx.hash,
@@ -412,9 +534,14 @@ export class FakeChain {
       gasUsed: toHex(50_000n),
       effectiveGasPrice: toHex(45_500_000_000n),
     });
-    const a = this.acct(tx.from);
+    this.changeFrom(at.number, (state) => this.apply(state, tx, status));
+  }
+
+  /** A mined transaction's effect on one state: its sender's nonce and, when it did not fail, what its call does. */
+  private apply(state: ChainState, tx: SentTransaction, status: 0 | 1): void {
+    const a = accountIn(state, tx.from);
     a.nonce = tx.nonce + 1n;
-    this.accounts.set(tx.from.toLowerCase(), a);
+    state.accounts.set(tx.from.toLowerCase(), a);
     if (status === 0) return;
     if (tx.to === SET.coin) {
       const { args } = decodeFunctionData({ abi: COIN, data: tx.input });
@@ -422,7 +549,7 @@ export class FakeChain {
     } else if (tx.to === SET.matching) a.registered = true;
     else if (tx.to === SET.markets && knows(MARKETS, tx.input)) {
       const c = decodeFunctionData({ abi: MARKETS, data: tx.input });
-      const m = c.functionName === 'settleMarket' ? this.markets.get(c.args[0]) : undefined;
+      const m = c.functionName === 'settleMarket' ? state.markets.get(c.args[0]) : undefined;
       if (m !== undefined) {
         m.status = SOURCE.closed;
         m.outcome = m.settlesTo;
@@ -430,7 +557,7 @@ export class FakeChain {
     } else if (tx.to === SET.positions && knows(POSITIONS, tx.input)) {
       const c = decodeFunctionData({ abi: POSITIONS, data: tx.input });
       if (c.functionName !== 'claimPosition') return;
-      const p = this.positions.get(positionKey(c.args[0], tx.from, c.args[1]));
+      const p = state.positions.get(positionKey(c.args[0], tx.from, c.args[1]));
       if (p === undefined) return;
       p.claimed = true;
       a.coin += p.payout;
@@ -439,7 +566,7 @@ export class FakeChain {
     }
   }
 
-  private call(to: Address, data: Hex, block: bigint, from: Address | null): Rpc {
+  private call(state: ChainState, to: Address, data: Hex, block: bigint, from: Address | null): Rpc {
     const r = (abi: Abi, functionName: string, result: unknown): Rpc => {
       this.calls.push({ to, fn: functionName, block });
       return { result: encodeFunctionResult({ abi, functionName, result } as Parameters<typeof encodeFunctionResult>[0]) };
@@ -447,23 +574,23 @@ export class FakeChain {
     const revert = (data: Hex): Rpc => ({ error: { code: 3, message: 'execution reverted', data } });
     if (to === SET.signpost) {
       const c = decodeFunctionData({ abi: SIGNPOST, data });
-      if (c.functionName === 'entryCount') return r(SIGNPOST, 'entryCount', this.entryCount);
+      if (c.functionName === 'entryCount') return r(SIGNPOST, 'entryCount', state.entryCount);
       if (c.args[0] !== 2n) return revert('0x');
-      return r(SIGNPOST, 'getEntry', { ...this.entry, commit: this.entry.commit });
+      return r(SIGNPOST, 'getEntry', { ...state.entry, commit: state.entry.commit });
     }
     if (to === SET.core) {
       const c = decodeFunctionData({ abi: CORE, data });
       switch (c.functionName) {
         case 'getModule': {
           const name = MODULE_NAMES.find((n) => keccak256(toBytes(n)) === c.args[0]);
-          return r(CORE, 'getModule', name === undefined ? '0x0000000000000000000000000000000000000000' : this.modules[name]);
+          return r(CORE, 'getModule', name === undefined ? '0x0000000000000000000000000000000000000000' : state.modules[name]);
         }
         case 'i_games':
-          return r(CORE, 'i_games', this.coreGames);
+          return r(CORE, 'i_games', state.coreGames);
         case 'i_token':
-          return r(CORE, 'i_token', this.coreToken);
+          return r(CORE, 'i_token', state.coreToken);
         case 's_finalized':
-          return r(CORE, 's_finalized', this.coreFinalized);
+          return r(CORE, 's_finalized', state.coreFinalized);
       }
     }
     if (to === SET.matching) {
@@ -472,38 +599,38 @@ export class FakeChain {
         case 'getOrderHash': {
           const order = c.args[0];
           const hash =
-            this.orderHashOverride ??
+            state.orderHashOverride ??
             hashTypedData({ domain: { name: 'Ospex', version: '3', chainId: 137, verifyingContract: SET.matching }, types: ORDER_TYPE, primaryType: 'OspexOrder', message: order });
           return r(MATCHING, 'getOrderHash', hash);
         }
         case 'getFloor':
-          return r(MATCHING, 'getFloor', this.acct(c.args[0]).floor);
+          return r(MATCHING, 'getFloor', accountIn(state, c.args[0]).floor);
         case 's_version':
-          return r(MATCHING, 's_version', this.acct(c.args[0]).version);
+          return r(MATCHING, 's_version', accountIn(state, c.args[0]).version);
         case 'isCourier':
-          return r(MATCHING, 'isCourier', getAddress(c.args[1]) === SET.relay && this.acct(c.args[0]).registered);
+          return r(MATCHING, 'isCourier', getAddress(c.args[1]) === SET.relay && accountIn(state, c.args[0]).registered);
         case 'TAKING_STAKE_CAP':
-          return r(MATCHING, 'TAKING_STAKE_CAP', this.takingCap);
+          return r(MATCHING, 'TAKING_STAKE_CAP', state.takingCap);
         case 's_takingStakeCapLifted':
-          return r(MATCHING, 's_takingStakeCapLifted', this.capLifted);
+          return r(MATCHING, 's_takingStakeCapLifted', state.capLifted);
         case 's_filledRisk':
-          return r(MATCHING, 's_filledRisk', this.filledRisk.get(c.args[0].toLowerCase()) ?? 0n);
+          return r(MATCHING, 's_filledRisk', state.filledRisk.get(c.args[0].toLowerCase()) ?? 0n);
         case 'i_timelock':
-          return r(MATCHING, 'i_timelock', this.matchingTimelock);
+          return r(MATCHING, 'i_timelock', state.matchingTimelock);
         default:
           return revert('0x');
       }
     }
     if (to === SET.relay) {
       const c = decodeFunctionData({ abi: RELAY, data });
-      if (c.functionName === 'i_matching') return r(RELAY, 'i_matching', this.relayMatching);
-      if (c.functionName === 'i_timelock') return r(RELAY, 'i_timelock', this.relayTimelock);
-      return r(RELAY, 's_sender', SET.sender);
+      if (c.functionName === 'i_matching') return r(RELAY, 'i_matching', state.relayMatching);
+      if (c.functionName === 'i_timelock') return r(RELAY, 'i_timelock', state.relayTimelock);
+      return r(RELAY, 's_sender', state.relaySender);
     }
     if (to === SET.games) {
       const c = decodeFunctionData({ abi: GAMES, data });
       const id = c.args[0];
-      const g = this.games.get(id);
+      const g = state.games.get(id);
       if (g === undefined) return revert(encodeErrorResult({ abi: GAMES, errorName: 'OspexGames__UnknownGame', args: [id] }));
       switch (c.functionName) {
         case 'getGameStatus':
@@ -523,19 +650,19 @@ export class FakeChain {
       switch (c.functionName) {
         case 'getMarketId': {
           const [gameId, scorer, lineTicks] = c.args;
-          const found = [...this.markets].find(([, m]) => m.gameId === gameId && m.scorer === getAddress(scorer) && m.lineTicks === lineTicks);
+          const found = [...state.markets].find(([, m]) => m.gameId === gameId && m.scorer === getAddress(scorer) && m.lineTicks === lineTicks);
           return r(MARKETS, 'getMarketId', found === undefined ? 0n : found[0]);
         }
         case 'getMarket': {
-          const m = this.markets.get(c.args[0]);
+          const m = state.markets.get(c.args[0]);
           if (m === undefined) return revert(encodeErrorResult({ abi: MARKETS, errorName: 'OspexMarkets__UnknownMarket', args: [c.args[0]] }));
           return r(MARKETS, 'getMarket', { gameId: m.gameId, scorer: m.scorer, lineTicks: m.lineTicks, status: m.status, outcome: m.outcome });
         }
         case 'settleMarket': {
-          const m = this.markets.get(c.args[0]);
+          const m = state.markets.get(c.args[0]);
           if (m === undefined) return revert(encodeErrorResult({ abi: MARKETS, errorName: 'OspexMarkets__UnknownMarket', args: [c.args[0]] }));
           if (m.status === SOURCE.closed) return revert(encodeErrorResult({ abi: MARKETS, errorName: 'OspexMarkets__AlreadySettled', args: [c.args[0]] }));
-          const status = this.games.get(m.gameId)?.status ?? 0;
+          const status = state.games.get(m.gameId)?.status ?? 0;
           if (status < SOURCE.scored) return revert(encodeErrorResult({ abi: MARKETS, errorName: 'OspexMarkets__GameNotEnded', args: [m.gameId, status] }));
           this.calls.push({ to, fn: 'settleMarket', block });
           return { result: '0x' };
@@ -546,17 +673,17 @@ export class FakeChain {
       const c = decodeFunctionData({ abi: POSITIONS, data });
       switch (c.functionName) {
         case 'getPosition': {
-          const p = this.positions.get(positionKey(c.args[0], c.args[1], c.args[2]));
+          const p = state.positions.get(positionKey(c.args[0], c.args[1], c.args[2]));
           return r(POSITIONS, 'getPosition', p === undefined ? { risk: 0n, profit: 0n, side: 0, claimed: false } : { risk: p.risk, profit: p.profit, side: p.side, claimed: p.claimed });
         }
         case 'claimPosition': {
           const [marketId, side] = c.args;
-          const m = this.markets.get(marketId);
+          const m = state.markets.get(marketId);
           if (m === undefined || m.status !== SOURCE.closed) return revert(encodeErrorResult({ abi: POSITIONS, errorName: 'OspexPositions__NotSettled', args: [marketId] }));
-          const p = from === null ? undefined : this.positions.get(positionKey(marketId, from, side));
+          const p = from === null ? undefined : state.positions.get(positionKey(marketId, from, side));
           if (p?.claimed === true) return revert(encodeErrorResult({ abi: POSITIONS, errorName: 'OspexPositions__AlreadyClaimed' }));
           if (p === undefined || p.risk === 0n || p.payout === 0n) return revert(NO_PAYOUT_SELECTOR);
-          if (this.claimRefusal !== null) return revert(this.claimRefusal);
+          if (state.claimRefusal !== null) return revert(state.claimRefusal);
           return r(POSITIONS, 'claimPosition', p.payout);
         }
       }
@@ -565,11 +692,11 @@ export class FakeChain {
       const c = decodeFunctionData({ abi: COIN, data });
       switch (c.functionName) {
         case 'balanceOf':
-          return r(COIN, 'balanceOf', this.acct(c.args[0]).coin);
+          return r(COIN, 'balanceOf', accountIn(state, c.args[0]).coin);
         case 'allowance':
-          return r(COIN, 'allowance', getAddress(c.args[1]) === SET.positions ? this.acct(c.args[0]).allowance : 0n);
+          return r(COIN, 'allowance', getAddress(c.args[1]) === SET.positions ? accountIn(state, c.args[0]).allowance : 0n);
         case 'decimals':
-          return r(COIN, 'decimals', this.coinDecimals);
+          return r(COIN, 'decimals', state.coinDecimals);
         default:
           return revert('0x');
       }

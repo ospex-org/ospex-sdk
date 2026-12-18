@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 import { decodeFunctionData, getAddress, parseAbi, type Address, type Hex } from 'viem';
 import * as W from '../src/words.js';
 import { STRANGER } from './keys.js';
-import { BETTOR, MAKER, market, PAYOUT, PAYOUT_DEPLOY, payoutMining, payoutSends, SET, tuesday, withPayout, type PayoutWorld } from './payout-world.js';
+import { answerAtLatest, BETTOR, MAKER, market, nextHead, PAYOUT, PAYOUT_DEPLOY, payoutMining, payoutSends, SET, tuesday, withPayout, type PayoutWorld } from './payout-world.js';
 
 /** settleMarket and claimPositionFor as the contracts' sources write them: the only two calls the payout key makes. */
 const SENT_ABI = parseAbi(['function settleMarket(uint256 marketId)', 'function claimPositionFor(uint256 marketId, address account, uint8 side) returns (uint256 payout)']);
@@ -197,9 +197,12 @@ describe('a held debt is not sent again before it is cleared', () => {
       m.outcome = 2;
       pw.fake.fill(1n, PAYOUT_DEPLOY + 2n, MAKER.address, 1, STRANGER.address, 0, { taker: 5_000n });
       pw.fake.held.set(1n, 25_000n);
-      pw.fake.latestAnswers.set(`1:${BETTOR.address.toLowerCase()}:0`, 'unknown');
+      const record = `1:${BETTOR.address.toLowerCase()}:0`;
+      answerAtLatest(pw, record, 'unknown');
       const mine = payoutMining(pw);
       await pw.payout([], { onSleep: mine });
+      nextHead(pw);
+      answerAtLatest(pw, record, 'unknown');
       await pw.payout([], { onSleep: mine });
       const id = `claim-1-${BETTOR.address}-A`;
       assert.ok((await pw.readState()).held[id] !== undefined);
@@ -207,7 +210,7 @@ describe('a held debt is not sent again before it is cleared', () => {
       assert.equal(strikes.length, 2);
       assert.ok(strikes[1]!.endsWith('strike 2 of 2'));
       assert.equal(pw.told.filter((t) => t.input.startsWith('[ACTION] Payout stuck: 0.02 USDC owed to')).length, 1);
-      pw.fake.latestAnswers.clear();
+      nextHead(pw);
       for (let pass = 3; pass <= 5; pass++) await pw.payout([], { onSleep: mine });
       assert.equal(decoded(pw).filter((d) => d.args[1] === BETTOR.address).length, 0);
       assert.equal(pw.e.chain.positions.get(`1:${STRANGER.address.toLowerCase()}:0`)?.claimed, true);

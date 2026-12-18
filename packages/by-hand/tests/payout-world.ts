@@ -14,9 +14,10 @@ import { Halt, type Context, type Exec, type HeldLock, type Locker, type Seams }
 import { run } from '../src/main.js';
 import { createState, FILES, newState, type DurableStep, type PayoutState } from '../src/payout-state.js';
 import { BETTOR, example, GAME, MAKER, POL, SET, type Example } from './example.js';
-import { SOURCE, type SentTransaction } from './fake-chain.js';
+import { SOURCE, type ClaimAnswer, type SentTransaction } from './fake-chain.js';
 import { keystoreText } from './keystore-maker.js';
 import { OUTSTANDING, PayoutFake } from './payout-chain.js';
+import { rawSends } from './runs.js';
 import { world, type World } from './world.js';
 
 // made up: the keccak256 of the label beside it; it holds nothing on any chain
@@ -29,6 +30,9 @@ export const PAYOUT_PASSWORD = 'a-made-up-payout-password-for-tests';
 export const TEST_CAP = '2';
 /** The deploy block the payout tests' entry names: 21,521 blocks before the example's final block. */
 export const PAYOUT_DEPLOY = 98_300_000n;
+
+/** The UTC date of every inclusion block the fixture's mining makes: the head starts at 03:05:00 on it, and each block comes seconds after the one before. */
+export const INCLUSION_DAY = '2026-12-02';
 
 /** One sentence given to the tell, with the program and the environment it was given. */
 export interface Told {
@@ -67,6 +71,8 @@ export interface PayoutWorld {
   /** The clock every run starts from and moves: one clock across the runs of a test. */
   clock: { ms: number };
   locks: Set<string>;
+  /** The transaction signatures of every run so far: each begun, and each completed. Numbers only. */
+  signing: { begun: number; completed: number };
   /** Runs `payout <label> --keystores <folder> ...extra`. */
   payout(extra?: readonly string[], options?: RunOptions): Promise<PayoutRun>;
   /** Runs any argv in the payout world's settings. */
@@ -116,6 +122,7 @@ export async function payoutWorld(options: WorldChoice = {}): Promise<PayoutWorl
   const told: Told[] = [];
   const locks = new Set<string>();
   const clock = { ms: Date.UTC(2026, 11, 2, 3, 5, 0) };
+  const signing = { begun: 0, completed: 0 };
   const pw: PayoutWorld = {
     e,
     fake,
@@ -127,6 +134,7 @@ export async function payoutWorld(options: WorldChoice = {}): Promise<PayoutWorl
     tellCode: () => 0,
     clock,
     locks,
+    signing,
     payout: (extra = [], o = {}) => pw.argv(['payout', PAYOUT_LABEL, '--keystores', e.keystores.path, ...extra], o),
     argv: async (argv, o = {}) => {
       const env: Record<string, string | undefined> = {
@@ -139,7 +147,17 @@ export async function payoutWorld(options: WorldChoice = {}): Promise<PayoutWorl
         PATH: '/usr/bin:/bin',
         ...o.env,
       };
-      const w = world({ env, origins: e.origins, typed: [], tty: false, startMs: clock.ms, ...(o.seams === undefined ? {} : { seams: o.seams }), ...(o.onSleep === undefined ? {} : { onSleep: o.onSleep }), ...(o.onStdout === undefined ? {} : { onStdout: o.onStdout }) });
+      const seams: Seams = {
+        ...o.seams,
+        afterTransactionSignature: (serialized) => {
+          signing.completed++;
+          return o.seams?.afterTransactionSignature?.(serialized) ?? serialized;
+        },
+      };
+      const onTrace = (event: string): void => {
+        if (event === 'sign') signing.begun++;
+      };
+      const w = world({ env, origins: e.origins, typed: [], tty: false, startMs: clock.ms, seams, onTrace, ...(o.onSleep === undefined ? {} : { onSleep: o.onSleep }), ...(o.onStdout === undefined ? {} : { onStdout: o.onStdout }) });
       const exec: Exec = async (file, input, childEnv) => {
         told.push({ file, input, env: childEnv });
         return pw.tellCode(input);
@@ -244,6 +262,33 @@ export function tuesday(pw: PayoutWorld): void {
 
 /** The sends the fake received from the payout key. */
 export const payoutSends = (pw: PayoutWorld): SentTransaction[] => pw.e.chain.sends.filter((s) => s.from === PAYOUT.address);
+
+/** What every run of a world has signed and sent so far, each counted apart from the others. */
+export interface Counts {
+  /** Signatures begun: the command counts one before it signs. */
+  begun: number;
+  /** Signatures completed, whether or not the transaction was then sent. */
+  completed: number;
+  /** Raw sends that reached the node, whatever it answered. */
+  requests: number;
+  /** Transactions the fake chain recorded, whoever signed them. */
+  sends: number;
+}
+
+/** The counts of every run of this world so far. */
+export const countsOf = (pw: PayoutWorld): Counts => ({ ...pw.signing, requests: rawSends(pw.e), sends: pw.e.chain.sends.length });
+
+/** A new latest block, 2 blocks and 4 seconds past the head, with no transaction of the fixture in it: its number. */
+export function nextHead(pw: PayoutWorld): bigint {
+  const chain = pw.e.chain;
+  const top = chain.blocks.get(chain.latest)!;
+  return chain.head(top.number + 2n, top.timestamp + 4n).number;
+}
+
+/** The latest block, and no other, answering a claim's call for this record with `answer`. */
+export function answerAtLatest(pw: PayoutWorld, record: string, answer: ClaimAnswer): void {
+  pw.e.chain.stage(pw.e.chain.latest, (state) => state.claimAnswers.set(record, answer));
+}
 
 /** The code a run stopped by a test ends with: it ends as a stopped process does, with nothing more written or told. */
 export const STOPPED = 2;

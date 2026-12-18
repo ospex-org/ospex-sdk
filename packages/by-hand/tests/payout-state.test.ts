@@ -9,16 +9,17 @@ import { decodeFunctionData } from 'viem';
 import { isSupportedKeystore } from '../src/key.js';
 import { openKey, makeKeystore } from '../src/key.js';
 import { CLOSED, MARKET_STATUS, named, OUTCOME } from '../src/market.js';
-import { flockLocker, spawnExec, stamp, utcDay } from '../src/payout.js';
+import { flockLocker, spawnExec, stamp } from '../src/payout.js';
 import { FILES, readState, type PayoutState } from '../src/payout-state.js';
 import { pol, Protected } from '../src/render.js';
-import { MARKETS_ABI, POSITIONS_ABI } from '../src/set.js';
 import * as W from '../src/words.js';
-import type { SentTransaction } from './fake-chain.js';
+import { FAKE_ABI, type SentTransaction } from './fake-chain.js';
+import { PAYOUT_ABI } from './payout-chain.js';
 import {
   BETTOR,
   finalOf,
   GAME,
+  INCLUSION_DAY,
   miningFinals,
   PAYOUT,
   PAYOUT_LABEL,
@@ -91,7 +92,7 @@ async function startWouldRead(pw: PayoutWorld): Promise<PayoutState> {
 
 /** The call a send made, decoded by the contract it went to: its function and arguments. */
 function callOf(sent: SentTransaction): { fn: string; args: readonly unknown[] } {
-  const c = sent.to === SET.markets ? decodeFunctionData({ abi: MARKETS_ABI, data: sent.input }) : decodeFunctionData({ abi: POSITIONS_ABI, data: sent.input });
+  const c = sent.to === SET.markets ? decodeFunctionData({ abi: FAKE_ABI.MARKETS, data: sent.input }) : decodeFunctionData({ abi: PAYOUT_ABI.POSITIONS, data: sent.input });
   return { fn: c.functionName, args: c.args ?? [] };
 }
 
@@ -146,12 +147,9 @@ async function toTheEnd(pw: PayoutWorld, mining: FinalsMining, start: number, ac
   const state = await pw.readState();
   assert.equal(state.nonce, start + sends.length);
   assert.equal(state.inFlight, null);
-  const byHash = (a: { h: string }, b: { h: string }): number => (a.h < b.h ? -1 : 1);
-  const counted = Object.entries(state.fees).flatMap(([day, fees]) => fees.hashes.map((h) => ({ day, h })));
-  assert.deepEqual(counted.sort(byHash), [settle, claim].map((s) => ({ day: utcDay(finalOf(pw, mining, s.hash).includedAt), h: s.hash })).sort(byHash));
-  for (const fees of Object.values(state.fees)) {
-    assert.equal(BigInt(fees.spent), fees.hashes.reduce((sum, h) => sum + finalOf(pw, mining, h).fee, 0n));
-  }
+  assert.deepEqual(Object.keys(state.fees), [INCLUSION_DAY]);
+  assert.deepEqual([...(state.fees[INCLUSION_DAY]?.hashes ?? [])].sort(), [settle.hash, claim.hash].sort());
+  assert.equal(state.fees[INCLUSION_DAY]?.spent, (BigInt(sends.length) * pw.fake.gasUsed * pw.fake.effectiveGasPrice).toString());
   assert.deepEqual(toldOf(pw, '[ACTION]'), actions);
 
   const record = await readFile(join(pw.state, FILES.record));

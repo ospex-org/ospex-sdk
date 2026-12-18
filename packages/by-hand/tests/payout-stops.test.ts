@@ -175,15 +175,14 @@ describe('the day cap is never passed', () => {
         const mine = payoutMining(pw);
         await pw.payout([], { onSleep: mine, env: { OSPEX_PAYOUT_DAY_CAP: '0.011' } });
         assert.equal(payoutSends(pw).length, 1);
-        const state = await pw.readState();
-        const day = Object.keys(state.fees)[0]!;
+        const fee = (pw.fake.gasUsed * pw.fake.effectiveGasPrice).toString();
+        const first = { spent: fee, hashes: [payoutSends(pw)[0]!.hash] };
+        assert.deepEqual((await pw.readState()).fees, { '2026-12-02': first });
         const top = pw.e.chain.blocks.get(pw.e.chain.latest)!;
         pw.e.chain.final(top.number + 10n, top.timestamp + 86_400n);
         await pw.payout([], { onSleep: mine, env: { OSPEX_PAYOUT_DAY_CAP: '0.011' } });
         assert.equal(payoutSends(pw).length, 2);
-        const after = await pw.readState();
-        assert.equal(after.fees[day]?.spent, state.fees[day]?.spent);
-        assert.equal(Object.keys(after.fees).length, 2);
+        assert.deepEqual((await pw.readState()).fees, { '2026-12-02': first, '2026-12-03': { spent: fee, hashes: [payoutSends(pw)[1]!.hash] } });
       },
       { pol: 10n * POL },
     );
