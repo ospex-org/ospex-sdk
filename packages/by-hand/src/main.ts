@@ -38,6 +38,7 @@ export type Args =
   | { command: 'stop'; label: string; hash: Hex; odds: Odds; keystores: string | undefined }
   | { command: 'settle'; label: string; game: bigint; keystores: string | undefined }
   | { command: 'claim'; label: string; game: bigint; team: 'home' | 'away'; keystores: string | undefined }
+  | { command: 'approve'; label: string; amount: bigint; keystores: string | undefined }
   | PayoutArgs;
 
 const FLAGS: Record<string, readonly string[]> = {
@@ -49,13 +50,14 @@ const FLAGS: Record<string, readonly string[]> = {
   settle: ['game', 'keystores'],
   claim: ['game', 'team', 'keystores'],
   payout: ['keystores', 'show', 'clear', 'init'],
+  approve: ['keystores'],
 };
-const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1 };
+const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1, approve: 2 };
 /**
- * The commands line each command's own argument refusals print: A8 names the first five commands, A10 all seven;
+ * The commands line each command's own argument refusals print: A8 names the first five commands, A10 also names settle, claim and approve;
  * payout's refusals print A10 and then PAYOUT_USAGE.
  */
-const COMMANDS_LINE: Record<string, string> = { setup: W.A8, quote: W.A8, bet: W.A8, record: W.A8, stop: W.A8, settle: W.A10, claim: W.A10, payout: W.A10 };
+const COMMANDS_LINE: Record<string, string> = { setup: W.A8, quote: W.A8, bet: W.A8, record: W.A8, stop: W.A8, settle: W.A10, claim: W.A10, payout: W.A10, approve: W.A10 };
 const BOOLEAN = new Set(['follow', 'show', 'init']);
 /** A debt's id as `payout --clear` takes it, or the word halted. */
 const CLEAR_ID = /^(halted|settle-[0-9]{1,78}|claim-[0-9]{1,78}-0x[0-9a-fA-F]{40}-[AB])$/;
@@ -68,6 +70,19 @@ export function parseStake(text: string): bigint | null {
   const [whole, part = ''] = text.split('.') as [string, string?];
   const units = BigInt(whole) * 1_000_000n + BigInt(part.padEnd(6, '0'));
   return units > 0n && units <= UINT256_MAX ? units : null;
+}
+
+/** USDC's decimal places: an approval's amount has at most this many. */
+const USDC_PLACES = 6;
+/** An approval's amount as typed: digits, and at most USDC_PLACES of them after one point. */
+const APPROVAL_AMOUNT = new RegExp(`^[0-9]+(\\.[0-9]{1,${USDC_PLACES}})?$`);
+
+/** An approval's amount in units, exactly: plain USDC, zero allowed; 'large' above what an approval holds; null otherwise. */
+export function parseAmount(text: string): bigint | 'large' | null {
+  if (!APPROVAL_AMOUNT.test(text)) return null;
+  const [whole, part = ''] = text.split('.') as [string, string?];
+  const units = BigInt(whole) * 10n ** BigInt(USDC_PLACES) + BigInt(part.padEnd(USDC_PLACES, '0'));
+  return units <= UINT256_MAX ? units : 'large';
 }
 
 /** --game: a game's number, above zero and within uint256; or null. */
@@ -130,6 +145,14 @@ export function parseArgs(argv: readonly string[]): Parsed {
   const keystores = text('keystores');
 
   if (command === 'setup') return { ok: true, args: { command, label, keystores } };
+
+  if (command === 'approve') {
+    const amountText = positionals[1];
+    const amount = amountText === undefined ? null : parseAmount(amountText);
+    if (amount === null) return { ok: false, line: W.A11 };
+    if (amount === 'large') return { ok: false, line: W.A12 };
+    return { ok: true, args: { command, label, amount, keystores } };
+  }
 
   if (command === 'payout') {
     const show = flags.get('show') === true;
@@ -274,7 +297,7 @@ let current: RunState | null = null;
 
 /** Whether a command is one that sends a transaction. */
 function isSender(command: Args['command']): command is W.Sender {
-  return command === 'setup' || command === 'settle' || command === 'claim';
+  return command === 'setup' || command === 'settle' || command === 'claim' || command === 'approve';
 }
 
 /** What E1 adds: the record to read, or the transaction to reconcile. */
@@ -329,6 +352,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
       case 'payout': {
         const { payout } = await import('./payout.js');
         return await payout(ctx, args);
+      }
+      case 'approve': {
+        const { approve } = await import('./approve.js');
+        return await approve(ctx, state, args);
       }
     }
   } catch (err) {

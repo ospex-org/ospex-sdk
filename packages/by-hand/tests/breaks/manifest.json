@@ -336,6 +336,67 @@
     "test": "the by-hand commands keep their typed yes > quote, a declined yes: no signature, no post, no send"
    },
    "hooks": []
+  },
+  {
+   "id": "N10",
+   "guard": "An approval names only the verified positions contract and the amount typed: what is sent decodes to that spender and those units.",
+   "tests": [
+    "tests/approve.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/setup.ts",
+     "beforeSha256": "fcc14f1a10fdecf1077d4d135001bbc59ad6a16db2ac14b6ecd2901afaf820ea",
+     "afterSha256": "4fdbe03f7e6aff989b290abca35375827bdc19cbb9dcd86b1e269719c990bb90",
+     "spanBeforeSha256": "fd2d6b42a7826129c4eb8d3a2c0adb611488d200f837d5bb368687763ac34a2a",
+     "spanAfterSha256": "69867d67b6b23d2c8ef33169426332fd36ccc82c75f52d41d3a2d7af2c960587"
+    },
+    {
+     "target": "src/setup.ts",
+     "beforeSha256": "4fdbe03f7e6aff989b290abca35375827bdc19cbb9dcd86b1e269719c990bb90",
+     "afterSha256": "bd3cae4285777beeaaf505b1b04b1a28ae37b629531a175e169aceec0ab511cf",
+     "spanBeforeSha256": "825066af148ff604c8c7a238b464748e29598d0bc5a7896dfc4621b5729b6208",
+     "spanAfterSha256": "731c66f8ec2ab06fb723ba32f2f075625a1eaab8e4eedced4ef3ba0ace058a71"
+    }
+   ],
+   "witness": {
+    "file": "tests/approve.test.ts",
+    "test": "approve > signs the target spender and 1.234567 USDC",
+    "error": "AssertionError",
+    "frame": "tests/approve.test.ts:48"
+   },
+   "acceptance": {
+    "file": "tests/approve.test.ts",
+    "test": "approve > equal allowance signs and sends nothing"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N11",
+   "guard": "Success is said only on a final read of the allowance equal to the amount: a read that differs is not success.",
+   "tests": [
+    "tests/approve.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/setup.ts",
+     "beforeSha256": "fcc14f1a10fdecf1077d4d135001bbc59ad6a16db2ac14b6ecd2901afaf820ea",
+     "afterSha256": "85487f67eb25675c8a75d3db63408ca347da57a5db6dd52aa0caa02172f4f419",
+     "spanBeforeSha256": "13ebe1b9bdc03d829ad03b22459c5531047fc6abee371c8e03747b13f1856c38",
+     "spanAfterSha256": "d6f14309ea0bfda01d0b1f04990ff8a6621b7e691391dffab1c8cb5936523c8e"
+    }
+   ],
+   "witness": {
+    "file": "tests/approve.test.ts",
+    "test": "approve > a different final allowance is not success",
+    "error": "AssertionError",
+    "frame": "tests/approve.test.ts:303"
+   },
+   "acceptance": {
+    "file": "tests/approve.test.ts",
+    "test": "approve > equal allowance signs and sends nothing"
+   },
+   "hooks": []
   }
  ]
 }

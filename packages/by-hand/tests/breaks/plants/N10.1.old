@@ -1,0 +1,1 @@
+  return { to: set.coin, data: encodeFunctionData({ abi: COIN_ABI, functionName: 'approve', args: [set.positions, amount] }) };
