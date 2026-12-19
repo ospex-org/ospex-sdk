@@ -147,24 +147,22 @@ export async function sendOnce(ctx: Context, node: Node, signed: Signed): Promis
   return returned !== null && returned === signed.hash ? 'sent' : 'unclear';
 }
 
+/** The wait between two looks at a transaction, in milliseconds. */
+const LOOK_EVERY = 2000;
+
 /**
  * Waits for the transaction in a final block: the transaction bound to the one sent, its receipt bound to its hash,
  * the inclusion block's hash matching at a height no later than the final header F, the effect read at F, and F's
  * hash read again. A missing receipt, a disagreement or a failed read is read again: it is never a reason to send
- * again. The receipt is read every 2 seconds and the final header every 4. With `until`, a time on the context's
- * clock, it answers 'pending' once that time has come; without it, it waits with no limit. `chain` is how the
- * transaction must show its chain, `required` unless the caller passes otherwise.
+ * again. The receipt is read every 2 seconds and the final header every 4. It ends at the node's deadline, with
+ * DeadlinePassed; for a node with none, it waits with no limit. `chain` is how the transaction must show its chain,
+ * `required` unless the caller passes otherwise.
  */
-export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>): Promise<Final<T>>;
-export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>, until: number, chain?: ChainIdShown): Promise<Final<T> | 'pending'>;
-export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>, until?: number, chain: ChainIdShown = 'required'): Promise<Final<T> | 'pending'> {
+export async function waitForFinal<T>(ctx: Context, node: Node, hash: Hex, fixed: Fixed, effectAt: (at: { hash: Hex }) => Promise<T>, chain: ChainIdShown = 'required'): Promise<Final<T>> {
   let final: Block | null = null;
   let tick = 0;
   for (;; tick++) {
-    if (tick > 0) {
-      if (until !== undefined && ctx.now() >= until) return 'pending';
-      await pause(ctx, 2000);
-    }
+    if (tick > 0) await pause(ctx, node.within(LOOK_EVERY));
     try {
       const receipt = await node.receipt(hash);
       if (receipt === null || receipt.transactionHash !== hash) continue;

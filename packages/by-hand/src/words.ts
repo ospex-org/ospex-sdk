@@ -314,7 +314,7 @@ export const KNOWN_CODES: ReadonlySet<string> = new Set([
 
 // ── The payout command ──────────────────────────────────────────────────
 
-/** The payout command's record lines, R1 to R20: one line in its record for each event, beginning with the UTC time. */
+/** The payout command's record lines, R1 to R21: one line in its record for each event, beginning with the UTC time. */
 export const PAYOUT_RECORD = {
   R1: (time: string, m: string, g: string, hash: string, n: string, cost: string): string => `${time} settle market ${m} (game ${g}): sent ${hash}, nonce ${n}, at most ${cost} POL`,
   R2: (time: string, m: string, g: string, b: string, status: string, outcome: string, fee: string): string =>
@@ -327,7 +327,7 @@ export const PAYOUT_RECORD = {
   R6: (time: string, id: string, b: string, refusal: string, k: string): string => `${time} ${id}: refused before sending, at block ${b}: ${refusal}; strike ${k} of 2`,
   R7: (time: string, id: string): string => `${time} ${id}: held after its retry; notification pending.`,
   R8: (time: string, id: string): string => `${time} ${id}: cleared by hand`,
-  R9: (time: string, hash: string): string => `${time} transaction ${hash}: not in a final block after 10 minutes; read again at the next pass`,
+  R9: (time: string, hash: string): string => `${time} transaction ${hash}: this pass's ten-minute deadline passed; its final outcome is not yet recorded; read again at the next pass`,
   R10: (time: string, hash: string, n: string): string =>
     `${time} transaction ${hash}: outcome unknown; nonce ${n} and its maximum fee remain reserved; no new transaction is signed.`,
   R11: (time: string, id: string, b: string): string => `${time} ${id}: already paid at block ${b}, not by this program`,
@@ -336,6 +336,7 @@ export const PAYOUT_RECORD = {
   R14: (time: string, sentence: string): string => `${time} told the operator: ${sentence}`,
   R15: (time: string, code: string): string => `${time} could not tell the operator: the tell program ended with ${code}; tried again at the next pass`,
   R16: (time: string, method: string): string => `${time} the node did not answer ${method}; the pass sent nothing more`,
+  R21: (time: string): string => `${time} this pass's ten-minute deadline passed; no transaction is now in flight; the pass sent nothing more`,
   R17: (time: string, m: string, total: string, b: string, records: string): string =>
     `${time} market ${m}: unpaid total ${total} USDC; payout coverage incomplete at final block ${b}; known unresolved records ${records}.`,
   R18: (time: string, address: string, b: string): string => `${time} made: settlement wallet ${address}, nonce 0, at final block ${b}`,

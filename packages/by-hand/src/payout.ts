@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { decodeFunctionResult, getAddress, type Address, type Hex } from 'viem';
-import { isRevert, NodeSilent, Unexpected, type At, type Block, type Node } from './chain.js';
+import { DeadlinePassed, isRevert, NodeSilent, Unexpected, type At, type Block, type Node } from './chain.js';
 import { transfersOut } from './calls.js';
 import { Halt, type Context, type Exec, type HeldLock, type Locker } from './context.js';
 import { readIdentity } from './game.js';
@@ -35,7 +35,7 @@ import * as W from './words.js';
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
 const DAY_MS = 24 * 60 * MINUTE_MS;
-/** How long a pass waits for its transaction in a final block before it ends and reads it again at the next pass. */
+/** How long a pass has for all that it reads and waits for, from its first final header on. The next pass has its own. */
 export const FINAL_WAIT = 10 * MINUTE_MS;
 /**
  * How a transaction of this command, read back by its hash, must show its chain: 137 or no chain id. Every hash it
@@ -231,6 +231,8 @@ interface Opened {
 /** One run of the payout command against its state folder: the state, the record and the protected values. */
 class Run {
   lines: string[] = [];
+  /** The hash of the transaction in flight that this pass has begun to read for. */
+  looked: string | null = null;
 
   constructor(
     readonly ctx: Context,
@@ -546,32 +548,42 @@ async function settleFinal(run: Run, node: Node, set: BettingSet, f: InFlight, f
 
 /**
  * The transaction in flight, read first. A nonce at F past it with no receipt is a foreign transaction: the
- * halt. Otherwise the wait for it in a final block, up to FINAL_WAIT: its final outcome, or one more unresolved look,
- * R9 or R10, and P3 at the second.
+ * halt. Otherwise the wait for it in a final block, and its final outcome.
  */
 async function resolveInFlight(run: Run, node: Node, set: BettingSet, snap: Snapshot): Promise<Step> {
   const f = run.state.inFlight as InFlight;
   const key = getAddress(run.state.key);
+  beginLook(run, node, f);
   const receipt = await node.receipt(f.hash as Hex);
   if ((receipt === null || receipt.blockNumber > snap.block.number) && snap.reads.nonce > BigInt(f.nonce)) {
     const h = halt(run, run.state, PART.foreign(String(f.nonce)), snap.owed);
     await run.commit(h.state, h.lines);
     return 'stop';
   }
-  const final = await waitForFinal(run.ctx, node, f.hash as Hex, fixedOf(f, key), effectAt(node, set, f), run.ctx.now() + FINAL_WAIT, READ_BACK_CHAIN);
-  if (final !== 'pending') return settleFinal(run, node, set, f, final, snap.owed);
-  await unresolved(run, node, f);
-  return 'stop';
+  const final = await waitForFinal(run.ctx, node, f.hash as Hex, fixedOf(f, key), effectAt(node, set, f), READ_BACK_CHAIN);
+  return settleFinal(run, node, set, f, final, snap.owed);
 }
 
-/** One more unresolved look at the transaction in flight: R9 when the node knows it, R10 when it does not; P3 at the second. */
-async function unresolved(run: Run, node: Node, f: InFlight): Promise<void> {
-  const known = (await node.transaction(f.hash as Hex)) !== null;
-  const looks = f.looks + 1;
+/** The pass begins to read for the transaction in flight, unless its deadline has come. */
+function beginLook(run: Run, node: Node, f: InFlight): void {
+  node.checkDeadline();
+  run.looked = f.hash;
+}
+
+/**
+ * The end of a pass at its deadline, with no read: R21 when no transaction is in flight. Otherwise R9, the transaction
+ * kept as it is, with one more unresolved look when the pass had begun to read for it, and P3 at the second.
+ */
+async function expired(run: Run): Promise<void> {
+  const f = run.state.inFlight;
+  if (f === null) {
+    await run.commit(run.state, [R.R21(run.time())]);
+    return;
+  }
+  const looks = run.looked === f.hash ? f.looks + 1 : f.looks;
   let next: PayoutState = { ...run.state, inFlight: { ...f, looks } };
   if (looks >= 2) next = queue(next, `P3:${f.hash}`, 'P3', P.P3(f.hash, whatOf(f), stamp(f.time), String(f.nonce)));
-  const time = run.time();
-  await run.commit(next, [known ? R.R9(time, f.hash) : R.R10(time, f.hash, String(f.nonce))]);
+  await run.commit(next, [R.R9(run.time(), f.hash)]);
 }
 
 /** A stop that holds while its condition does: its notification queued once and R12 when it begins. */
@@ -668,6 +680,7 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
   const funded = ended(run, run.state, 'P4', PART.holdsPol(pol(balance)), lines);
   if (funded !== run.state) await run.commit(funded, lines);
 
+  node.checkDeadline();
   const signed = await signChecked(run.ctx, key, fixed, debt.call);
   if (signed === null) {
     const h = halt(run, run.state, PART.signed, snap.owed);
@@ -698,25 +711,25 @@ async function sendDebt(run: Run, node: Node, set: BettingSet, key: Unlocked, de
   await run.commit({ ...run.state, inFlight: f });
 
   if ((await sendOnce(run.ctx, node, signed)) !== 'sent') {
+    node.checkDeadline();
     await run.commit({ ...run.state, inFlight: { ...f, looks: 1 } }, [R.R10(run.time(), f.hash, String(f.nonce))]);
     return 'stop';
   }
   await run.record(sentLine(f));
-  const final = await waitForFinal(run.ctx, node, signed.hash, fixed, effectAt(node, set, f), run.ctx.now() + FINAL_WAIT, READ_BACK_CHAIN);
-  if (final === 'pending') {
-    await unresolved(run, node, f);
-    return 'stop';
-  }
+  beginLook(run, node, f);
+  const final = await waitForFinal(run.ctx, node, signed.hash, fixed, effectAt(node, set, f), READ_BACK_CHAIN);
   return settleFinal(run, node, set, f, final, snap.owed);
 }
 
 /**
  * One step at a time, each at a new final block: the reads, the findings, the transaction in flight, the stops,
- * the census's notifications, and the next debt, until none is left or a stop ends the pass.
+ * the census's notifications, and the next debt, until none is left or a stop ends the pass. Its reads share one
+ * deadline, FINAL_WAIT after the pass asks for its first final header.
  */
 async function sendAll(run: Run, opened: Opened, key: Unlocked): Promise<void> {
-  const { node, set } = opened;
+  const { set } = opened;
   const tried = new Set<string>();
+  const node = opened.node.endingAt(run.ctx.now() + FINAL_WAIT);
   for (;;) {
     const snap = await anchor(run, node, set);
     const lines: string[] = [];
@@ -968,7 +981,10 @@ async function locked(ctx: Context, settings: PayoutSettings, args: PayoutArgs):
   }
 }
 
-/** The chain's part of a run: the set, the key, and the pass or --show; a silent node is R16, and P8 at its second pass. */
+/**
+ * The chain's part of a run: the set, the key, and the pass or --show; a silent node is R16, and P8 at its second pass;
+ * a pass at its deadline ends with R9 or R21.
+ */
 async function chainPart(run: Run, args: PayoutArgs): Promise<number> {
   try {
     let opened: Opened;
@@ -996,6 +1012,10 @@ async function chainPart(run: Run, args: PayoutArgs): Promise<number> {
     await sendAll(run, opened, unlocked.key);
     return 0;
   } catch (err) {
+    if (err instanceof DeadlinePassed) {
+      await expired(run);
+      return 0;
+    }
     if (!(err instanceof NodeSilent)) throw err;
     const count = run.state.silent.count + 1;
     let next: PayoutState = { ...run.state, silent: { count, method: err.method } };

@@ -24,6 +24,19 @@ export class NodeSilent {
   constructor(readonly method: string) {}
 }
 
+/** The node's deadline came before its answer. It says nothing of the node or of the chain. */
+export class DeadlinePassed {}
+
+/** The deadline of a node that has none, as a time on the context's clock. */
+const NO_DEADLINE = Infinity;
+
+/** `ms`, or what is left until `until` when that is less; DeadlinePassed when nothing is left. */
+function within(ctx: Context, ms: number, until: number): number {
+  const left = until - ctx.now();
+  if (left <= 0) throw new DeadlinePassed();
+  return Math.min(ms, left);
+}
+
 /** Something the tool does not expect: printed as E1, never with its details. */
 export class Unexpected {
   constructor(readonly what: string) {}
@@ -197,9 +210,11 @@ type RawAnswer = { result?: unknown; error?: { code?: unknown; message?: unknown
 export class Node {
   private readonly client: PublicClient;
 
+  /** With `until`, a time on the context's clock, every read ends by it or throws DeadlinePassed. */
   constructor(
     private readonly ctx: Context,
-    url: string,
+    private readonly url: string,
+    private readonly until = NO_DEADLINE,
   ) {
     this.client = createPublicClient({
       transport: http(url, {
@@ -213,18 +228,39 @@ export class Node {
     }) as PublicClient;
   }
 
-  /** One physical request: its raw answer, or null when none came. */
-  private async once(method: string, params: unknown[]): Promise<RawAnswer | null> {
+  /** This node with a deadline: every read of the one returned ends by `until`. */
+  endingAt(until: number): Node {
+    return new Node(this.ctx, this.url, until);
+  }
+
+  /** `ms`, or what is left until the node's deadline when that is less; DeadlinePassed when nothing is left. */
+  within(ms: number): number {
+    return within(this.ctx, ms, this.until);
+  }
+
+  /** Throws DeadlinePassed at the node's deadline and after it. */
+  checkDeadline(): void {
+    this.within(0);
+  }
+
+  /**
+   * One physical request: its raw answer, or null when none came. None is made at `until` or after it, one under way
+   * is aborted there, and an answer that comes then is dropped: each is DeadlinePassed.
+   */
+  private async once(method: string, params: unknown[], until = this.until): Promise<RawAnswer | null> {
     checkInterrupt(this.ctx);
-    const signal = AbortSignal.any([this.ctx.signal, AbortSignal.timeout(this.ctx.timeoutMs)]);
+    const limit = within(this.ctx, this.ctx.timeoutMs, until);
+    const timeout = AbortSignal.timeout(limit);
+    const signal = AbortSignal.any([this.ctx.signal, timeout]);
+    let answer: unknown;
     try {
-      const answer = (await this.client.request({ method, params } as never, { retryCount: 0, signal })) as unknown;
-      return asRecord(answer) ?? null;
+      answer = await this.client.request({ method, params } as never, { retryCount: 0, signal });
     } catch {
       // The transport's error names the node's address: dropped here, whole.
       checkInterrupt(this.ctx);
-      return null;
     }
+    if (this.ctx.now() >= until || (timeout.aborted && limit < this.ctx.timeoutMs)) throw new DeadlinePassed();
+    return asRecord(answer) ?? null;
   }
 
   /**
@@ -336,10 +372,11 @@ export class Node {
 
   /**
    * The one send: exactly one physical eth_sendRawTransaction, never repeated. Its answer is the returned hash, or
-   * null for an error, a lost answer or a malformed one.
+   * null for an error, a lost answer or a malformed one. The node's deadline does not reach it: a transaction signed
+   * before the deadline is sent.
    */
   async sendRaw(serialized: Hex): Promise<Hex | null> {
-    const answer = await this.once('eth_sendRawTransaction', [serialized]);
+    const answer = await this.once('eth_sendRawTransaction', [serialized], NO_DEADLINE);
     if (answer === null || (answer.error !== undefined && answer.error !== null)) return null;
     return hash(answer.result) ?? null;
   }

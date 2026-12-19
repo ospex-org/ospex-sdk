@@ -36,8 +36,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "53da3a481b4660680fb66ff2d8a112813d9ca0244aabc5024612803f1a9c0378",
-     "afterSha256": "2fddf312842226c3d91db49146c0324c34123d64c59b884c939a7a340423771a",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "b1c546e35e202fd206ef28b39714e1f763dbaf684ab038a252bc99e689093714",
      "spanBeforeSha256": "11a30de7ea6c0a86850e131ba7d1da65761717496c6b159c3306e456c6b4efb7",
      "spanAfterSha256": "a6db24a5c6ec84662135de74d1d80a2d9958619b5c974a90dc5ea272e8423a04"
     }
@@ -63,8 +63,8 @@
    "sites": [
     {
      "target": "src/transaction.ts",
-     "beforeSha256": "0e14ef75d5e33f366f2047bc94230aa2857390feb5a0db138417b390f29b2036",
-     "afterSha256": "f952dedc3df0459a191bab330c3a86e7bdbeb0e1ccff36814ea32956bd7c3411",
+     "beforeSha256": "95df71c35dbcb8886d145b24d84b69e2093d52ce69763473e95a02710aa538b6",
+     "afterSha256": "2d51903aa05b5153ccf6f37e63ea8c0e2268a6d3897efa1b0093883de652f6cd",
      "spanBeforeSha256": "f76bf9a7604b15867ebeb91f3a3c552f6515196a7cc2a4aa3584b73af15d8d74",
      "spanAfterSha256": "ad6d3a783350f79c4e180b04a83619b2aef27c1f4d427d9efe17a05b0300f2b4"
     }
@@ -171,8 +171,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "53da3a481b4660680fb66ff2d8a112813d9ca0244aabc5024612803f1a9c0378",
-     "afterSha256": "ae336bb212600767af2ef072fe85ebb749debf557d99ccb2704f35eba33b7f89",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "6550b92e10267786ce37562aec27734f441d32e58563368e021ac0f23bbdc509",
      "spanBeforeSha256": "c6ec834d1415323053ed0a303095cf07cabefe7e2bfb001a2ed566ccaedd6009",
      "spanAfterSha256": "cd3ee53010a2c2e950e0ee3ff4190ef2c585ce47951ddd096ebae9d13e6ec285"
     }
@@ -198,8 +198,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "53da3a481b4660680fb66ff2d8a112813d9ca0244aabc5024612803f1a9c0378",
-     "afterSha256": "607c8936801d8aad1966b28b45cee1e7d28a94fa18a8c449053e3a8a48f9ec36",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "88d83784431ecd167816ad0e3681368ad95c619f27278669fbb56f560b61dc21",
      "spanBeforeSha256": "fa46f9c52c02fa1fc347842c6333e52ae3fd393bd7d4fdcc3e59ce71e40152e0",
      "spanAfterSha256": "ac0e040a1fe09b020ebb380452354e79f0f52fec9ff4243e1ffb42314485a1d6"
     }
@@ -225,8 +225,8 @@
    "sites": [
     {
      "target": "src/transaction.ts",
-     "beforeSha256": "0e14ef75d5e33f366f2047bc94230aa2857390feb5a0db138417b390f29b2036",
-     "afterSha256": "debf283fac67c55ab9baefaf4db8e3ddf7514a286dba761fa8ddf061475d3739",
+     "beforeSha256": "95df71c35dbcb8886d145b24d84b69e2093d52ce69763473e95a02710aa538b6",
+     "afterSha256": "0eae1fd3e5076cd5a80a11dfb25461466672bd59567b4b5443afe082a1c346bc",
      "spanBeforeSha256": "4460f6b3e7474ea360d5c08fa9a556c13eec84f51343c614e464d4f64eb4e501",
      "spanAfterSha256": "bb0413ed4c0e2fc98799a80940ed72e7b1071d9ef4336ef6e214c8f476430be5"
     }
@@ -252,8 +252,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "53da3a481b4660680fb66ff2d8a112813d9ca0244aabc5024612803f1a9c0378",
-     "afterSha256": "071d082904a4177df1f5d5e031fbac728a73b92627d1ef3d8bc6d9e3fa5110e2",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "72574b8abddca914d99a9df2b430724b5d7c2be07723fa654e1a05cb9f9819cf",
      "spanBeforeSha256": "146c5444a8667580e844f1faa3d2ac86a9b17c470a11df295551ec9e9028a3ac",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -271,7 +271,7 @@
    "hooks": [
     {
      "error": "AssertionError",
-     "frame": "tests/payout-world.ts:189",
+     "frame": "tests/payout-world.ts:195",
      "diagnostic": "[0-9]+ sends of one sender were in flight at once"
     }
    ]
@@ -285,8 +285,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "53da3a481b4660680fb66ff2d8a112813d9ca0244aabc5024612803f1a9c0378",
-     "afterSha256": "fe4f6db0b589352d7b947788a68b5fd34dc3b4212c7fa7c10fd2016c4264bd05",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "f68611dcc8a7714b33bf732939fadcd6a293c2a22750f27d40ddf962de33dd1f",
      "spanBeforeSha256": "d4672912f22940e2b388d0727f94025de031f8e3991730966f4fcb3e2e6254ac",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -312,8 +312,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "53da3a481b4660680fb66ff2d8a112813d9ca0244aabc5024612803f1a9c0378",
-     "afterSha256": "1bad6ef79fac68c9b13c778e05bf1f4909fcc59dc874ceef8b615aef2139dbc5",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "6ddcc63949896e709ee84c053fe04996437aa29cc3158757a41f4501fc316c99",
      "spanBeforeSha256": "92fc4011cde02c1bf51e79fac1b108744b20ce9b6d41427e53b8e81b1b073bdf",
      "spanAfterSha256": "a989f8b5b5d218b27210cb8a8948313dda692e5de53a2f24f3d4bdfad4c279d7"
     }
@@ -366,8 +366,8 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "53da3a481b4660680fb66ff2d8a112813d9ca0244aabc5024612803f1a9c0378",
-     "afterSha256": "324bf03e2d1ef5b2acf8d26c3f378ada645e637518dc8bcfa4be2725fb9ce734",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "511c2640121e6beb061933136620fb99fafed55525b13ae7810b63708b6662f0",
      "spanBeforeSha256": "1850e283becd1f3c2aaea64bec8967494538cae7fa96dd28f72d34d73c76bb91",
      "spanAfterSha256": "81ef61e70d1b5bde88c6137f74c96648da2833ffb1a534e0f65da5e91c990cd1"
     }
@@ -393,15 +393,15 @@
    "sites": [
     {
      "target": "src/payout.ts",
-     "beforeSha256": "53da3a481b4660680fb66ff2d8a112813d9ca0244aabc5024612803f1a9c0378",
-     "afterSha256": "5bc31595ce774d99bb5d52c9d2037a8fdf800e32b690c598366e77780567f752",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "393d946ee9621fa3bcb68bb0df251a422f93a5889450054ab00f1d7cc6cb9511",
      "spanBeforeSha256": "f6d3643b79e4b7839fbb05aa437a13cf2e5626c8935ef241241950f48a4e6adc",
      "spanAfterSha256": "6c4554b0de250cefaa270678ef9d6b324c6b8b104333817b2c02f584c9e5785f"
     },
     {
      "target": "src/payout.ts",
-     "beforeSha256": "5bc31595ce774d99bb5d52c9d2037a8fdf800e32b690c598366e77780567f752",
-     "afterSha256": "95b9da2d262aff3b6f6d6dbf367479e85d2083c666c8abd1e1d3f405fdd186b7",
+     "beforeSha256": "393d946ee9621fa3bcb68bb0df251a422f93a5889450054ab00f1d7cc6cb9511",
+     "afterSha256": "1880b319dab807ef9e2da281b7fdb40a48f0b25b60d5ef5fc876370e8a7cfd45",
      "spanBeforeSha256": "efb675e89b8d033e779cb671f68bf1f989053ecffbb1e5d506e2427b3337a18b",
      "spanAfterSha256": "4099a7c60603088b73fb3064304f26ec679e66975e15dd583673e0f0b4f46191"
     }
@@ -476,6 +476,33 @@
    "acceptance": {
     "file": "tests/approve.test.ts",
     "test": "approve > equal allowance signs and sends nothing"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N12",
+   "guard": "A pass has one deadline: a later transaction's wait spends what is left of it, and never ten minutes of its own.",
+   "tests": [
+    "tests/payout-deadline.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout.ts",
+     "beforeSha256": "13aedbcacab403b8ff17e5c43bb98ad95ede1b468585a24ec327921334c7ff0c",
+     "afterSha256": "362513d2b27a6213172db106a7ebadfc3b45cf013ff82e7d413ba64c49ccd658",
+     "spanBeforeSha256": "2d990055bd267b8944e671b25b23f4a4adf72d7be0446bd9a2545714e2467cb1",
+     "spanAfterSha256": "4f955902135a143e58fd189e442abf82cd0e63593ae1b398c4efb68b00b5c326"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-deadline.test.ts",
+    "test": "one final-read deadline: the waits > census and later anchors share the flight wait",
+    "error": "AssertionError",
+    "frame": "tests/payout-deadline.test.ts:420"
+   },
+   "acceptance": {
+    "file": "tests/payout-deadline.test.ts",
+    "test": "one final-read deadline: the waits > control: census and later anchors share the flight wait, and the same debts finish before the deadline"
    },
    "hooks": []
   }
