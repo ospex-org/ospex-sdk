@@ -1,6 +1,7 @@
 // The fake chain's answers for the payout command, added through its intercept hook: eth_getLogs with each log's
 // block hash, transaction hash, index and removed flag, refused ranges, a nonce at a block, and the contracts' reads
-// the payout command makes, each from the contracts' sources. The ABIs here are the fake's own copies.
+// the payout command makes, each from the contracts' sources and from the state of the block the request names. The
+// ABIs here are the fake's own copies.
 
 import {
   decodeFunctionData,
@@ -18,7 +19,7 @@ import {
   type Address,
   type Hex,
 } from 'viem';
-import { FakeChain, positionKey, SET, SOURCE, type FakeBlock, type FakePosition, type SentTransaction } from './fake-chain.js';
+import { accountIn, FakeChain, NO_BLOCK, positionKey, SET, SOURCE, type ChainState, type ClaimAnswer, type FakeBlock, type FakePosition, type SentTransaction } from './fake-chain.js';
 
 const POSITIONS = parseAbi([
   'function claimPositionFor(uint256 marketId, address account, uint8 side) returns (uint256 payout)',
@@ -76,30 +77,13 @@ export interface FakeLog {
  */
 export const OUTSTANDING = { most: 0 };
 
-/** What a claim's call answers for one record: the contract's rule, or a test's replacement. */
-export type ClaimAnswer = bigint | 'NoPayout' | 'AlreadyClaimed' | 'NotSettled' | 'MarketShort' | 'unknown';
-
-/** The fake's payout additions over one FakeChain. */
+/** The fake's payout additions over one FakeChain, whose fields hold the state they answer from. */
 export class PayoutFake {
   readonly logs: FakeLog[] = [];
-  /** The held total per market: what the positions contract still holds for its claims. */
-  readonly held = new Map<bigint, bigint>();
-  /** A claim's answer per record, `positionKey`, replacing the contract's rule. */
-  readonly claimAnswers = new Map<string, ClaimAnswer>();
-  /** A claim's answer per record when read at a block number rather than a block hash: the latest block's simulation. */
-  readonly latestAnswers = new Map<string, ClaimAnswer>();
-  readonly credit = new Map<string, bigint>();
-  readonly permits = new Map<string, bigint>();
-  /** The accounts holding each role. */
-  readonly roles = new Map<Hex, Set<string>>();
-  /** The relay's sender, read at a block. */
-  relaySender: Address = SET.sender;
   /** Refuses an eth_getLogs range: by default, a range over 2,000 blocks, as a node with that limit does. */
   refuseLogs: (from: bigint, to: bigint, topics: readonly (Hex | null)[]) => boolean = (from, to) => to - from + 1n > 2000n;
   /** Every eth_getLogs request, with its range. */
   readonly logRequests: Array<{ from: bigint; to: bigint; topics: readonly (Hex | null)[] }> = [];
-  /** Each transaction of an account in a block, the payout key's and any a test adds: the nonce at a block counts them. */
-  readonly included: Array<{ from: string; block: bigint }> = [];
   /** A receipt's gas used and effective price, for a test of the fee. */
   gasUsed = 50_000n;
   effectiveGasPrice = 45_500_000_000n;
@@ -108,6 +92,25 @@ export class PayoutFake {
 
   constructor(readonly chain: FakeChain) {
     chain.intercept = (method, params) => this.answer(method, params);
+  }
+
+  get held(): FakeChain['held'] {
+    return this.chain.held;
+  }
+  get claimAnswers(): FakeChain['claimAnswers'] {
+    return this.chain.claimAnswers;
+  }
+  get credit(): FakeChain['credit'] {
+    return this.chain.credit;
+  }
+  get permits(): FakeChain['permits'] {
+    return this.chain.permits;
+  }
+  get roles(): FakeChain['roles'] {
+    return this.chain.roles;
+  }
+  set relaySender(sender: Address) {
+    this.chain.relaySender = sender;
   }
 
   /** A fill's log: the maker on its side and the taker on its side, and their positions with what each claim pays. */
@@ -164,10 +167,9 @@ export class PayoutFake {
     return this.chain.blocks.get(n) ?? this.chain.block(n, 1_765_000_000n + n);
   }
 
-  /** Puts a sent transaction in a block with its receipt, applying a claimPositionFor's effect: the coin to the owner. */
+  /** Puts a sent transaction in a block with its receipt, applying a claimPositionFor's effect from that block on: the coin to the owner. */
   mine(tx: SentTransaction, at: FakeBlock, status: 0 | 1 = 1, extraTransfer: Address | null = null): void {
     this.chain.mine(tx, at, status);
-    this.included.push({ from: tx.from.toLowerCase(), block: at.number });
     const receipt = this.chain.receipts.get(tx.hash) as Record<string, unknown>;
     receipt.gasUsed = toHex(this.gasUsed);
     receipt.effectiveGasPrice = toHex(this.effectiveGasPrice);
@@ -177,36 +179,18 @@ export class PayoutFake {
     const [market, owner, side] = c.args;
     const p = this.chain.positions.get(positionKey(market, owner, side));
     if (p === undefined) return;
-    p.claimed = true;
-    this.chain.accounts.set(owner.toLowerCase(), { ...this.account(owner), coin: this.account(owner).coin + p.payout });
-    this.held.set(market, (this.held.get(market) ?? 0n) - p.payout);
+    this.chain.changeFrom(at.number, (state) => claimed(state, market, owner, side));
     const logs = [transfer(SET.positions, getAddress(owner), p.payout)];
     if (extraTransfer !== null) logs.push(transfer(SET.positions, extraTransfer, 1n));
     receipt.logs = logs;
   }
 
-  /** A transaction this program did not send, from `from` in block `block`: the account's nonce moves past it. */
+  /** A transaction this program did not send, from `from` in block `block`: the account's nonce moves past it from that block on. */
   foreign(from: Address, block: bigint): void {
-    this.included.push({ from: from.toLowerCase(), block });
-    const a = this.account(from);
-    this.chain.accounts.set(from.toLowerCase(), { ...a, nonce: a.nonce + 1n });
-  }
-
-  private account(a: Address) {
-    return this.chain.accounts.get(a.toLowerCase()) ?? { pol: 0n, coin: 0n, allowance: 0n, registered: false, version: 0n, floor: 0n, nonce: 0n };
-  }
-
-  /** The claim's answer for one record, by the contract's rule unless a test replaced it. */
-  claimAnswer(market: bigint, owner: Address, side: number): ClaimAnswer {
-    const replaced = this.claimAnswers.get(positionKey(market, owner, side));
-    if (replaced !== undefined) return replaced;
-    const m = this.chain.markets.get(market);
-    if (m === undefined || m.status !== SOURCE.closed) return 'NotSettled';
-    const p = this.chain.positions.get(positionKey(market, owner, side));
-    if (p?.claimed === true) return 'AlreadyClaimed';
-    if (p === undefined || p.risk === 0n || p.payout === 0n) return 'NoPayout';
-    if ((this.held.get(market) ?? 0n) < p.payout) return 'MarketShort';
-    return p.payout;
+    this.chain.changeFrom(block, (state) => {
+      const a = accountIn(state, from);
+      state.accounts.set(from.toLowerCase(), { ...a, nonce: a.nonce + 1n });
+    });
   }
 
   /** Counts each sender's sends that are not yet in a final block, and keeps the most in OUTSTANDING. */
@@ -233,14 +217,9 @@ export class PayoutFake {
       if (data.slice(0, 10) === toFunctionSelector(POSITIONS[0])) return { result: toHex(this.claimForEstimate) };
       return undefined;
     }
-    if (method === 'eth_getTransactionCount' && typeof params[1] === 'object' && params[1] !== null) {
-      const hash = (params[1] as { blockHash: string }).blockHash.toLowerCase();
-      const b = [...this.chain.blocks.values()].find((x) => x.hash === hash);
-      if (b === undefined) return { error: { code: -32000, message: 'header not found' } };
-      const from = String(params[0]).toLowerCase();
-      return { result: toHex(this.included.filter((x) => x.from === from && x.block <= b.number).length) };
-    }
     if (method !== 'eth_call') return undefined;
+    const state = this.chain.stateNamed(params[1]);
+    if (state === null) return NO_BLOCK;
     const call = params[0] as { to: string; data: Hex; from?: string };
     const to = getAddress(call.to);
     const selector = call.data.slice(0, 10);
@@ -249,31 +228,30 @@ export class PayoutFake {
     const has = (abi: Abi) => abi.some((i) => i.type === 'function' && toFunctionSelector(i) === selector);
     if (to === SET.positions && has(POSITIONS)) {
       const c = decodeFunctionData({ abi: POSITIONS, data: call.data });
-      if (c.functionName === 's_heldTotal') return r(POSITIONS, 's_heldTotal', this.held.get(c.args[0]) ?? 0n);
+      if (c.functionName === 's_heldTotal') return r(POSITIONS, 's_heldTotal', state.held.get(c.args[0]) ?? 0n);
       const [market, owner, side] = c.args as readonly [bigint, Address, number];
-      const byNumber = typeof params[1] === 'string';
-      const answer = (byNumber ? this.latestAnswers.get(positionKey(market, owner, side)) : undefined) ?? this.claimAnswer(market, owner, side);
+      const answer = claimAnswer(state, market, owner, side);
       if (typeof answer === 'bigint') return r(POSITIONS, 'claimPositionFor', answer);
       if (answer === 'unknown') return revert('0xdeadbeef');
       if (answer === 'NotSettled') return revert(encodeErrorResult({ abi: POSITIONS, errorName: 'OspexPositions__NotSettled', args: [market] }));
       if (answer === 'MarketShort') return revert(encodeErrorResult({ abi: POSITIONS, errorName: 'OspexPositions__MarketShort', args: [market, 1n, 0n] }));
       return revert(encodeErrorResult({ abi: POSITIONS, errorName: `OspexPositions__${answer}` }));
     }
-    if (to === SET.markets && has(MARKETS)) return r(MARKETS, 'marketCount', BigInt(this.chain.markets.size));
+    if (to === SET.markets && has(MARKETS)) return r(MARKETS, 'marketCount', BigInt(state.markets.size));
     if (to === SET.coin && has(COIN)) {
       const c = decodeFunctionData({ abi: COIN, data: call.data });
-      return r(COIN, 'nonces', this.permits.get(String(c.args[0]).toLowerCase()) ?? 0n);
+      return r(COIN, 'nonces', state.permits.get(String(c.args[0]).toLowerCase()) ?? 0n);
     }
     if (to === SET.games && has(GAMES)) {
       const c = decodeFunctionData({ abi: GAMES, data: call.data });
-      return r(GAMES, 'getCredit', this.credit.get(String(c.args[0]).toLowerCase()) ?? 0n);
+      return r(GAMES, 'getCredit', state.credit.get(String(c.args[0]).toLowerCase()) ?? 0n);
     }
-    if (to === SET.relay && selector === toFunctionSelector('s_sender()')) return { result: encodeAbiParameters([{ type: 'address' }], [this.relaySender]) };
+    if (to === SET.relay && selector === toFunctionSelector('s_sender()')) return { result: encodeAbiParameters([{ type: 'address' }], [state.relaySender]) };
     if (to === SET.timelock && has(TIMELOCK)) {
       const c = decodeFunctionData({ abi: TIMELOCK, data: call.data });
       if (c.functionName === 'hasRole') {
         const [role, account] = c.args as readonly [Hex, Address];
-        return r(TIMELOCK, 'hasRole', this.roles.get(role)?.has(account.toLowerCase()) === true);
+        return r(TIMELOCK, 'hasRole', state.roles.get(role)?.has(account.toLowerCase()) === true);
       }
       return r(TIMELOCK, c.functionName, ROLE_IDS[c.functionName]);
     }
@@ -301,6 +279,29 @@ export class PayoutFake {
       })),
     };
   }
+}
+
+/** A claim paid in a state: the record claimed, the coin with its owner, and the market's held total less by it. */
+export function claimed(state: ChainState, market: bigint, owner: Address, side: number): void {
+  const p = state.positions.get(positionKey(market, owner, side));
+  if (p === undefined) return;
+  p.claimed = true;
+  const a = accountIn(state, owner);
+  state.accounts.set(owner.toLowerCase(), { ...a, coin: a.coin + p.payout });
+  state.held.set(market, (state.held.get(market) ?? 0n) - p.payout);
+}
+
+/** The claim's answer for one record in a state, by the contract's rule unless a test replaced it. */
+function claimAnswer(state: ChainState, market: bigint, owner: Address, side: number): ClaimAnswer {
+  const replaced = state.claimAnswers.get(positionKey(market, owner, side));
+  if (replaced !== undefined) return replaced;
+  const m = state.markets.get(market);
+  if (m === undefined || m.status !== SOURCE.closed) return 'NotSettled';
+  const p = state.positions.get(positionKey(market, owner, side));
+  if (p?.claimed === true) return 'AlreadyClaimed';
+  if (p === undefined || p.risk === 0n || p.payout === 0n) return 'NoPayout';
+  if ((state.held.get(market) ?? 0n) < p.payout) return 'MarketShort';
+  return p.payout;
 }
 
 /** A Transfer of the coin out of `from`, as a receipt's log. */

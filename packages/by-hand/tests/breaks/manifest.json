@@ -55,6 +55,33 @@
    "hooks": []
   },
   {
+   "id": "N1-3",
+   "guard": "A payout reaches its owner in the final block itself: a claim counts as paid only when that block, read by its hash, shows it claimed.",
+   "tests": [
+    "tests/payout-ground.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/transaction.ts",
+     "beforeSha256": "0e14ef75d5e33f366f2047bc94230aa2857390feb5a0db138417b390f29b2036",
+     "afterSha256": "f952dedc3df0459a191bab330c3a86e7bdbeb0e1ccff36814ea32956bd7c3411",
+     "spanBeforeSha256": "f76bf9a7604b15867ebeb91f3a3c552f6515196a7cc2a4aa3584b73af15d8d74",
+     "spanAfterSha256": "ad6d3a783350f79c4e180b04a83619b2aef27c1f4d427d9efe17a05b0300f2b4"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-ground.test.ts",
+    "test": "payout ground > N1-block final: a claim in flight whose receipt is in a final block that does not show it claimed, while the latest block does: P7, no paid line, and nothing new signed or sent",
+    "error": "AssertionError",
+    "frame": "tests/payout-ground.test.ts:402"
+   },
+   "acceptance": {
+    "file": "tests/payout-ground.test.ts",
+    "test": "payout ground > N1-block control: a claim in flight that its final block shows claimed is resolved once, and the next debt is paid"
+   },
+   "hooks": []
+  },
+  {
    "id": "N2",
    "guard": "No claim is owed for a side with no payout.",
    "tests": [
@@ -181,11 +208,38 @@
     "file": "tests/payout-stops.test.ts",
     "test": "the day cap is never passed > a candidate that crosses the cap only through its reservation is never signed",
     "error": "AssertionError",
-    "frame": "tests/payout-stops.test.ts:198"
+    "frame": "tests/payout-stops.test.ts:197"
    },
    "acceptance": {
     "file": "tests/payout-stops.test.ts",
     "test": "the day cap is never passed > cap 1 POL, base fee 30 gwei, 1 debts: paid fees within the cap, no send that could pass it signed, P5 once"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N5-1",
+   "guard": "No send is signed that the key's POL may not cover: the balance compared with the most possible fee is the latest block's.",
+   "tests": [
+    "tests/payout-ground.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/transaction.ts",
+     "beforeSha256": "0e14ef75d5e33f366f2047bc94230aa2857390feb5a0db138417b390f29b2036",
+     "afterSha256": "debf283fac67c55ab9baefaf4db8e3ddf7514a286dba761fa8ddf061475d3739",
+     "spanBeforeSha256": "4460f6b3e7474ea360d5c08fa9a556c13eec84f51343c614e464d4f64eb4e501",
+     "spanAfterSha256": "bb0413ed4c0e2fc98799a80940ed72e7b1071d9ef4336ef6e214c8f476430be5"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-ground.test.ts",
+    "test": "payout ground > N5-block balance: the key's POL covers the most possible fee at the final block and not at the latest: P4, and nothing signed or sent",
+    "error": "AssertionError",
+    "frame": "tests/payout-ground.test.ts:430"
+   },
+   "acceptance": {
+    "file": "tests/payout-ground.test.ts",
+    "test": "payout ground > N5-block control: the key's POL covers the most possible fee at both blocks: the one claim is signed, sent and paid"
    },
    "hooks": []
   },
@@ -208,7 +262,7 @@
     "file": "tests/payout.test.ts",
     "test": "one send in flight at a time > a dropped send stays unresolved: no second signature or send; included later, it is reconciled and the next debt sent",
     "error": "AssertionError",
-    "frame": "tests/payout.test.ts:275"
+    "frame": "tests/payout.test.ts:279"
    },
    "acceptance": {
     "file": "tests/payout.test.ts",
@@ -217,7 +271,7 @@
    "hooks": [
     {
      "error": "AssertionError",
-     "frame": "tests/payout-world.ts:171",
+     "frame": "tests/payout-world.ts:189",
      "diagnostic": "[0-9]+ sends of one sender were in flight at once"
     }
    ]
@@ -273,6 +327,33 @@
    "acceptance": {
     "file": "tests/payout-stops.test.ts",
     "test": "a stop-side finding stops payouts; a stranger-side finding does not > acceptance: every read clean, the debts are sent; a stop finding gone is P9"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N7-3",
+   "guard": "A stop-side finding stops payouts, read at the final block by its hash: code at the key's address there is a stop, whatever the latest block shows.",
+   "tests": [
+    "tests/payout-ground.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/owed.ts",
+     "beforeSha256": "21fbd336671507fec5169ed2d62d36c858ffb15a577728ea26765eb3e0180195",
+     "afterSha256": "002d1c733d987111a351daafcd610b8445da0b120310dce1c67b56cc9df17f8b",
+     "spanBeforeSha256": "69932f242ea48c9c177cd55b39a2e5ede7fa42f45cfab459e988ed16ff09f4fb",
+     "spanAfterSha256": "22e3c6db3b911a97499a253f6dc884e502f2a2d44be06114d08d8d595da8f7fb"
+    }
+   ],
+   "witness": {
+    "file": "tests/payout-ground.test.ts",
+    "test": "payout ground > N7-block code: code at the key's address at the final block and none at the latest: P6, and nothing signed or sent",
+    "error": "AssertionError",
+    "frame": "tests/payout-ground.test.ts:448"
+   },
+   "acceptance": {
+    "file": "tests/payout-ground.test.ts",
+    "test": "payout ground > N7-block control: no code at the key's address at either block, read at both: the one claim is signed, sent and paid"
    },
    "hooks": []
   },

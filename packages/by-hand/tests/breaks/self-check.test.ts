@@ -317,8 +317,8 @@ function withRow(change: (row: Row) => Row): Row[] {
 }
 
 describe('the manifest and the baseline, as committed', () => {
-  it('acceptance: fourteen rows, their ids the frozen census, no fault, and a baseline line for each', () => {
-    assert.equal(COMMITTED_ROWS.length, 14);
+  it('acceptance: seventeen rows, their ids the frozen census, no fault, and a baseline line for each', () => {
+    assert.equal(COMMITTED_ROWS.length, 17);
     assert.equal(idsSha256(COMMITTED_ROWS.map((row) => row.id)), MANIFEST_IDS_SHA256);
     assert.deepEqual(manifestFaults(COMMITTED_ROWS), []);
     assert.deepEqual(baselineFaults(COMMITTED_BASELINE.lines, COMMITTED_ROWS), []);
@@ -371,7 +371,7 @@ describe('the verdict', () => {
 
   it('acceptance: every row once, valid and equal to its line, and no fault', () => {
     const { totals, ok } = verdict(results, COMMITTED_ROWS, lines, []);
-    assert.deepEqual([ok, totals.observed, totals.missing, totals.extra, totals.differing, totals.invalid], [true, 14, [], [], [], []]);
+    assert.deepEqual([ok, totals.observed, totals.missing, totals.extra, totals.differing, totals.invalid], [true, 17, [], [], [], []]);
   });
 
   it('refused: a row missing, a row twice, a row differing, a row not valid, and a fault of the battery', () => {

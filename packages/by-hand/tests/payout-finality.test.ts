@@ -7,20 +7,23 @@ import { describe, it } from 'node:test';
 import { decodeFunctionData, encodeErrorResult, encodeFunctionData, toFunctionSelector, toHex, type Hex } from 'viem';
 import { Halt, type Seams } from '../src/context.js';
 import { CLOSED, MARKET_STATUS, named, OUTCOME } from '../src/market.js';
-import { stamp, STRIKES_TO_HOLD, utcDay } from '../src/payout.js';
+import { stamp, STRIKES_TO_HOLD } from '../src/payout.js';
 import { FILES, type DurableStep, type PayoutState } from '../src/payout-state.js';
 import { pol, usdc } from '../src/render.js';
 import * as W from '../src/words.js';
-import { FAKE_ABI, type FakeChain, type SentTransaction } from './fake-chain.js';
-import { PAYOUT_ABI } from './payout-chain.js';
+import { FAKE_ABI, type ChainState, type FakeChain, type SentTransaction } from './fake-chain.js';
+import { claimed, PAYOUT_ABI } from './payout-chain.js';
 import { STRANGER } from './keys.js';
 import {
+  answerAtLatest,
   BETTOR,
   finalOf,
   GAME,
+  INCLUSION_DAY,
   MAKER,
   market,
   miningFinals,
+  nextHead,
   PAYOUT_DEPLOY,
   payoutSends,
   SET,
@@ -90,16 +93,14 @@ function callAtHash(method: string, params: unknown[], selector: Hex, to?: strin
 }
 
 /**
- * The read that names why a settle failed in its final block, its call made again from the key at that block: silent,
- * or answering with a refusal the command reads by name. Every other request is answered as before.
+ * The node silent at the read that names why a settle failed in its final block, its call made again from the key at
+ * that block. Every other request is answered as before.
  */
-function namingRead(pw: PayoutWorld, answer: 'silent' | 'named'): void {
+function silentNaming(pw: PayoutWorld): void {
   const inner = pw.e.chain.intercept;
-  const refusal = encodeErrorResult({ abi: FAKE_ABI.MARKETS, errorName: NAMED_REFUSAL, args: [GAME, NOT_ENDED_STATUS] });
   pw.e.chain.intercept = (method, params) => {
     const naming = callAtHash(method, params, SETTLE_SELECTOR) && (params[0] as { from?: string }).from !== undefined;
-    if (!naming) return inner?.(method, params);
-    return answer === 'silent' ? { reply: { drop: true } } : { error: { ...REVERTED, data: refusal } };
+    return naming ? { reply: { drop: true } } : inner?.(method, params);
   };
 }
 
@@ -119,6 +120,23 @@ function twoSettles(pw: PayoutWorld): void {
 function failingSettleOne(pw: PayoutWorld, times: number): FinalsMining {
   let left = times;
   return miningFinals(pw, { status: (tx) => (settled(tx) === 1n && left-- > 0 ? 0 : 1) });
+}
+
+/** Mining that fails settle-1's first send, whose final block, and no other, refuses settle-1's call with a refusal the command reads by name. */
+function failingNamed(pw: PayoutWorld): FinalsMining {
+  const data = encodeErrorResult({ abi: FAKE_ABI.MARKETS, errorName: NAMED_REFUSAL, args: [GAME, NOT_ENDED_STATUS] });
+  const mining = failingSettleOne(pw, 1);
+  let bound = false;
+  return {
+    ...mining,
+    onSleep: (ms) => {
+      mining.onSleep(ms);
+      const first = payoutSends(pw)[0];
+      if (bound || first === undefined) return;
+      bound = true;
+      answeredAt(pw, SETTLE_CALL, finalOf(pw, mining, first.hash).final, { error: { ...REVERTED, data } });
+    },
+  };
 }
 
 /** How the node's answer for a transaction by its hash shows its chain id: absent, null, or another chain's. */
@@ -147,10 +165,10 @@ function readBackChanged(pw: PayoutWorld, change: (tx: SentTransaction) => void,
   });
 }
 
-/** The fees the state counts, as `day hash`, against each send's own inclusion day and fee: each once. */
+/** The fees the state counts: all on the fixture's inclusion day, each send's hash once, and their fees' sum in wei. */
 function assertFeesOnce(pw: PayoutWorld, mining: FinalsMining, state: PayoutState, sends: readonly SentTransaction[]): void {
-  const counted = Object.entries(state.fees).flatMap(([day, fees]) => fees.hashes.map((h) => `${day} ${h}`));
-  assert.deepEqual(counted.sort(), sends.map((s) => `${utcDay(finalOf(pw, mining, s.hash).includedAt)} ${s.hash}`).sort());
+  assert.deepEqual(Object.keys(state.fees), [INCLUSION_DAY]);
+  assert.deepEqual([...(state.fees[INCLUSION_DAY]?.hashes ?? [])].sort(), sends.map((s) => s.hash).sort());
   for (const fees of Object.values(state.fees)) assert.equal(BigInt(fees.spent), fees.hashes.reduce((sum, h) => sum + finalOf(pw, mining, h).fee, 0n));
 }
 
@@ -250,7 +268,7 @@ describe('a transaction that failed in a final block, when the read that names i
   it('red: settle-1 failed in its final block and its naming read silent: resolved once with R5 and the unread refusal, and settle-2 is sent and paid', async () => {
     await withPayout(async (pw) => {
       twoSettles(pw);
-      namingRead(pw, 'silent');
+      silentNaming(pw);
       const start = (await pw.readState()).nonce;
       const mining = failingSettleOne(pw, 1);
       const r = await pw.payout([], { onSleep: mining.onSleep });
@@ -265,9 +283,8 @@ describe('a transaction that failed in a final block, when the read that names i
   it('control: the same with the naming read answering: R5 names the refusal, and settle-2 is sent and paid', async () => {
     await withPayout(async (pw) => {
       twoSettles(pw);
-      namingRead(pw, 'named');
       const start = (await pw.readState()).nonce;
-      const mining = failingSettleOne(pw, 1);
+      const mining = failingNamed(pw);
       const r = await pw.payout([], { onSleep: mining.onSleep });
       assert.equal(r.code, 0, r.screen);
       await assertFailedThenNext(pw, mining, start, NAMED_REFUSAL);
@@ -280,7 +297,7 @@ describe('a transaction that failed in a final block, when the read that names i
     it(`a run stopped after the ${step} of the commit that resolves settle-1, its naming read silent: the next start counts each fee and writes each line once`, async () => {
       await withPayout(async (pw) => {
         twoSettles(pw);
-        namingRead(pw, 'silent');
+        silentNaming(pw);
         const start = (await pw.readState()).nonce;
         const mining = failingSettleOne(pw, 1);
         const r1 = await pw.payout([], { onSleep: mining.onSleep, seams: stopAtNonce(pw, step, start + 1) });
@@ -469,9 +486,9 @@ interface Refused {
   told: (reason: string) => string;
 }
 
-/** Whether a request is an eth_call made at a block named by its number, with this calldata. */
-function callAtNumber(method: string, params: unknown[], data: Hex): boolean {
-  return method === 'eth_call' && typeof params[1] === 'string' && params[1].startsWith(NUMBER_PREFIX) && (params[0] as { data?: string }).data?.toLowerCase() === data.toLowerCase();
+/** Whether a request is an eth_call made at the latest block, named by its number, with this calldata. */
+function callAtLatest(pw: PayoutWorld, method: string, params: unknown[], data: Hex): boolean {
+  return method === 'eth_call' && params[1] === toHex(pw.e.chain.latest) && (params[0] as { data?: string }).data?.toLowerCase() === data.toLowerCase();
 }
 
 /** The block each eth_call of this calldata named, from request `from` on, in order: `number <n>`, or `hash <n>` for a block named by its hash. */
@@ -508,19 +525,18 @@ function claimOwed(pw: PayoutWorld): void {
   m.outcome = SOURCE.home;
 }
 
-/** The bettor's claim owed at the final block, while the latest block refuses it with `refusal`. */
-function claimRefused(pw: PayoutWorld, refusal: (typeof CLAIM_REFUSALS)[number]): Refused {
+/** The bettor's claim owed at the final block and at every other but the latest, which refuses it with `refusal`; `beside` owes more at every block. */
+function claimRefused(pw: PayoutWorld, refusal: (typeof CLAIM_REFUSALS)[number], beside: () => void = () => undefined): Refused {
   claimOwed(pw);
-  pw.fake.latestAnswers.set(BETTOR_CLAIM.key, refusal.answer);
+  beside();
+  answerAtLatest(pw, BETTOR_CLAIM.key, refusal.answer);
   return { id: BETTOR_CLAIM.id, refusal: refusal.name, call: BETTOR_CALL, told: (reason) => W.PAYOUT_TELL.P2(usdc(CLAIM.payout), BETTOR.address, String(CLAIM.market), gameOf(pw), reason, BETTOR_CLAIM.id) };
 }
 
-/** Settle-1 owed at the final block, market 1 open on a scored game, while exactly the latest block's settle answers AlreadySettled. */
+/** Settle-1 owed at the final block, market 1 open on a scored game, while exactly the latest block shows it closed and its settle answers AlreadySettled. */
 function settleRefused(pw: PayoutWorld): Refused {
   market(pw, CLAIM.market);
-  const inner = pw.e.chain.intercept;
-  const refusal = encodeErrorResult({ abi: FAKE_ABI.MARKETS, errorName: ALREADY_SETTLED, args: [CLAIM.market] });
-  pw.e.chain.intercept = (method, params) => (callAtNumber(method, params, SETTLE_CALL) ? { error: { ...REVERTED, data: refusal } } : inner?.(method, params));
+  pw.e.chain.stage(pw.e.chain.latest, settleMarketOne);
   return { id: SETTLE_ID, refusal: ALREADY_SETTLED, call: SETTLE_CALL, told: (reason) => W.PAYOUT_TELL.P1(String(CLAIM.market), gameOf(pw), reason) };
 }
 
@@ -530,41 +546,32 @@ const REFUSED: ReadonlyArray<readonly [string, (pw: PayoutWorld) => Refused]> = 
   ['settle-1 open on a scored game at the final block, the latest block answering AlreadySettled', settleRefused],
 ];
 
-/** The bettor's claim made by its owner, as the contract leaves it: the record claimed and the market's unpaid total paid out. */
-function ownerClaims(pw: PayoutWorld): void {
-  const position = pw.e.chain.positions.get(BETTOR_CLAIM.key);
-  assert.ok(position !== undefined);
-  position.claimed = true;
-  pw.fake.held.set(CLAIM.market, 0n);
-}
-
-/** At the latest block's call of the debt, once and before it is answered: finality set to block `to`, then `change`. */
-function atLatestCheck(pw: PayoutWorld, call: Hex, to: bigint, change: () => void): void {
+/** At the latest block's call of the debt, once and before it is answered: finality set to block `to`. */
+function atLatestCheck(pw: PayoutWorld, call: Hex, to: bigint): void {
   const inner = pw.e.chain.intercept;
   let done = false;
   pw.e.chain.intercept = (method, params) => {
-    if (!done && callAtNumber(method, params, call)) {
+    if (!done && callAtLatest(pw, method, params, call)) {
       done = true;
       const census = pw.e.chain.blocks.get(pw.e.chain.finalized);
       assert.ok(census !== undefined);
       pw.e.chain.final(to, census.timestamp + (to - census.number) * BLOCK_SECONDS);
-      change();
     }
     return inner?.(method, params);
   };
 }
 
-/** Market 1 settled to the home side, as the markets contract leaves it. */
-function settleMarketOne(pw: PayoutWorld): void {
-  const m = pw.e.chain.markets.get(CLAIM.market);
+/** Market 1 settled to the home side in a state, as the markets contract leaves it. */
+function settleMarketOne(state: ChainState): void {
+  const m = state.markets.get(CLAIM.market);
   assert.ok(m !== undefined);
   m.status = SOURCE.closed;
   m.outcome = SOURCE.home;
 }
 
-/** Game 431 with a status other than Scored. */
-function notEnded(pw: PayoutWorld): void {
-  const g = pw.e.chain.games.get(GAME);
+/** Game 431 with a status other than Scored in a state. */
+function notEnded(state: ChainState): void {
+  const g = state.games.get(GAME);
   assert.ok(g !== undefined);
   g.status = NOT_ENDED_STATUS;
 }
@@ -592,19 +599,30 @@ async function assertStruckAtFresh(pw: PayoutWorld, refused: Refused, fresh: big
 /** A fake node's answer to one request: a result, an error, or a reply such as none. */
 type Answer = NonNullable<ReturnType<NonNullable<FakeChain['intercept']>>>;
 
+/** The debt's call at block `number`, under either name for it, answered with `answer`; at every other block as before. */
+function answeredAt(pw: PayoutWorld, call: Hex, number: bigint, answer: Answer): void {
+  const inner = pw.e.chain.intercept;
+  pw.e.chain.intercept = (method, params) => {
+    const at = params[1];
+    const named = typeof at === 'object' && at !== null ? (at as { blockHash?: string }).blockHash === pw.e.chain.blocks.get(number)?.hash : at === toHex(number);
+    const asked = method === 'eth_call' && (params[0] as { data?: string }).data?.toLowerCase() === call.toLowerCase();
+    return named && asked ? answer : inner?.(method, params);
+  };
+}
+
 /**
- * The debt's call at a block named by its hash, answered with `answer` when no other eth_call came between it and the
+ * The node silent at the debt's call at a block named by its hash, when no other eth_call came between it and the
  * latest block's call of it, until `stop` is called: the read made again right after the latest block's refusal.
  * The census's reads are answered as before.
  */
-function rereadAnswered(pw: PayoutWorld, call: Hex, answer: Answer): { stop: () => void } {
+function rereadSilent(pw: PayoutWorld, call: Hex): { stop: () => void } {
   const inner = pw.e.chain.intercept;
   let on = true;
   let checked = false;
   pw.e.chain.intercept = (method, params) => {
     if (method === 'eth_call') {
-      if (callAtNumber(method, params, call)) checked = true;
-      else if (on && checked && callAtHash(method, params, call)) return answer;
+      if (callAtLatest(pw, method, params, call)) checked = true;
+      else if (on && checked && callAtHash(method, params, call)) return { reply: { drop: true } };
       else checked = false;
     }
     return inner?.(method, params);
@@ -695,12 +713,15 @@ describe('a debt the latest block refuses as not owed while a final block still 
 
   it("other debts go on: the bettor's refused claim is struck and held while the stranger's claim is sent and paid once, and only its receipt is counted", async () => {
     await withPayout(async (pw) => {
-      const refusedClaim = claimRefused(pw, NO_PAYOUT);
-      pw.fake.fill(CLAIM.market, STRANGER_CLAIM.block, MAKER.address, SIDES.B, STRANGER.address, SIDES.A, { taker: STRANGER_CLAIM.payout });
-      pw.fake.held.set(CLAIM.market, CLAIM.payout + STRANGER_CLAIM.payout);
+      const refusedClaim = claimRefused(pw, NO_PAYOUT, () => {
+        pw.fake.fill(CLAIM.market, STRANGER_CLAIM.block, MAKER.address, SIDES.B, STRANGER.address, SIDES.A, { taker: STRANGER_CLAIM.payout });
+        pw.fake.held.set(CLAIM.market, CLAIM.payout + STRANGER_CLAIM.payout);
+      });
       const start = (await pw.readState()).nonce;
       const mining = miningFinals(pw);
       const r1 = await pw.payout([], { onSleep: mining.onSleep });
+      nextHead(pw);
+      answerAtLatest(pw, BETTOR_CLAIM.key, NO_PAYOUT.answer);
       const r2 = await pw.payout([], { onSleep: mining.onSleep });
       for (const r of [r1, r2]) assert.equal(r.code, 0, r.screen);
       const lines = await pw.record();
@@ -774,7 +795,7 @@ describe('a debt the latest block refuses as not owed while a final block still 
       const r1 = await pw.payout([], { onSleep: mining.onSleep });
       assert.equal(r1.code, 0, r1.screen);
       assert.equal(r6Count(await pw.record(), refusedClaim.id, refusedClaim.refusal, String(FIRST_STRIKE)), 1, (await pw.record()).join('\n'));
-      pw.fake.latestAnswers.clear();
+      nextHead(pw);
       const r2 = await pw.payout([], { onSleep: mining.onSleep });
       assert.equal(r2.code, 0, r2.screen);
       const lines = await pw.record();
@@ -799,7 +820,8 @@ describe('a debt the latest block refuses as not owed while a final block still 
       const census = pw.e.chain.finalized;
       const latest = pw.e.chain.latest;
       const fresh = census + FINALITY_STEP;
-      atLatestCheck(pw, BETTOR_CALL, fresh, () => ownerClaims(pw));
+      pw.e.chain.changeFrom(fresh, (state) => claimed(state, CLAIM.market, BETTOR.address, SIDES.A));
+      atLatestCheck(pw, BETTOR_CALL, fresh);
       const r = await pw.payout([]);
       assert.equal(r.code, 0, r.screen);
       assert.deepEqual(await pw.record(), []);
@@ -813,7 +835,7 @@ describe('a debt the latest block refuses as not owed while a final block still 
   it('a final reread that fails is never taken as no debt: the pass ends with R16 and no strike; with the node answering, the next pass strikes it', async () => {
     await withPayout(async (pw) => {
       const refusedClaim = claimRefused(pw, NO_PAYOUT);
-      const reread = rereadAnswered(pw, BETTOR_CALL, { reply: { drop: true } });
+      const reread = rereadSilent(pw, BETTOR_CALL);
       const r1 = await pw.payout([]);
       assert.equal(r1.code, 0, r1.screen);
       const first = await pw.record();
@@ -836,7 +858,7 @@ describe('a debt the latest block refuses as not owed while a final block still 
   it("a fresh final block behind the census's proves nothing: the pass ends on the error path with P10, and the debt is neither struck nor skipped quietly", async () => {
     await withPayout(async (pw) => {
       const refusedClaim = claimRefused(pw, NO_PAYOUT);
-      atLatestCheck(pw, BETTOR_CALL, pw.e.chain.finalized - FINALITY_STEP, () => undefined);
+      atLatestCheck(pw, BETTOR_CALL, pw.e.chain.finalized - FINALITY_STEP);
       const r = await pw.payout([]);
       assert.equal(r.code, FAILED, r.screen);
       const lines = await pw.record();
@@ -855,7 +877,8 @@ describe('a debt the latest block refuses as not owed while a final block still 
       market(pw, CLAIM.market);
       const latest = pw.e.chain.latest;
       const fresh = pw.e.chain.finalized + FINALITY_STEP;
-      atLatestCheck(pw, SETTLE_CALL, fresh, () => settleMarketOne(pw));
+      pw.e.chain.changeFrom(fresh, settleMarketOne);
+      atLatestCheck(pw, SETTLE_CALL, fresh);
       const r = await pw.payout([]);
       assert.equal(r.code, 0, r.screen);
       assert.deepEqual(await pw.record(), []);
@@ -872,7 +895,8 @@ describe('a debt the latest block refuses as not owed while a final block still 
       const refusedClaim = claimRefused(pw, NO_PAYOUT);
       const latest = pw.e.chain.latest;
       const fresh = pw.e.chain.finalized + FINALITY_STEP;
-      atLatestCheck(pw, BETTOR_CALL, fresh, () => pw.fake.claimAnswers.set(BETTOR_CLAIM.key, 0n));
+      pw.e.chain.changeFrom(fresh, (state) => state.claimAnswers.set(BETTOR_CLAIM.key, 0n));
+      atLatestCheck(pw, BETTOR_CALL, fresh);
       const r = await pw.payout([]);
       assert.equal(r.code, 0, r.screen);
       const lines = await pw.record();
@@ -892,7 +916,8 @@ describe('a debt the latest block refuses as not owed while a final block still 
       await withPayout(async (pw) => {
         const refusedClaim = claimRefused(pw, NO_PAYOUT);
         const fresh = pw.e.chain.finalized + FINALITY_STEP;
-        atLatestCheck(pw, BETTOR_CALL, fresh, () => pw.fake.claimAnswers.set(BETTOR_CLAIM.key, answer));
+        pw.e.chain.changeFrom(fresh, (state) => state.claimAnswers.set(BETTOR_CLAIM.key, answer));
+        atLatestCheck(pw, BETTOR_CALL, fresh);
         await assertStruckAtFresh(pw, refusedClaim, fresh);
       });
     });
@@ -902,7 +927,8 @@ describe('a debt the latest block refuses as not owed while a final block still 
     await withPayout(async (pw) => {
       const refusedSettle = settleRefused(pw);
       const fresh = pw.e.chain.finalized + FINALITY_STEP;
-      atLatestCheck(pw, SETTLE_CALL, fresh, () => notEnded(pw));
+      pw.e.chain.changeFrom(fresh, notEnded);
+      atLatestCheck(pw, SETTLE_CALL, fresh);
       await assertStruckAtFresh(pw, refusedSettle, fresh);
     });
   });
@@ -910,7 +936,9 @@ describe('a debt the latest block refuses as not owed while a final block still 
   it('claim bytes a final block answers that are not a payout prove nothing: the pass ends on the error path with P10, and the claim is neither struck nor skipped quietly', async () => {
     await withPayout(async (pw) => {
       const refusedClaim = claimRefused(pw, NO_PAYOUT);
-      rereadAnswered(pw, BETTOR_CALL, { result: NOT_A_PAYOUT });
+      const fresh = pw.e.chain.finalized + FINALITY_STEP;
+      atLatestCheck(pw, BETTOR_CALL, fresh);
+      answeredAt(pw, BETTOR_CALL, fresh, { result: NOT_A_PAYOUT });
       const r = await pw.payout([]);
       assert.equal(r.code, FAILED, r.screen);
       const lines = await pw.record();
