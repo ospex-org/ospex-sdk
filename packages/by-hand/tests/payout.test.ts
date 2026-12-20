@@ -237,7 +237,7 @@ describe('one send in flight at a time', () => {
       const r1 = await pw.payout([], { onSleep: mine });
       assert.equal(r1.code, 0, r1.screen);
       assert.equal(payoutSends(pw).length, 1);
-      assert.match(untimed(await pw.record()).at(-1)!, /^transaction 0x[0-9a-f]{64}: not in a final block after 10 minutes; read again at the next pass$/);
+      assert.match(untimed(await pw.record()).at(-1)!, /^transaction 0x[0-9a-f]{64}: this pass's ten-minute deadline passed; its final outcome is not yet recorded; read again at the next pass$/);
       assert.notEqual((await pw.readState()).inFlight, null);
       const r2 = await pw.payout([], { onSleep: mine });
       assert.equal(r2.code, 0, r2.screen);

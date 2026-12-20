@@ -56,6 +56,8 @@ export interface RunOptions {
   onSleep?: (ms: number) => void;
   /** Called on every write to stdout, after it is kept. */
   onStdout?: (text: string) => void;
+  /** Wraps the run's network door: a test holds an answer here. */
+  fetch?: (door: typeof fetch) => typeof fetch;
 }
 
 export interface PayoutWorld {
@@ -70,6 +72,8 @@ export interface PayoutWorld {
   tellCode: (input: string) => number | null;
   /** The clock every run starts from and moves: one clock across the runs of a test. */
   clock: { ms: number };
+  /** The latest run's world, from its start: a test moves the run's own clock here while it runs. */
+  active: World | null;
   locks: Set<string>;
   /** The transaction signatures of every run so far: each begun, and each completed. Numbers only. */
   signing: { begun: number; completed: number };
@@ -133,6 +137,7 @@ export async function payoutWorld(options: WorldChoice = {}): Promise<PayoutWorl
     told,
     tellCode: () => 0,
     clock,
+    active: null,
     locks,
     signing,
     payout: (extra = [], o = {}) => pw.argv(['payout', PAYOUT_LABEL, '--keystores', e.keystores.path, ...extra], o),
@@ -162,7 +167,8 @@ export async function payoutWorld(options: WorldChoice = {}): Promise<PayoutWorl
         told.push({ file, input, env: childEnv });
         return pw.tellCode(input);
       };
-      const ctx: Context = { ...w.ctx, exec, lock: memoryLocker(locks) };
+      const ctx: Context = { ...w.ctx, exec, lock: memoryLocker(locks), fetch: o.fetch?.(w.ctx.fetch) ?? w.ctx.fetch };
+      pw.active = w;
       const code = await run(argv, ctx);
       clock.ms = w.clock.ms;
       return { code, screen: w.screen(), world: w };

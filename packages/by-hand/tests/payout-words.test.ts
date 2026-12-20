@@ -25,7 +25,7 @@ const RECORD: Record<keyof typeof W.PAYOUT_RECORD, Frozen> = {
   R6: { text: '{time} {id}: refused before sending, at block {b}: {refusal}; strike {k} of 2', places: ['time', 'id', 'b', 'refusal', 'k'] },
   R7: { text: '{time} {id}: held after its retry; notification pending.', places: ['time', 'id'] },
   R8: { text: '{time} {id}: cleared by hand', places: ['time', 'id'] },
-  R9: { text: '{time} transaction {hash}: not in a final block after 10 minutes; read again at the next pass', places: ['time', 'hash'] },
+  R9: { text: "{time} transaction {hash}: this pass's ten-minute deadline passed; its final outcome is not yet recorded; read again at the next pass", places: ['time', 'hash'] },
   R10: { text: '{time} transaction {hash}: outcome unknown; nonce {n} and its maximum fee remain reserved; no new transaction is signed.', places: ['time', 'hash', 'n'] },
   R11: { text: '{time} {id}: already paid at block {b}, not by this program', places: ['time', 'id', 'b'] },
   R12: { text: '{time} stopped: {cause}', places: ['time', 'cause'] },
@@ -33,6 +33,7 @@ const RECORD: Record<keyof typeof W.PAYOUT_RECORD, Frozen> = {
   R14: { text: '{time} told the operator: {sentence id}', places: ['time', 'sentence id'] },
   R15: { text: '{time} could not tell the operator: the tell program ended with {code}; tried again at the next pass', places: ['time', 'code'] },
   R16: { text: '{time} the node did not answer {method}; the pass sent nothing more', places: ['time', 'method'] },
+  R21: { text: "{time} this pass's ten-minute deadline passed; no transaction is now in flight; the pass sent nothing more", places: ['time'] },
   R17: {
     text: '{time} market {m}: unpaid total {total} USDC; payout coverage incomplete at final block {b}; known unresolved records {records-or-none-found}.',
     places: ['time', 'm', 'total', 'b', 'records-or-none-found'],
@@ -170,9 +171,9 @@ function check(name: string, render: Render, frozen: Frozen): void {
 }
 
 describe('the payout words, against their frozen copy', () => {
-  it('R1 to R20, each word for word', () => {
+  it('R1 to R21, each word for word', () => {
     for (const [name, frozen] of Object.entries(RECORD)) check(name, W.PAYOUT_RECORD[name as keyof typeof W.PAYOUT_RECORD] as Render, frozen);
-    assert.equal(Object.keys(W.PAYOUT_RECORD).length, 20);
+    assert.equal(Object.keys(W.PAYOUT_RECORD).length, 21);
   });
 
   it('P1 to P11 and the [FYI] sentence, each word for word', () => {
