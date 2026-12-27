@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { KeystoreSigner } from '@ospex/sdk/signers/keystore';
 import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, keccak256, parseAbi, toBytes, toFunctionSelector, toHex, type Address, type Hex } from 'viem';
 import type { Context, Locker, Seams } from '../src/context.js';
 import { run } from '../src/main.js';
@@ -19,6 +20,11 @@ import { world, type World } from './world.js';
 const CROSSED = parseAbi(['event Crossed(address indexed courier, bytes32 indexed takingOrderHash, address indexed taker, uint256 marketId, uint256 totalMakerRisk, uint256 totalTakerRisk)']);
 const FLOOR = parseAbi(['function getFloor(address account, uint256 gameId, address scorer, int32 lineTicks) view returns (uint96)']);
 const LOT = 100n;
+/** The matching contract's bound: a bet meets a quote where the two sides' prices of a lot, multiplied, are at most this. */
+const MEETING = 10_000n;
+/** The seconds the machine's clock is ahead of the chain's head, unless a test sets it: a time taken from the machine is never a block's. */
+const CLOCK_AHEAD = 120n;
+export const SECOND_MS = 1000;
 /** What a quote can pay unless a test says less. */
 const DEEP = 1_000_000n;
 /** The seconds and blocks the chain's head moves at each wait, and how far the final block is behind it. */
@@ -52,6 +58,8 @@ export interface TakeOptions {
   settings?: Record<string, string | undefined>;
   onSleep?: (w: World) => void;
   onTrace?: (event: string, w: World) => void;
+  /** Called at each call of the signer, before it signs. */
+  onSigning?: () => void;
   /** Called once the result's line is written. */
   onStdout?: () => void;
   /** The lock, in place of the one kept in memory. */
@@ -67,9 +75,14 @@ export interface TakeRun {
   world: World;
 }
 
+/** The tick of a price that pays back the stake alone: a tick is decimal odds, in hundredths. */
+const STAKE_ALONE = 100n;
+/** What a tick pays above the stake: a bet puts up this many units for each lot of a quote at it. */
+const lotPrice = (tick: unknown): bigint => BigInt(String(tick)) - STAKE_ALONE;
+
 /** One Cross of a stake against a quote, by the matching contract's arithmetic: whole lots, each of `tick - 100` units, as far as both can pay. */
 export function crossOf(stake: bigint, offer: Offer): { taker: bigint; maker: bigint } {
-  const price = BigInt(offer.oddsTick) - 100n;
+  const price = lotPrice(offer.oddsTick);
   const byStake = stake / price;
   const byQuote = (offer.payable ?? DEEP) / LOT;
   const lots = byStake < byQuote ? byStake : byQuote;
@@ -81,11 +94,16 @@ export function crossedData(market: bigint, amounts: { taker: bigint; maker: big
   return encodeAbiParameters([{ type: 'uint256' }, { type: 'uint256' }, { type: 'uint256' }], [market, amounts.maker, amounts.taker]);
 }
 
+/** The book's key of one game's quotes at one market, line and side. */
+const bookKey = (game: unknown, scorer: unknown, line: unknown, side: 'A' | 'B'): string => [game, scorer, line, side].map(String).join(':');
+
 export class TakeWorld {
   readonly runs: TakeRun[] = [];
   readonly locks = new Set<string>();
-  /** Every order signature begun, across the runs: the time of the chain's final block then. */
+  /** Every call of the signer, across the runs: the time of the chain's final block then. */
   readonly signings: bigint[] = [];
+  /** The trace lines `sign`, across the runs: what the command says of its signatures, beside what the signer was asked. */
+  signLines = 0;
   /** Whether a posted order that the courier's door takes goes to the chain, in a Cross against the book's best quote. */
   crosses = true;
   /** The seconds from the chain's head to the block that holds the next Cross. */
@@ -99,13 +117,15 @@ export class TakeWorld {
   readonly fake: PayoutFake;
   private readonly book = new Map<string, Offer[]>();
   private crossed = 0;
-  private clock = Date.UTC(2026, 11, 2, 3, 5, 0);
+  private clock = 0;
+  private onSigning: (() => void) | undefined;
 
   constructor(
     readonly e: Example,
     readonly root: string,
   ) {
     this.fake = new PayoutFake(e.chain);
+    this.setClock(CLOCK_AHEAD);
     const inner = e.chain.intercept!;
     e.chain.intercept = (method, params) => this.floorAnswer(method, params) ?? inner(method, params);
     e.courier.book = (q) => this.page(q);
@@ -135,9 +155,20 @@ export class TakeWorld {
     return this.e.chain.blocks.get(this.e.chain.latest)!.timestamp;
   }
 
-  /** Lists quotes at one market, line and side: side A is home or over, side B away or under. */
-  offer(scorer: Address, line: number, side: 'A' | 'B', offers: Offer[]): void {
-    this.book.set(`${scorer}:${line}:${side}`, offers);
+  /** Sets the machine's clock, for the next run, this many seconds ahead of the chain's head: below zero, behind it. */
+  setClock(ahead: bigint): void {
+    this.clock = Number(this.now + ahead) * SECOND_MS;
+  }
+
+  /** Keeps one call of the signer, and shows it to the run's test. */
+  signerCalled(): void {
+    this.signings.push(this.e.chain.blocks.get(this.e.chain.finalized)!.timestamp);
+    this.onSigning?.();
+  }
+
+  /** Lists quotes on one game, the example's unless another is named, at one market, line and side: side A is home or over, side B away or under. */
+  offer(scorer: Address, line: number, side: 'A' | 'B', offers: Offer[], game = GAME): void {
+    this.book.set(bookKey(game, scorer, line, side), offers);
   }
 
   private floorAnswer(method: string, params: unknown[]): { result: Hex } | undefined {
@@ -146,11 +177,12 @@ export class TakeWorld {
     return { result: encodeFunctionResult({ abi: FLOOR, functionName: 'getFloor', result: this.floorOf(decodeFunctionData({ abi: FLOOR, data }).args) }) };
   }
 
-  /** A Cross of a posted order against the best quote it meets, which reverts, as the contract does, at the order's expiry and when it would fill less than the order's minimum. */
+  /** A Cross of a posted order against the best quote on its own game, which reverts, as the contract does, past the order's limit, at its expiry and when it would fill less than its minimum. */
   tryCross(hash: Hex, order: Record<string, unknown>): void {
     const stake = BigInt(String(order.riskAmount));
-    const best = this.book.get(`${String(order.scorer)}:${String(order.lineTicks)}:${order.positionType === 0 ? 'B' : 'A'}`)?.[0];
+    const best = this.book.get(bookKey(order.gameId, order.scorer, order.lineTicks, order.positionType === 0 ? 'B' : 'A'))?.[0];
     if (best === undefined || this.now + this.blockTime >= BigInt(String(order.expiry))) return;
+    if (lotPrice(best.oddsTick) * lotPrice(order.oddsTick) > MEETING) return;
     const amounts = crossOf(stake, best);
     if (amounts.taker > 0n && (amounts.taker >= BigInt(String(order.minFill)) || stake - amounts.taker < LOT)) this.cross(hash, amounts);
   }
@@ -158,7 +190,7 @@ export class TakeWorld {
   private page(q: URLSearchParams): Reply {
     const side = q.get('side') === 'A' ? 'A' : 'B';
     const lineTicks = Number(q.get('lineTicks'));
-    const offers = this.book.get(`${q.get('scorer')}:${lineTicks}:${side}`) ?? [];
+    const offers = this.book.get(bookKey(q.get('gameId'), q.get('scorer'), lineTicks, side)) ?? [];
     const quotes = offers.map((o, i) =>
       wireQuote({ orderHash: keccak256(toBytes(`quote ${side} ${i}`)), account: MAKER.address, positionType: side === 'A' ? 0 : 1, oddsTick: o.oddsTick, remaining: 1_000_000n, payable: o.payable ?? DEEP, recordNumber: i + 1 }),
     );
@@ -185,11 +217,12 @@ export class TakeWorld {
   /** A Cross of an order in the block after the head, which must be before its expiry: its log and its receipt, and its total on the chain from that block on. */
   cross(hash: Hex, amounts: { taker: bigint; maker: bigint }): void {
     const top = this.e.chain.blocks.get(this.e.chain.latest)!;
-    assert.ok(top.timestamp + this.blockTime < BigInt(String(this.postedAs(hash).expiry)), 'the block of a Cross is before its order expires');
+    const order = this.postedAs(hash);
+    assert.ok(top.timestamp + this.blockTime < BigInt(String(order.expiry)), 'the block of a Cross is before its order expires');
     const at = this.e.chain.head(top.number + 1n, top.timestamp + this.blockTime);
     const log: FakeLog = {
       address: SET.matching,
-      topics: encodeEventTopics({ abi: CROSSED, args: { courier: SET.relay, takingOrderHash: hash, taker: BETTOR.address } }) as Hex[],
+      topics: encodeEventTopics({ abi: CROSSED, args: { courier: SET.relay, takingOrderHash: hash, taker: order.account as Address } }) as Hex[],
       data: crossedData(this.marketOf(hash, at.number), amounts),
       blockNumber: at.number,
       transactionHash: keccak256(toBytes(`cross ${++this.crossed}`)),
@@ -222,6 +255,7 @@ export class TakeWorld {
   /** One run with no terminal and its input closed. */
   async command(argv: readonly string[], options: TakeOptions = {}): Promise<TakeRun> {
     let waits = 0;
+    this.onSigning = options.onSigning;
     const w: World = world({
       env: { ...this.e.env, OSPEX_TAKE_PASSWORD_FILE: this.passwordFile, OSPEX_TAKE_STATE: this.state, ...options.settings },
       origins: this.e.origins,
@@ -236,7 +270,7 @@ export class TakeWorld {
         options.onSleep?.(w);
       },
       onTrace: (event) => {
-        if (event === 'sign') this.signings.push(this.e.chain.blocks.get(this.e.chain.finalized)!.timestamp);
+        if (event === 'sign') this.signLines += 1;
         options.onTrace?.(event, w);
       },
       onStdout: () => options.onStdout?.(),
@@ -254,9 +288,28 @@ export class TakeWorld {
     return outcome;
   }
 
+  /** Where a decision's record is on the disk. */
+  recordPath(decision = DECISION): string {
+    return join(this.state, `decision-${decision}.json`);
+  }
+
   /** A decision's record as it is on the disk. */
   async record(decision = DECISION): Promise<TakeRecord> {
-    return JSON.parse(await readFile(join(this.state, `decision-${decision}.json`), 'utf8')) as TakeRecord;
+    return JSON.parse(await readFile(this.recordPath(decision), 'utf8')) as TakeRecord;
+  }
+}
+
+/** Runs a body with each call of the keystore's signer seen as it is made: the signer then signs as it would. */
+async function watchingSigner(seen: () => void, body: () => Promise<void>): Promise<void> {
+  const { signTypedData } = KeystoreSigner.prototype;
+  KeystoreSigner.prototype.signTypedData = function (args) {
+    seen();
+    return signTypedData.call(this, args);
+  };
+  try {
+    await body();
+  } finally {
+    KeystoreSigner.prototype.signTypedData = signTypedData;
   }
 }
 
@@ -269,7 +322,7 @@ export async function withTake(body: (t: TakeWorld) => Promise<void>): Promise<v
   await writeFile(t.passwordFile, `${PASSWORD}\n`, { encoding: 'utf8', mode: 0o600 });
   t.offer(SET.moneyline, 0, 'B', [{ oddsTick: 191 }]);
   try {
-    await body(t);
+    await watchingSigner(() => t.signerCalled(), () => body(t));
     assert.deepEqual(refused, [], 'no request leaves the fakes');
   } finally {
     await e.stop();
