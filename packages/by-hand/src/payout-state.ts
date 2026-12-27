@@ -22,12 +22,12 @@ export const READ_ONLY_FILE = 0o400;
 /** The random bytes that name a file's temporary copy. */
 const TEMPORARY_BYTES = 6;
 
-const DECIMAL = z.string().regex(/^(0|[1-9][0-9]*)$/);
-const ADDRESS = z
+export const DECIMAL = z.string().regex(/^(0|[1-9][0-9]*)$/);
+export const ADDRESS = z
   .string()
   .regex(/^0x[0-9a-fA-F]{40}$/)
   .refine((a) => getAddress(a) === a);
-const HASH = z.string().regex(/^0x[0-9a-f]{64}$/);
+export const HASH = z.string().regex(/^0x[0-9a-f]{64}$/);
 const DIGEST = z.string().regex(/^[0-9a-f]{64}$/);
 const DATA = z.string().regex(/^0x([0-9a-f]{2})*$/);
 const DAY = z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/);
@@ -175,7 +175,8 @@ export async function writeDurable(path: string, text: string, mode = PRIVATE_FI
 
 const isMissing = (err: unknown): boolean => typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'ENOENT';
 
-async function readText(path: string): Promise<string | null> {
+/** A file's text, or null when there is none. */
+export async function readText(path: string): Promise<string | null> {
   try {
     return await readFile(path, 'utf8');
   } catch (err) {

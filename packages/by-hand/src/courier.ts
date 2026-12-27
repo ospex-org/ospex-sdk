@@ -86,6 +86,8 @@ export interface BookQuote {
 
 export interface BookPage {
   block: bigint;
+  /** The same block with its hash and its time, as the courier names it. */
+  readAt: { number: string; hash: string; time: string };
   quotes: BookQuote[];
   next: { oddsTick: number; recordNumber: number } | null;
 }
@@ -278,21 +280,22 @@ export class Courier {
     return parsed.data.set;
   }
 
-  /** One page of one side of one market. The answer must be for that game, market and side. */
-  async bookPage(gameId: bigint, scorer: Address, side: 'A' | 'B', after: { oddsTick: number; recordNumber: number } | null): Promise<BookPage> {
-    const query = `gameId=${gameId}&scorer=${scorer}&lineTicks=0&side=${side}${after === null ? '' : `&after=${after.oddsTick}:${after.recordNumber}`}&limit=50`;
+  /** One page of one side of one market at one line. The answer must be for that game, market, line and side. */
+  async bookPage(gameId: bigint, scorer: Address, lineTicks: number, side: 'A' | 'B', after: { oddsTick: number; recordNumber: number } | null): Promise<BookPage> {
+    const query = `gameId=${gameId}&scorer=${scorer}&lineTicks=${lineTicks}&side=${side}${after === null ? '' : `&after=${after.oddsTick}:${after.recordNumber}`}&limit=50`;
     const { body } = await this.get(ROUTES.book, `/v1/book?${query}`, (s) => s === 200);
     const parsed = Book.safeParse(body);
     if (!parsed.success) throw new CourierUnreadable(ROUTES.book);
     const b = parsed.data;
     const page = b.sides[side];
-    if (page === undefined || BigInt(b.gameId) !== gameId || getAddress(b.market.scorer) !== getAddress(scorer) || b.market.lineTicks !== 0) {
+    if (page === undefined || BigInt(b.gameId) !== gameId || getAddress(b.market.scorer) !== getAddress(scorer) || b.market.lineTicks !== lineTicks) {
       throw new CourierUnreadable(ROUTES.book);
     }
     const position = side === 'A' ? 0 : 1;
     if (page.quotes.some((q) => q.positionType !== position)) throw new CourierUnreadable(ROUTES.book);
     return {
       block: BigInt(b.block.number),
+      readAt: { ...b.block, hash: b.block.hash.toLowerCase() },
       quotes: page.quotes.map((q) => ({
         orderHash: q.orderHash.toLowerCase() as Hex,
         account: getAddress(q.account),
@@ -307,17 +310,17 @@ export class Courier {
   }
 
   /**
-   * One side of one market, at most four pages of fifty, in the courier's order (lowest tick, then record number),
+   * One side of one market at one line, at most four pages of fifty, in the courier's order (lowest tick, then record number),
    * each hash kept once. With `stopAbove`, reading stops once a listed tick is above it; with `until`, once that hash
    * is listed.
    */
-  async readSide(gameId: bigint, scorer: Address, side: 'A' | 'B', stop: { stopAbove?: number; until?: Hex }): Promise<{ pages: BookPage[]; quotes: BookQuote[] }> {
+  async readSide(gameId: bigint, scorer: Address, lineTicks: number, side: 'A' | 'B', stop: { stopAbove?: number; until?: Hex }): Promise<{ pages: BookPage[]; quotes: BookQuote[] }> {
     const pages: BookPage[] = [];
     const quotes: BookQuote[] = [];
     const seen = new Set<string>();
     let after: { oddsTick: number; recordNumber: number } | null = null;
     for (let i = 0; i < 4; i++) {
-      const page = await this.bookPage(gameId, scorer, side, after);
+      const page = await this.bookPage(gameId, scorer, lineTicks, side, after);
       pages.push(page);
       let done = false;
       for (const q of page.quotes) {
@@ -382,13 +385,17 @@ export class Courier {
   }
 }
 
-export type Refused = { kind: 'refusal'; status: number; code: string; prose: boolean } | { kind: 'unknown code' } | { kind: 'unreadable' };
+export type Refused = { kind: 'refusal'; status: number; code: string; prose: boolean } | { kind: 'unknown code'; code: string | null } | { kind: 'unreadable' };
+
+/** A refusal's name, the courier's or the contract's: letters, digits and underscores only, so that it can hold no other text; null for anything else. */
+const CODE_NAME = /^[A-Za-z][A-Za-z0-9_]{1,63}$/;
+export const codeName = (text: string | undefined): string | null => (text !== undefined && CODE_NAME.test(text) ? text : null);
 
 function refusalOf(status: number, body: unknown): Refused {
   if (status < 400) return { kind: 'unreadable' };
   const parsed = Refusal.safeParse(body);
   if (!parsed.success) return { kind: 'unreadable' };
-  if (!KNOWN_CODES.has(parsed.data.code)) return { kind: 'unknown code' };
+  if (!KNOWN_CODES.has(parsed.data.code)) return { kind: 'unknown code', code: codeName(parsed.data.code) };
   return { kind: 'refusal', status, code: parsed.data.code, prose: parsed.data.error !== undefined };
 }
 

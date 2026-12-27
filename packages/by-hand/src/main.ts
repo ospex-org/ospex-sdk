@@ -3,19 +3,22 @@
 
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { getAddress, type Address, type Hex } from 'viem';
+import type { Hex } from 'viem';
 import { NodeSilent, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type RunState } from './context.js';
-import { Courier, CourierSilent, CourierUnreadable, type CourierSet } from './courier.js';
+import { Courier, CourierSilent, CourierUnreadable } from './courier.js';
 import { readKeystore, unlock, keystoresFolder, LABEL, type Unlocked } from './keystore.js';
-import { openChain } from './open.js';
+import { openChain, sameSet } from './open.js';
 import type { PayoutArgs, PayoutForm } from './payout.js';
+import { bareResult, DECISION, isMarket, lineOf, MARKET_SIDES, resultLine, sideOf, UNEXPECTED, type TakeArgs } from './pick.js';
 import { parseAmerican, parseDecimal, type Odds, type Typed } from './price.js';
 import { canHideTyping } from './prompt.js';
 import { commas, Protected, say } from './render.js';
-import { CHAIN_ID, ENTRY, SetRefused, SIGNPOST, type BettingSet } from './set.js';
+import { SetRefused, type BettingSet } from './set.js';
 import { COURIER_SETTING, NODE_SETTING, readSetting } from './settings.js';
 import * as W from './words.js';
+
+export { compareSets } from './open.js';
 
 // ── Arguments ───────────────────────────────────────────────────────────
 
@@ -39,7 +42,8 @@ export type Args =
   | { command: 'settle'; label: string; game: bigint; keystores: string | undefined }
   | { command: 'claim'; label: string; game: bigint; team: 'home' | 'away'; keystores: string | undefined }
   | { command: 'approve'; label: string; amount: bigint; keystores: string | undefined }
-  | PayoutArgs;
+  | PayoutArgs
+  | TakeArgs;
 
 const FLAGS: Record<string, readonly string[]> = {
   setup: ['keystores'],
@@ -51,13 +55,14 @@ const FLAGS: Record<string, readonly string[]> = {
   claim: ['game', 'team', 'keystores'],
   payout: ['keystores', 'show', 'clear', 'init'],
   approve: ['keystores'],
+  take: ['game', 'market', 'side', 'line-ticks', 'stake', 'decision', 'keystores'],
 };
-const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1, approve: 2 };
+const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1, approve: 2, take: 1 };
 /**
  * The commands line each command's own argument refusals print: A8 names the first five commands, A10 also names settle, claim and approve;
- * payout's refusals print A10 and then PAYOUT_USAGE.
+ * payout's refusals print A10 and then PAYOUT_USAGE; take's print TAKE_USAGE.
  */
-const COMMANDS_LINE: Record<string, string> = { setup: W.A8, quote: W.A8, bet: W.A8, record: W.A8, stop: W.A8, settle: W.A10, claim: W.A10, payout: W.A10, approve: W.A10 };
+const COMMANDS_LINE: Record<string, string> = { setup: W.A8, quote: W.A8, bet: W.A8, record: W.A8, stop: W.A8, settle: W.A10, claim: W.A10, payout: W.A10, approve: W.A10, take: W.TAKE_USAGE };
 const BOOLEAN = new Set(['follow', 'show', 'init']);
 /** A debt's id as `payout --clear` takes it, or the word halted. */
 const CLEAR_ID = /^(halted|settle-[0-9]{1,78}|claim-[0-9]{1,78}-0x[0-9a-fA-F]{40}-[AB])$/;
@@ -173,6 +178,24 @@ export function parseArgs(argv: readonly string[]): Parsed {
     return { ok: true, args: { command, label, game, team, keystores } };
   }
 
+  if (command === 'take') {
+    if (missingValue.size > 0) return { ok: false, line: usage };
+    const game = gameNumber(text('game'));
+    if (game === null) return { ok: false, line: W.A6 };
+    const market = text('market');
+    if (!isMarket(market)) return { ok: false, line: W.TAKE.market };
+    const [first, second] = MARKET_SIDES[market];
+    const side = sideOf(market, text('side'));
+    if (side === null) return { ok: false, line: W.TAKE.side(first, second) };
+    const lineTicks = lineOf(market, text('line-ticks'));
+    if (lineTicks === null) return { ok: false, line: W.TAKE.line };
+    const stake = parseStake(text('stake') ?? '');
+    if (stake === null) return { ok: false, line: W.A4 };
+    const decision = text('decision');
+    if (decision === undefined || !DECISION.test(decision)) return { ok: false, line: W.TAKE.decision };
+    return { ok: true, args: { command, label, game, market, side, lineTicks, stake, decision, keystores } };
+  }
+
   const oddsText = text('odds');
   if (command === 'stop') {
     const hash = positionals[1];
@@ -230,34 +253,6 @@ function settings(ctx: Context, names: ReadonlyArray<typeof NODE_SETTING | typeo
   return out;
 }
 
-/** The courier's set against the signpost's: the first difference is X2. */
-export function compareSets(theirs: CourierSet, ours: BettingSet): { field: string; theirs: string; ours: string } | null {
-  const plain: Array<[string, string, string]> = [
-    ['chainId', BigInt(theirs.chainId).toString(), String(CHAIN_ID)],
-    ['entryId', BigInt(theirs.entryId).toString(), ENTRY.toString()],
-    ['coinDecimals', String(theirs.coinDecimals), String(ours.coinDecimals)],
-  ];
-  for (const [field, t, o] of plain) if (t !== o) return { field, theirs: t, ours: o };
-  const addresses: Array<[string, string, Address]> = [
-    ['signpost', theirs.signpost, SIGNPOST],
-    ['core', theirs.core, ours.core],
-    ['markets', theirs.markets, ours.markets],
-    ['positions', theirs.positions, ours.positions],
-    ['matching', theirs.matching, ours.matching],
-    ['moneyline', theirs.moneyline, ours.moneyline],
-    ['spread', theirs.spread, ours.spread],
-    ['total', theirs.total, ours.total],
-    ['relay', theirs.relay, ours.relay],
-    ['coin', theirs.coin, ours.coin],
-    ['games', theirs.games, ours.games],
-    ['timelock', theirs.timelock, ours.timelock],
-  ];
-  for (const [field, t, o] of addresses) {
-    if (getAddress(t) !== getAddress(o)) return { field, theirs: getAddress(t), ours: getAddress(o) };
-  }
-  return null;
-}
-
 /**
  * Steps 2 to 9 of a signing command: a terminal, the settings, the chain, the set, the courier's set, the keystore
  * file, the password and the unlock. So the password always comes before anything is built.
@@ -272,13 +267,7 @@ export async function openSigning(ctx: Context, label: string, keystoresFlag: st
   const { node, set } = await openChain(ctx, nodeUrl);
   const courier = new Courier(ctx, courierUrl);
   say(ctx, W.G1(set.status, commas(set.readAt.number)));
-  const theirs = await courier.status();
-  const difference = compareSets(theirs, set);
-  if (difference !== null) {
-    say(ctx, W.X2(difference.field, difference.theirs, difference.ours));
-    throw new Halt(1);
-  }
-  say(ctx, W.G2);
+  sameSet(ctx, await courier.status(), set);
 
   const keystore = await readKeystore(ctx, keystoresFolder(ctx, keystoresFlag), label);
   const key = await unlock(ctx, label, keystore, secrets);
@@ -314,6 +303,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
   current = state;
   const parsed = parseArgs(argv);
   if (!parsed.ok) {
+    if (argv[0] === 'take') {
+      const { refuseTake } = await import('./take.js');
+      return refuseTake(ctx, parsed.line);
+    }
     say(ctx, parsed.line);
     if (argv[0] === 'payout' && parsed.line === W.A10) say(ctx, W.PAYOUT_USAGE);
     return 1;
@@ -356,6 +349,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
       case 'approve': {
         const { approve } = await import('./approve.js');
         return await approve(ctx, state, args);
+      }
+      case 'take': {
+        const { take } = await import('./take.js');
+        return await take(ctx, args);
       }
     }
   } catch (err) {
@@ -429,14 +426,20 @@ export function processContext(signal: AbortSignal): Context {
 async function main(): Promise<void> {
   const controller = new AbortController();
   const ctx = processContext(controller.signal);
+  const headless = process.argv[2] === 'take';
+  let answered = false;
   const unexpected = (): void => {
-    for (const line of e1Lines(current)) process.stdout.write(`${line}\n`);
+    if (answered) return;
+    if (headless) process.stdout.write(resultLine(bareResult('not known', UNEXPECTED)));
+    for (const line of e1Lines(current)) (headless ? process.stderr : process.stdout).write(`${line}\n`);
     process.exit(2);
   };
   process.on('uncaughtException', unexpected);
   process.on('unhandledRejection', unexpected);
   process.on('SIGINT', () => controller.abort());
+  if (headless) process.on('SIGTERM', () => controller.abort());
   const code = await run(process.argv.slice(2), ctx);
+  answered = headless;
   process.stdout.write('', () => process.exit(code));
 }
 

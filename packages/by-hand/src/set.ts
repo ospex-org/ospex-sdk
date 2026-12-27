@@ -30,6 +30,7 @@ const ORDER_STRUCT =
 export const MATCHING_ABI = parseAbi([
   `function getOrderHash(${ORDER_STRUCT} order) view returns (bytes32)`,
   'function getFloor(address account, uint256 gameId, address scorer, int32 lineTicks) view returns (uint96)',
+  'event Crossed(address indexed courier, bytes32 indexed takingOrderHash, address indexed taker, uint256 marketId, uint256 totalMakerRisk, uint256 totalTakerRisk)',
   'function s_version(address account) view returns (uint128)',
   'function isCourier(address account, address courier) view returns (bool)',
   'function registerCourier(address courier)',
@@ -148,6 +149,11 @@ export interface BettingSet {
   /** The block B the set was read at. */
   readAt: Block;
 }
+
+/** The line of every moneyline market. */
+export const MONEYLINE_LINE = 0;
+/** The furthest line the matching contract takes, either way, in tenths. */
+export const MAX_LINE_TICKS = 1_000_000;
 
 /** The set does not match its entry: X1, naming the check. */
 export class SetRefused {

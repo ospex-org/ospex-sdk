@@ -98,9 +98,16 @@ export function newRunState(): RunState {
   return { signedOrder: null, knownHash: null, posted: false, following: false, sentTransaction: null, proseNoted: false };
 }
 
-/** The command has printed what it must, and ends with this code. */
+/** What an account can be short of before a bet. */
+export type Short = 'balance' | 'allowance' | 'relay';
+
+/** The command has printed what it must, and ends with this code: with a refusal's name, and what is short, where a check has one. */
 export class Halt {
-  constructor(readonly code: number) {}
+  constructor(
+    readonly code: number,
+    readonly refusal: string | null = null,
+    readonly short: readonly Short[] = [],
+  ) {}
 }
 
 /** Ctrl+C. */

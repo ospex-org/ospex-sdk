@@ -1,0 +1,2 @@
+  await import('./prompt.js');
+  const key = await openTyped(run);

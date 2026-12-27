@@ -6,7 +6,7 @@ import { packNonce, type OspexOrder } from '@ospex/rules';
 import type { Hex } from 'viem';
 import { pause, Unexpected } from './chain.js';
 import { Halt, type Context, type RunState } from './context.js';
-import type { BookQuote, Courier, OrderRecord } from './courier.js';
+import type { Courier, OrderRecord } from './courier.js';
 import { precheck } from './game.js';
 import type { Args, Opened } from './main.js';
 import { openSigning } from './main.js';
@@ -14,17 +14,13 @@ import { freezeOrder, hashOf, recordIsOurs, signAndCheck } from './order.js';
 import { betLimit, bettorPrice, highestMeetingTick, typedText, typeToTake } from './price.js';
 import { promptYes } from './prompt.js';
 import { commas, dayTime, dayTimeSeconds, field, machineTime, noteProse, say, timeSecondsZone, usdc } from './render.js';
-import { MATCHING_ABI } from './set.js';
+import { MONEYLINE_LINE } from './set.js';
+import { estimate, filledAt, isTransient } from './taking.js';
 import * as W from './words.js';
 
-type BetArgs = Extract<Args, { command: 'bet' }>;
+export { estimate, isTransient, type Estimate } from './taking.js';
 
-/** The door's transient refusals, by status: the one identical repeat after two seconds is allowed for these only. */
-const TRANSIENT: ReadonlyMap<number, ReadonlySet<string>> = new Map([
-  [429, new Set(['RATE_LIMIT_EXCEEDED'])],
-  [503, new Set(['QUEUE_FULL', 'NOT_TAKING_BETS', 'NODE_UNUSABLE', 'CHAIN_UNREACHABLE'])],
-]);
-export const isTransient = (status: number, code: string): boolean => TRANSIENT.get(status)?.has(code) === true;
+type BetArgs = Extract<Args, { command: 'bet' }>;
 
 /** The refusals of a bet's clock that allow a new signature once proved. */
 const CLOCK_CODES: ReadonlySet<string> = new Set(['EXPIRY_TOO_FAR', 'EXPIRED']);
@@ -72,42 +68,6 @@ export function endedEligible(record: OrderRecord): boolean {
   return false;
 }
 
-export interface Estimate {
-  /** The taker's stake the arithmetic fills, in units. */
-  filled: bigint;
-  /** What that fill wins, in units. */
-  win: bigint;
-  /** The highest tick filled against, or null when nothing fills. */
-  worstTick: number | null;
-}
-
-/**
- * The book arithmetic, in the listed order: at each meeting quote, whole lots of (tick − 100) taker units against 100
- * maker units, bounded by the quote's payable and the stake left. A quote whose fill would be under 100 units is
- * skipped; the walk ends when less than 100 units are left or the quotes end. A provisional estimate, not the
- * courier's own walk: its other checks can reduce the fill.
- */
-export function estimate(quotes: readonly Pick<BookQuote, 'oddsTick' | 'payable'>[], stake: bigint): Estimate {
-  let left = stake;
-  let filled = 0n;
-  let win = 0n;
-  let worstTick: number | null = null;
-  for (const q of quotes) {
-    if (left < 100n) break;
-    const per = BigInt(q.oddsTick - 100);
-    const byPayable = q.payable / 100n;
-    const byStake = left / per;
-    const lots = byPayable < byStake ? byPayable : byStake;
-    const risk = lots * per;
-    if (risk < 100n) continue;
-    filled += risk;
-    win += lots * 100n;
-    left -= risk;
-    worstTick = worstTick === null || q.oddsTick > worstTick ? q.oddsTick : worstTick;
-  }
-  return { filled, win, worstTick };
-}
-
 type Outcome = { kind: 'done'; code: number } | { kind: 'replace'; hash: Hex; expiry: bigint };
 const done = (code: number): Outcome => ({ kind: 'done', code });
 
@@ -129,7 +89,7 @@ export async function bet(ctx: Context, run: RunState, args: BetArgs): Promise<n
 
 async function oneBet(ctx: Context, run: RunState, opened: Opened, args: BetArgs, replacement: boolean, history: History): Promise<Outcome> {
   const { node, courier, set, key, secrets } = opened;
-  const pre = await precheck(ctx, node, set, { id: args.game, account: key.address, label: args.label, stake: args.stake, role: 'take', secrets });
+  const pre = await precheck(ctx, node, set, { id: args.game, scorer: set.moneyline, lineTicks: MONEYLINE_LINE, account: key.address, label: args.label, stake: args.stake, role: 'take', secrets });
   const game = pre.game;
   ctx.trace?.('build');
 
@@ -140,7 +100,7 @@ async function oneBet(ctx: Context, run: RunState, opened: Opened, args: BetArgs
   const side = args.team === 'home' ? 'B' : 'A';
   const team = args.team === 'home' ? game.home : game.away;
 
-  const { pages, quotes } = await courier.readSide(game.id, set.moneyline, side, { stopAbove: highest });
+  const { pages, quotes } = await courier.readSide(game.id, set.moneyline, MONEYLINE_LINE, side, { stopAbove: highest });
   if (quotes.length === 0) {
     say(ctx, W.K8b(team));
     throw new Halt(1);
@@ -174,7 +134,7 @@ async function oneBet(ctx: Context, run: RunState, opened: Opened, args: BetArgs
   say(ctx, field('account', key.address));
   say(ctx, field('gameId', game.id.toString()));
   say(ctx, field('scorer', `${set.moneyline} (moneyline)`));
-  say(ctx, field('lineTicks', '0'));
+  say(ctx, field('lineTicks', String(MONEYLINE_LINE)));
   say(ctx, field('positionType', `${positionType} (${args.team})`));
   say(ctx, field('oddsTick', String(limit)));
   say(ctx, field('riskAmount', `${args.stake} (${usdc(args.stake)} USDC)`));
@@ -197,7 +157,7 @@ async function oneBet(ctx: Context, run: RunState, opened: Opened, args: BetArgs
     account: key.address,
     gameId: game.id,
     scorer: set.moneyline,
-    lineTicks: 0,
+    lineTicks: MONEYLINE_LINE,
     positionType,
     oddsTick: limit,
     riskAmount: args.stake,
@@ -364,9 +324,8 @@ async function proveUnfilled(ctx: Context, opened: Opened, hash: Hex, expiry: bi
       await pause(ctx, 2000);
       continue;
     }
-    const filled = BigInt(await node.view<bigint>(MATCHING_ABI, set.matching, 's_filledRisk', [hash], { hash: final.hash }));
-    const again = await node.block(final.number);
-    if (again.hash !== final.hash) continue;
+    const filled = await filledAt(node, set.matching, hash, final);
+    if (filled === null) continue;
     if (filled !== 0n) {
       say(ctx, W.X5(commas(final.number), usdc(filled)));
       throw new Halt(1);

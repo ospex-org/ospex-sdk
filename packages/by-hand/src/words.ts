@@ -462,3 +462,40 @@ export const PAYOUT_SCREEN = {
   halted: (x: string): string => `Halted: ${x}.`,
   none: 'none',
 } as const;
+
+// ── take ────────────────────────────────────────────────────────────────
+
+/** `take`'s own usage line. */
+export const TAKE_USAGE =
+  'take <label> --game <id> --market moneyline|spread|total --side home|away|over|under [--line-ticks <whole number>] --stake <USDC> --decision <name> [--keystores <folder>]';
+
+/** `take`'s own lines: each is written to stderr, beside the result's one line on stdout. */
+export const TAKE = {
+  market: '--market must be moneyline, spread or total.',
+  side: (first: string, second: string): string => `--side must be ${first} or ${second} for this market.`,
+  line: "--line-ticks is the contract's line in tenths, a whole number: the home team's handicap for a spread, the total for a total. Both need it, and a moneyline takes none.",
+  decision: "A decision's name is 1 to 100 letters, digits, points, underscores and hyphens, and it starts with a letter or a digit.",
+  passwordFile: (name: string): string => `The file named by ${name} could not be used: it must be a regular file of 1 KiB at most that neither its group nor others can read. Nothing was signed.`,
+  wrongPassword: (name: string, label: string): string => `The password in the file named by ${name} does not open ${label}. Nothing was signed.`,
+  folder: (name: string): string => `${name} does not name a folder that is there. This tool never makes it. Nothing was signed.`,
+  busy: "Another run of take held the lock until this run's 15 minutes were over. This run signed nothing.",
+  noLock: 'This system gave no lock: take needs the flock program, and a state folder it can write to. Nothing was signed.',
+  unread: "This decision's record cannot be read, so whether it has a bet is not known. This run signed nothing.",
+  otherPick: 'This decision already names another pick. Nothing was signed.',
+  earlier: (block: string): string => `Final block ${block}: this decision's earlier order filled nothing.`,
+  bet: (away: string, home: string, market: string, side: string, stake: string, price: string): string =>
+    `${away} (away) at ${home} (home), ${market}, ${side}: ${stake} USDC against the best quote, ${price}.`,
+  started: (id: string): string => `Game ${id} has started, or starts before another block can hold a bet. Nothing was signed.`,
+  noQuote: 'The book holds no quote on the other side of this line. Nothing was signed.',
+  nothingFits: (stake: string): string => `${stake} USDC is under the smallest fill the best quote takes. Nothing was signed.`,
+  sameOrder: 'Another decision has already signed this same order. Nothing was signed.',
+  notSaved: 'The record could not be saved. Nothing was signed.',
+  notNoted: 'The record could not be brought up to date. The next run reads the chain again.',
+  notKept: 'The ending could not be saved, so it is not told as known. The next run reads the chain again.',
+  seen: (block: string, filled: string): string => `Final block ${block}: the bet has filled ${filled} USDC so far.`,
+  filled: (filled: string, wins: string, block: string): string => `Final block ${block}: the bet is filled, ${filled} USDC to win ${wins} USDC.`,
+  notFilled: (block: string, reason: string | null): string => `Final block ${block}: the bet filled nothing.${reason === null ? '' : ` The reason given: ${reason}.`}`,
+  notKnown: 'What became of this bet is not known yet. Run the same decision again: it reads the chain before anything else.',
+  interrupted: 'Stopped before its end.',
+  deadline: 'The 15 minutes a run has are over.',
+} as const;

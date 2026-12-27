@@ -1,5 +1,5 @@
 import { getAddress, keccak256, parseTransaction, recoverTransactionAddress, type Address, type Hex } from 'viem';
-import { NodeSilent, pause, Unexpected, type Block, type ChainTransaction, type Node, type Receipt } from './chain.js';
+import { NO_DEADLINE, NodeSilent, parseHash, pause, Unexpected, type Block, type ChainTransaction, type Node, type Receipt } from './chain.js';
 import type { Context } from './context.js';
 import type { Unlocked } from './key.js';
 import { CHAIN_ID } from './set.js';
@@ -140,10 +140,21 @@ export async function signChecked(ctx: Context, key: Unlocked, fixed: Fixed, cal
   return { serialized, hash: keccak256(serialized) };
 }
 
+/**
+ * The one raw send: exactly one physical eth_sendRawTransaction, never repeated. Its answer is the returned hash, or
+ * null for an error, a lost answer or a malformed one. The node's deadline does not reach it: a transaction signed
+ * before the deadline is sent.
+ */
+async function sendRaw(node: Node, serialized: Hex): Promise<Hex | null> {
+  const answer = await node.once('eth_sendRawTransaction', [serialized], NO_DEADLINE);
+  if (answer === null || (answer.error !== undefined && answer.error !== null)) return null;
+  return parseHash(answer.result) ?? null;
+}
+
 /** The one send: 'sent' when the node answered with this transaction's hash, 'unclear' for any other answer or none. */
 export async function sendOnce(ctx: Context, node: Node, signed: Signed): Promise<'sent' | 'unclear'> {
   ctx.trace?.('send');
-  const returned = await node.sendRaw(signed.serialized);
+  const returned = await sendRaw(node, signed.serialized);
   return returned !== null && returned === signed.hash ? 'sent' : 'unclear';
 }
 

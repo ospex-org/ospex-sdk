@@ -28,7 +28,7 @@ export class NodeSilent {
 export class DeadlinePassed {}
 
 /** The deadline of a node that has none, as a time on the context's clock. */
-const NO_DEADLINE = Infinity;
+export const NO_DEADLINE = Infinity;
 
 /** `ms`, or what is left until `until` when that is less; DeadlinePassed when nothing is left. */
 function within(ctx: Context, ms: number, until: number): number {
@@ -111,6 +111,7 @@ const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const quantity = (v: unknown): bigint | undefined => (typeof v === 'string' && QUANTITY.test(v) ? BigInt(v) : undefined);
 const hash = (v: unknown): Hex | undefined => (typeof v === 'string' && HASH.test(v) ? (v.toLowerCase() as Hex) : undefined);
 const data = (v: unknown): Hex | undefined => (typeof v === 'string' && DATA.test(v) ? (v.toLowerCase() as Hex) : undefined);
+export { hash as parseHash };
 const address = (v: unknown): Address | undefined => (typeof v === 'string' && ADDRESS.test(v) ? getAddress(v) : undefined);
 
 function asRecord(v: unknown): Record<string, unknown> | undefined {
@@ -247,7 +248,7 @@ export class Node {
    * One physical request: its raw answer, or null when none came. None is made at `until` or after it, one under way
    * is aborted there, and an answer that comes then is dropped: each is DeadlinePassed.
    */
-  private async once(method: string, params: unknown[], until = this.until): Promise<RawAnswer | null> {
+  async once(method: string, params: unknown[], until = this.until): Promise<RawAnswer | null> {
     checkInterrupt(this.ctx);
     const limit = within(this.ctx, this.ctx.timeoutMs, until);
     const timeout = AbortSignal.timeout(limit);
@@ -368,17 +369,6 @@ export class Node {
 
   async transaction(h: Hex): Promise<ChainTransaction | null> {
     return (await this.read('eth_getTransactionByHash', [h], parseTransactionRecord)) as ChainTransaction | null;
-  }
-
-  /**
-   * The one send: exactly one physical eth_sendRawTransaction, never repeated. Its answer is the returned hash, or
-   * null for an error, a lost answer or a malformed one. The node's deadline does not reach it: a transaction signed
-   * before the deadline is sent.
-   */
-  async sendRaw(serialized: Hex): Promise<Hex | null> {
-    const answer = await this.once('eth_sendRawTransaction', [serialized], NO_DEADLINE);
-    if (answer === null || (answer.error !== undefined && answer.error !== null)) return null;
-    return hash(answer.result) ?? null;
   }
 }
 
