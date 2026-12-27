@@ -17,6 +17,9 @@ export interface ScreenEvent {
 /** What the person types: a line, or Ctrl+C. */
 export type Typed = string | { ctrlC: true };
 
+/** One of the three things that hidden typing needs of a terminal. */
+export type TerminalPart = 'stdin.isTTY' | 'stderr.isTTY' | 'stdin.setRawMode';
+
 /** A fake terminal. In raw mode (the hidden prompt) the typed line is not echoed; otherwise it is. */
 export class Terminal implements Input {
   readonly isTTY = true;
@@ -108,6 +111,8 @@ export interface WorldOptions {
   onSleep?: (ms: number) => void;
   /** A terminal on stdin and stderr (true by default). */
   tty?: boolean;
+  /** The one thing the terminal lacks, with everything else as `tty` says. */
+  lacks?: TerminalPart;
   timeoutMs?: number;
   /** Called on every trace event, as it happens: a test moves its fakes here. */
   onTrace?: (event: string) => void;
@@ -137,14 +142,15 @@ export function world(options: WorldOptions): World & { home: string } {
   const controller = new AbortController();
   const terminal = new Terminal(events, options.typed ?? [], () => controller.abort());
   const tty = options.tty ?? true;
-  if (!tty) Object.defineProperty(terminal, 'isTTY', { value: false });
+  if (!tty || options.lacks === 'stdin.isTTY') Object.defineProperty(terminal, 'isTTY', { value: false });
+  if (options.lacks === 'stdin.setRawMode') Object.defineProperty(terminal, 'setRawMode', { value: undefined });
   const home = options.home ?? join(tmpdir(), 'by-hand-home-not-created');
   const ctx: Context = {
     env: options.env,
     home,
     stdin: terminal,
     stdout: new Sink('stdout', events, tty, options.onStdout),
-    stderr: new Sink('stderr', events, tty),
+    stderr: new Sink('stderr', events, tty && options.lacks !== 'stderr.isTTY'),
     now: () => clock.ms,
     sleep: async (ms) => {
       clock.ms += ms;
