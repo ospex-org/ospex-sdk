@@ -29,6 +29,13 @@ export interface TakeArgs extends Pick {
   keystores: string | undefined;
 }
 
+/** The arguments of `take --init`: whose key and password file to make. */
+export interface TakeInitArgs {
+  command: 'take --init';
+  label: string;
+  keystores: string | undefined;
+}
+
 /** A decision's name: it names a file, so only these characters. */
 export const DECISION = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const LINE = /^-?[0-9]{1,7}$/;
@@ -124,7 +131,21 @@ export function bareResult(state: TakeState, refusal: string | null): TakeResult
   };
 }
 
-export const resultLine = (result: TakeResult): string => `${JSON.stringify(result)}\n`;
+/** How `take --init` can end, and the exit code of each. */
+export const TAKE_INIT_EXIT = { made: 0, refused: 1 } as const;
+
+/** The result of `take --init`: `refusal` is a name, and `address` is null unless the key was made and opened again. */
+export interface TakeInitResult {
+  state: keyof typeof TAKE_INIT_EXIT;
+  refusal: string | null;
+  label: string | null;
+  address: string | null;
+}
+
+/** The result of a `take --init` that refused, with its label where the arguments gave a good one. */
+export const initRefused = (refusal: string, label: string | null = null): TakeInitResult => ({ state: 'refused', refusal, label, address: null });
+
+export const resultLine = (result: TakeResult | TakeInitResult): string => `${JSON.stringify(result)}\n`;
 
 /** The refusal's name for an error `take` has no other name for. */
 export const UNEXPECTED = 'UNEXPECTED';

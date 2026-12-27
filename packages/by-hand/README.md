@@ -14,16 +14,18 @@ Set two things in the window first: POLYGON_RPC_URL, your node, and OSPEX_COURIE
 
 ## The commands
 
-    setup <label>
+    setup <label> [--password-file <full path>]
     quote <label> --game <id> --team home|away --price <price> --stake <USDC> [--odds american|decimal]
     bet <label> --game <id> --team home|away --price <price> --stake <USDC> [--odds american|decimal]
     record <order hash> [--follow]
     stop <label> <order hash> [--odds american|decimal]
     settle <label> --game <id>
     claim <label> --game <id> --team home|away
-    approve <label> <USDC>
+    approve <label> <USDC> [--password-file <full path>]
 
 \<label> is a keystore's file name in ~/ospex-keystores, or in the folder given by --keystores. Make one with: cast wallet new ~/ospex-keystores \<label>
+
+--password-file is for setup and approve alone. It is the full path of a file that holds the keystore's password, such as the one that take --init makes, and the command reads the password there and does not ask you for it. The file is held to the checks that take holds its own to, below: if it fails one, it is not read and nothing is signed. All else is as without the flag: it still needs a window that can hide your typing, it still shows each transaction, and each still waits for its own typed yes.
 
 --team and --price describe the bet, on both commands. A quote offers that bet to a bettor; its account holds the other team.
 
@@ -40,12 +42,21 @@ Run payout \<label> --init once, first. It makes payout's dedicated key and save
 ## take
 
     take <label> --game <id> --market moneyline|spread|total --side home|away|over|under [--line-ticks <whole number>] --stake <USDC> --decision <name> [--keystores <folder>]
+    take <label> --init [--keystores <folder>]
 
 One bet for one decision, with nobody there. It checks the game and the account, reads the best quote on the other side of that market at that line, signs one order against it and posts it to the courier. Then it reads at a final block what the bet filled. It asks nothing, and it sends no transaction: run setup by hand first. If the account's USDC, its approval to the positions contract or its registration of the relay is short, it says which and signs nothing.
 
 --line-ticks is the contract's own line in tenths: the home team's handicap for a spread, the total for a total. An away team at +3.5 is --market spread --side away --line-ticks -35. A moneyline takes none. If the book holds no quote at that line on the other side, there is no bet: take never moves to another line, side, market or game.
 
 --decision is the decision's name: letters, digits, points, underscores and hyphens, 100 at most. One name is one pick, and it gets one bet for good. Run the same command again as often as you like: it first settles the earlier order from the chain, and it signs another only when every earlier one is proved to have filled nothing. A known name with another account, game, market, side, line or stake is refused. If a run ends as not known, run the same name again. A new name is a new bet.
+
+Run take \<label> --init once, first, for an account that has no keystore yet. It asks nothing and needs neither a node nor a courier. It reads one setting, OSPEX_TAKE_PASSWORD_FILE: here, the full path of the password file to make. It makes a new key and a random password, and writes two files: the password file, and the encrypted keystore, \<label> in the keystores folder. Then it opens the key again from the two and says its address. Give each account a password file of its own, and keep both files: without either, the account and all that it holds is lost. After that, send the account its USDC and some POL, and run setup \<label> with --password-file.
+
+It never writes over anything. If a keystore of that name or the password file is already there, it writes nothing and says which. A run that is stopped between the two files leaves a password file with no keystore, and the next run says so. Such a file guards nothing and can be removed by hand, but first be sure that it is not another account's: without its password file, that account is lost. If a run was stopped before it said made, send no money to the account until setup has opened it.
+
+Where the system has file modes, only the files' owner can read them. Windows has none: there, whoever can read the folders that hold the two files can read the files.
+
+It writes one line to stdout, a JSON object, and everything else to stderr. state is made, with exit code 0, or refused, with exit code 1. refusal is a name, or null. label is the account's label, or null where the arguments are refused. address is null unless state is made.
 
 Set four things: POLYGON_RPC_URL, OSPEX_COURIER_URL, OSPEX_TAKE_PASSWORD_FILE and OSPEX_TAKE_STATE. The last two are full paths: the file that holds the keystore's password, and a folder that is already there, where take keeps its record of each decision. The password file is a regular file of 1 KiB at most. Where the system has file modes, neither its group nor others may be able to read it; otherwise take does not read it and signs nothing. Use one folder for all of an account's bets, on one machine: runs take their turns by a lock in it, made with the flock program, and where the system gives no lock take says so and signs nothing. take does not check who can write to the folder. Whoever can write to it can make take forget a bet and place it again, and whoever can read the password file and the keystore has the key.
 
@@ -69,7 +80,7 @@ Ospex never shows a price better than it is. A bet's limit is rounded down to th
 
 ## What it does not do
 
-Except for the keystore and password file that payout --init makes, the command does not print, write or log keys, passwords or keystore contents, and the by-hand commands take a password only at their hidden prompt; payout and take read theirs from a file. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes. payout and take sign with nobody there: payout its two calls, one transaction at a time, and take one order in a run and never a transaction, an approval, a registration or a transfer. An unanswered setup, settle, claim or approve send must be reconciled by its original hash before another run of that command.
+Except for the keystore and password file that payout --init and take --init each make, the command does not print, write or log keys, passwords or keystore contents. The by-hand commands take a password only at their hidden prompt, or, for setup and approve, from the file that --password-file names; payout and take read theirs from a file. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes. payout and take sign with nobody there: payout its two calls, one transaction at a time, and take one order in a run and never a transaction, an approval, a registration or a transfer. An unanswered setup, settle, claim or approve send must be reconciled by its original hash before another run of that command.
 
 ## Reporting
 

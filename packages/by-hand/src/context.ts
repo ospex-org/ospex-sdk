@@ -35,7 +35,7 @@ export interface Seams {
   afterSerialize?(body: Record<string, unknown>): Record<string, unknown>;
   /** Replaces a signed transaction after signing and before its decode check. */
   afterTransactionSignature?(serialized: Hex): Hex;
-  /** Called after each durable step of the payout command's state commit: a test stops the run there. */
+  /** Called after each durable step of the payout command's state commit, and after each file that take --init makes: a test stops the run there. */
   afterDurable?(step: string): void;
 }
 

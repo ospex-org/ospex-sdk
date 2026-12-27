@@ -2,15 +2,16 @@
 // The arguments, the dispatch and the exit codes: 0 done, 1 refused or stopped, 2 not known, 130 Ctrl+C.
 
 import { homedir } from 'node:os';
+import { isAbsolute } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Hex } from 'viem';
 import { NodeSilent, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type RunState } from './context.js';
 import { Courier, CourierSilent, CourierUnreadable } from './courier.js';
-import { readKeystore, unlock, keystoresFolder, LABEL, type Unlocked } from './keystore.js';
+import { readKeystore, unlock, unlockFromFile, keystoresFolder, LABEL, PASSWORD_FLAG, type Unlocked } from './keystore.js';
 import { openChain, sameSet } from './open.js';
 import type { PayoutArgs, PayoutForm } from './payout.js';
-import { bareResult, DECISION, isMarket, lineOf, MARKET_SIDES, resultLine, sideOf, UNEXPECTED, type TakeArgs } from './pick.js';
+import { bareResult, DECISION, initRefused, isMarket, lineOf, MARKET_SIDES, resultLine, sideOf, TAKE_INIT_EXIT, UNEXPECTED, type TakeArgs, type TakeInitArgs } from './pick.js';
 import { parseAmerican, parseDecimal, type Odds, type Typed } from './price.js';
 import { canHideTyping } from './prompt.js';
 import { commas, Protected, say } from './render.js';
@@ -34,19 +35,20 @@ export interface Priced {
 }
 
 export type Args =
-  | { command: 'setup'; label: string; keystores: string | undefined }
+  | { command: 'setup'; label: string; keystores: string | undefined; passwordFile: string | undefined }
   | ({ command: 'quote' } & Priced)
   | ({ command: 'bet' } & Priced)
   | { command: 'record'; hash: Hex; follow: boolean }
   | { command: 'stop'; label: string; hash: Hex; odds: Odds; keystores: string | undefined }
   | { command: 'settle'; label: string; game: bigint; keystores: string | undefined }
   | { command: 'claim'; label: string; game: bigint; team: 'home' | 'away'; keystores: string | undefined }
-  | { command: 'approve'; label: string; amount: bigint; keystores: string | undefined }
+  | { command: 'approve'; label: string; amount: bigint; keystores: string | undefined; passwordFile: string | undefined }
   | PayoutArgs
-  | TakeArgs;
+  | TakeArgs
+  | TakeInitArgs;
 
 const FLAGS: Record<string, readonly string[]> = {
-  setup: ['keystores'],
+  setup: ['keystores', PASSWORD_FLAG],
   quote: ['game', 'team', 'price', 'stake', 'odds', 'keystores'],
   bet: ['game', 'team', 'price', 'stake', 'odds', 'keystores'],
   record: ['follow'],
@@ -54,13 +56,15 @@ const FLAGS: Record<string, readonly string[]> = {
   settle: ['game', 'keystores'],
   claim: ['game', 'team', 'keystores'],
   payout: ['keystores', 'show', 'clear', 'init'],
-  approve: ['keystores'],
+  approve: ['keystores', PASSWORD_FLAG],
   take: ['game', 'market', 'side', 'line-ticks', 'stake', 'decision', 'keystores'],
 };
+/** The flags of `take --init`, in place of take's own: none of a pick's. */
+const TAKE_INIT_FLAGS: readonly string[] = ['init', 'keystores'];
 const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1, approve: 2, take: 1 };
 /**
  * The commands line each command's own argument refusals print: A8 names the first five commands, A10 also names settle, claim and approve;
- * payout's refusals print A10 and then PAYOUT_USAGE; take's print TAKE_USAGE.
+ * payout's refusals print A10 and then PAYOUT_USAGE; take's print TAKE_USAGE, and TAKE_INIT_USAGE with --init.
  */
 const COMMANDS_LINE: Record<string, string> = { setup: W.A8, quote: W.A8, bet: W.A8, record: W.A8, stop: W.A8, settle: W.A10, claim: W.A10, payout: W.A10, approve: W.A10, take: W.TAKE_USAGE };
 const BOOLEAN = new Set(['follow', 'show', 'init']);
@@ -101,14 +105,20 @@ function teamName(text: string | undefined): 'home' | 'away' | null {
   return text === 'home' || text === 'away' ? text : null;
 }
 
+/** Whether the arguments ask for `take --init`: the flag anywhere after `take`. */
+function asksInit(argv: readonly string[]): boolean {
+  return argv[0] === 'take' && argv.includes('--init');
+}
+
 export type Parsed = { ok: true; args: Args } | { ok: false; line: string };
 
 /** Every argument, checked before anything is read. */
 export function parseArgs(argv: readonly string[]): Parsed {
   const command = argv[0];
   if (command === undefined || !Object.hasOwn(FLAGS, command)) return { ok: false, line: W.A10 };
-  const usage = COMMANDS_LINE[command] as string;
-  const allowed = FLAGS[command] as readonly string[];
+  const init = asksInit(argv);
+  const usage = init ? W.TAKE_INIT_USAGE : (COMMANDS_LINE[command] as string);
+  const allowed = init ? TAKE_INIT_FLAGS : (FLAGS[command] as readonly string[]);
   const flags = new Map<string, string | true>();
   const positionals: string[] = [];
   const missingValue = new Set<string>();
@@ -133,7 +143,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     positionals.push(token);
   }
   if (positionals.length > (POSITIONALS[command] as number)) return { ok: false, line: usage };
-  if (missingValue.has('keystores')) return { ok: false, line: usage };
+  if (missingValue.has('keystores') || missingValue.has(PASSWORD_FLAG)) return { ok: false, line: usage };
   const text = (name: string): string | undefined => {
     const v = flags.get(name);
     return typeof v === 'string' ? v : undefined;
@@ -148,15 +158,18 @@ export function parseArgs(argv: readonly string[]): Parsed {
   const label = positionals[0];
   if (label === undefined || !LABEL.test(label)) return { ok: false, line: W.A7 };
   const keystores = text('keystores');
+  if (init) return flags.has('init') ? { ok: true, args: { command: 'take --init', label, keystores } } : { ok: false, line: usage };
 
-  if (command === 'setup') return { ok: true, args: { command, label, keystores } };
+  const passwordFile = text(PASSWORD_FLAG);
+  if (passwordFile !== undefined && !isAbsolute(passwordFile)) return { ok: false, line: W.PAYOUT_SCREEN.path(`--${PASSWORD_FLAG}`) };
+  if (command === 'setup') return { ok: true, args: { command, label, keystores, passwordFile } };
 
   if (command === 'approve') {
     const amountText = positionals[1];
     const amount = amountText === undefined ? null : parseAmount(amountText);
     if (amount === null) return { ok: false, line: W.A11 };
     if (amount === 'large') return { ok: false, line: W.A12 };
-    return { ok: true, args: { command, label, amount, keystores } };
+    return { ok: true, args: { command, label, amount, keystores, passwordFile } };
   }
 
   if (command === 'payout') {
@@ -255,9 +268,10 @@ function settings(ctx: Context, names: ReadonlyArray<typeof NODE_SETTING | typeo
 
 /**
  * Steps 2 to 9 of a signing command: a terminal, the settings, the chain, the set, the courier's set, the keystore
- * file, the password and the unlock. So the password always comes before anything is built.
+ * file, the password and the unlock. So the password always comes before anything is built. A password file takes the
+ * place of the password's prompt and of nothing else: the terminal, where each yes is typed, is needed with it too.
  */
-export async function openSigning(ctx: Context, label: string, keystoresFlag: string | undefined): Promise<Opened> {
+export async function openSigning(ctx: Context, label: string, keystoresFlag: string | undefined, passwordFile?: string): Promise<Opened> {
   if (!canHideTyping(ctx)) {
     say(ctx, W.U3);
     throw new Halt(1);
@@ -270,7 +284,7 @@ export async function openSigning(ctx: Context, label: string, keystoresFlag: st
   sameSet(ctx, await courier.status(), set);
 
   const keystore = await readKeystore(ctx, keystoresFolder(ctx, keystoresFlag), label);
-  const key = await unlock(ctx, label, keystore, secrets);
+  const key = passwordFile === undefined ? await unlock(ctx, label, keystore, secrets) : await unlockFromFile(ctx, label, keystore, passwordFile, secrets);
   return { node, courier, set, key, secrets };
 }
 
@@ -303,6 +317,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
   current = state;
   const parsed = parseArgs(argv);
   if (!parsed.ok) {
+    if (asksInit(argv)) {
+      const { refuseInit } = await import('./take-init.js');
+      return refuseInit(ctx, parsed.line);
+    }
     if (argv[0] === 'take') {
       const { refuseTake } = await import('./take.js');
       return refuseTake(ctx, parsed.line);
@@ -353,6 +371,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
       case 'take': {
         const { take } = await import('./take.js');
         return await take(ctx, args);
+      }
+      case 'take --init': {
+        const { takeInit } = await import('./take-init.js');
+        return await takeInit(ctx, args);
       }
     }
   } catch (err) {
@@ -426,19 +448,21 @@ export function processContext(signal: AbortSignal): Context {
 async function main(): Promise<void> {
   const controller = new AbortController();
   const ctx = processContext(controller.signal);
-  const headless = process.argv[2] === 'take';
+  const argv = process.argv.slice(2);
+  const headless = argv[0] === 'take';
+  const init = asksInit(argv);
   let answered = false;
   const unexpected = (): void => {
     if (answered) return;
-    if (headless) process.stdout.write(resultLine(bareResult('not known', UNEXPECTED)));
+    if (headless) process.stdout.write(resultLine(init ? initRefused(UNEXPECTED) : bareResult('not known', UNEXPECTED)));
     for (const line of e1Lines(current)) (headless ? process.stderr : process.stdout).write(`${line}\n`);
-    process.exit(2);
+    process.exit(init ? TAKE_INIT_EXIT.refused : 2);
   };
   process.on('uncaughtException', unexpected);
   process.on('unhandledRejection', unexpected);
   process.on('SIGINT', () => controller.abort());
   if (headless) process.on('SIGTERM', () => controller.abort());
-  const code = await run(process.argv.slice(2), ctx);
+  const code = await run(argv, ctx);
   answered = headless;
   process.stdout.write('', () => process.exit(code));
 }

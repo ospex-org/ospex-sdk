@@ -469,6 +469,32 @@ export const PAYOUT_SCREEN = {
 export const TAKE_USAGE =
   'take <label> --game <id> --market moneyline|spread|total --side home|away|over|under [--line-ticks <whole number>] --stake <USDC> --decision <name> [--keystores <folder>]';
 
+/** `take --init`'s own usage line. */
+export const TAKE_INIT_USAGE = 'take <label> --init [--keystores <folder>]';
+
+const KEYSTORE_THERE = (label: string): string => `There is already a keystore named ${label} in the keystores folder.`;
+const NOTHING_WRITTEN = 'Nothing was written.';
+
+/** `take --init`'s own lines: each is written to stderr, beside the result's one line on stdout. */
+export const TAKE_INIT = {
+  made: (label: string, address: string, name: string): string =>
+    `Made ${label}: ${address}. Its keystore is in the keystores folder and its password is in the file named by ${name}. Keep both: without either, the account is lost.`,
+  keystore: (label: string): string => `${KEYSTORE_THERE(label)} ${NOTHING_WRITTEN}`,
+  password: (name: string, label: string): string =>
+    `The file named by ${name} is already there, and there is no keystore named ${label}. ${NOTHING_WRITTEN} If a stopped run of take ${label} --init left that file, it guards nothing and can be removed by hand. If it is another account's, keep it: without it that account is lost. Name another file in ${name}.`,
+  both: (name: string, label: string): string =>
+    `${KEYSTORE_THERE(label)} The file named by ${name} is already there too. ${NOTHING_WRITTEN} If a run of take ${label} --init was stopped before it said made, send no money to ${label} until setup has opened it.`,
+  onePath: (name: string, label: string): string => `The file named by ${name} would be the keystore named ${label} itself. ${NOTHING_WRITTEN} Name another file in ${name}.`,
+  folder: `The keystores folder could not be made. ${NOTHING_WRITTEN}`,
+  passwordTaken: (name: string): string => `Something else made the file named by ${name} while this run was making it. It is as it was, and this run wrote no file.`,
+  passwordNotMade: (name: string): string => `The file named by ${name} could not be written. No key was made. If this run left a part of it, that part guards nothing and can be removed by hand.`,
+  keystoreTaken: (name: string, label: string): string =>
+    `Something else made a keystore named ${label} while this run was making one. It is as it was. The file that this run made, named by ${name}, guards nothing and can be removed by hand.`,
+  keystoreNotMade: (name: string, label: string): string =>
+    `The keystore named ${label} could not be written. No key was made. The file that this run made, named by ${name}, guards nothing and can be removed by hand, and so can a part of the keystore if this run left one.`,
+  notProved: (label: string): string => `${label} did not open again from its two files as the key that was made. Send no money to it.`,
+} as const;
+
 /** `take`'s own lines: each is written to stderr, beside the result's one line on stdout. */
 export const TAKE = {
   market: '--market must be moneyline, spread or total.',

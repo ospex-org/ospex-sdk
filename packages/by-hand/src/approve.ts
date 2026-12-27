@@ -14,7 +14,7 @@ type ApproveArgs = Extract<Args, { command: 'approve' }>;
  * set-up's approval, of this amount, through the send path, read back at a final block.
  */
 export async function approve(ctx: Context, run: RunState, args: ApproveArgs): Promise<number> {
-  const { node, set, key } = await openSigning(ctx, args.label, args.keystores);
+  const { node, set, key } = await openSigning(ctx, args.label, args.keystores, args.passwordFile);
   const stands = await standing(node, set, key.address);
   const at = commas(stands.block.number);
   const amount = usdc(args.amount);
