@@ -1,0 +1,1 @@
+  return side === MARKET_SIDES[market][0] ? 0 : 1;

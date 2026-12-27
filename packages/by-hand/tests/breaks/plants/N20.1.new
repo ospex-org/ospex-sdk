@@ -1,0 +1,2 @@
+import * as W from './words.js';
+import './transaction.js';

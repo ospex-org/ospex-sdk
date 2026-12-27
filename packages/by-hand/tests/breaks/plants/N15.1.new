@@ -1,0 +1,2 @@
+  const first = await place(run, node, set, courier, key, built);
+  return first.state === 'not filled' ? place(run, node, set, courier, key, await build(run, node, set, courier, key.address)) : first;
