@@ -427,15 +427,15 @@
    "sites": [
     {
      "target": "src/setup.ts",
-     "beforeSha256": "fcc14f1a10fdecf1077d4d135001bbc59ad6a16db2ac14b6ecd2901afaf820ea",
-     "afterSha256": "4fdbe03f7e6aff989b290abca35375827bdc19cbb9dcd86b1e269719c990bb90",
+     "beforeSha256": "7ba15ed3e61b8d175caa7ff645258e20d2fa7cb8adfc44a32e3115af41eca37f",
+     "afterSha256": "afb6f8150c6e90b15e41c55398aabb8967327a07f9df15466086bdb795b6a55e",
      "spanBeforeSha256": "fd2d6b42a7826129c4eb8d3a2c0adb611488d200f837d5bb368687763ac34a2a",
      "spanAfterSha256": "69867d67b6b23d2c8ef33169426332fd36ccc82c75f52d41d3a2d7af2c960587"
     },
     {
      "target": "src/setup.ts",
-     "beforeSha256": "4fdbe03f7e6aff989b290abca35375827bdc19cbb9dcd86b1e269719c990bb90",
-     "afterSha256": "bd3cae4285777beeaaf505b1b04b1a28ae37b629531a175e169aceec0ab511cf",
+     "beforeSha256": "afb6f8150c6e90b15e41c55398aabb8967327a07f9df15466086bdb795b6a55e",
+     "afterSha256": "e85dd488642f1c181b060394a0b931797df145781b940a1b7c0459d916c69bbe",
      "spanBeforeSha256": "825066af148ff604c8c7a238b464748e29598d0bc5a7896dfc4621b5729b6208",
      "spanAfterSha256": "731c66f8ec2ab06fb723ba32f2f075625a1eaab8e4eedced4ef3ba0ace058a71"
     }
@@ -461,8 +461,8 @@
    "sites": [
     {
      "target": "src/setup.ts",
-     "beforeSha256": "fcc14f1a10fdecf1077d4d135001bbc59ad6a16db2ac14b6ecd2901afaf820ea",
-     "afterSha256": "85487f67eb25675c8a75d3db63408ca347da57a5db6dd52aa0caa02172f4f419",
+     "beforeSha256": "7ba15ed3e61b8d175caa7ff645258e20d2fa7cb8adfc44a32e3115af41eca37f",
+     "afterSha256": "efac0f864834ea96b621432c0b98d0f459587ec7f3f40e8634f4f3b11da3940a",
      "spanBeforeSha256": "13ebe1b9bdc03d829ad03b22459c5531047fc6abee371c8e03747b13f1856c38",
      "spanAfterSha256": "d6f14309ea0bfda01d0b1f04990ff8a6621b7e691391dffab1c8cb5936523c8e"
     }
@@ -650,8 +650,8 @@
    "sites": [
     {
      "target": "src/pick.ts",
-     "beforeSha256": "59e76edcb01ad103a7ffbe747edaa8cff3b7392486dc805eb212033b17cf63c0",
-     "afterSha256": "20031e2683f167fe003370592f10fe8464a4f233857657d67dbfa867b46836ba",
+     "beforeSha256": "824ae6dcbe1202ef0f3eec131af574d112df2c46cf88380b40fc46d4f4066947",
+     "afterSha256": "e8a7ca8b8fb1a47d6fa8f2de02ec4c746fe49337584e3a60d9634e1ca5702198",
      "spanBeforeSha256": "8e2e8a8c2e5bc97e902ec447f222581b02d9c62785e8ab5ea1c713fabfc9bfdc",
      "spanAfterSha256": "b58e7e6372d807fc823f8a42eb65aded6ccf89d21b173c3394120c343fb8a53a"
     }
@@ -800,6 +800,141 @@
    "acceptance": {
     "file": "tests/take-fate.test.ts",
     "test": "filled is the chain's word > nothing filled one second before the expiry proves nothing, and at the expiry it is proved"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N24",
+   "guard": "take --init never writes over anything: each of its files is made by a call that fails where the file is there.",
+   "tests": [
+    "tests/take-init.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/payout-state.ts",
+     "beforeSha256": "d2b8dd1bf7742876465a8cce04737657acb1ed1c5ebba9860042d74d5d4b33d1",
+     "afterSha256": "209b9f051b253fd89a35452858cae1e322d83ce2a3e0db6819ad3ef797929f22",
+     "spanBeforeSha256": "2f400c3ae341dcc03e9504003bfa4ff556cd4e59596b9680915fe3e6f58ffc6c",
+     "spanAfterSha256": "f40951af5de9d74fa4983a8dd8c4d9d783e5e7d7040f7aabf4400c225c51ae4b"
+    }
+   ],
+   "witness": {
+    "file": "tests/take-init.test.ts",
+    "test": "never over anything > a keystore that comes to be there after the look is left as it is, byte for byte",
+    "error": "AssertionError",
+    "frame": "tests/take-init.test.ts:243"
+   },
+   "acceptance": {
+    "file": "tests/take-init.test.ts",
+    "test": "a key is made > its two files are there with their modes and nothing else is, and the keystore holds the key of the address on stdout"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N25",
+   "guard": "take --init says no password and no key: no error's own text is printed.",
+   "tests": [
+    "tests/take-init.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/take-init.ts",
+     "beforeSha256": "d86a20b74dff7bc82849320f28f643e1e64bc3d1d4e7d5747b9b4ee4555a373f",
+     "afterSha256": "c0f1c7751c9a62e115867159cc2a746abd58a67f7425b33635e48c82cb385430",
+     "spanBeforeSha256": "598aa4e74718e30c68a0e760aa169075924c6ef686e274e64dd86b6a46105fc7",
+     "spanAfterSha256": "9cb104318faf2779a417e8b1542ca6780d159e9c610b3e00a60b43670357606f"
+    }
+   ],
+   "witness": {
+    "file": "tests/take-init.test.ts",
+    "test": "never a secret > an error that no step expects, holding the password and the key",
+    "error": "AssertionError",
+    "frame": "tests/take-init.test.ts:156"
+   },
+   "acceptance": {
+    "file": "tests/take-init.test.ts",
+    "test": "never a secret > a key that is made"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N26",
+   "guard": "A password file takes the place of the password alone: a transaction still needs a terminal, where its yes is typed.",
+   "tests": [
+    "tests/password-file.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/main.ts",
+     "beforeSha256": "7356259f28d885e6b0918629bec44c0b4de26c98abfc80f3f9c0dac4c54b6214",
+     "afterSha256": "eacc26663155d38f83f0d3ef1f826d560e6650cd16994fbf2a9e119e095dad52",
+     "spanBeforeSha256": "82d5a8acaa079fa5f14a5ad489f7ed31bc2e6e2838ff7f1c1dd3d6049599f2e1",
+     "spanAfterSha256": "cf3cdd849394b692de680f53e50f08e177c25b22a787ec319d83c9c945f85b4d"
+    }
+   ],
+   "witness": {
+    "file": "tests/password-file.test.ts",
+    "test": "the file, and still a yes > setup: with no terminal nothing is read, signed or sent, though its input says yes",
+    "error": "AssertionError",
+    "frame": "tests/password-file.test.ts:115"
+   },
+   "acceptance": {
+    "file": "tests/password-file.test.ts",
+    "test": "the file, and still a yes > setup: each transaction is shown, then waits for its own typed yes, then is signed and sent once"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N27",
+   "guard": "With a password file, as without one, a transaction that no yes was typed for is neither signed nor sent.",
+   "tests": [
+    "tests/password-file.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send.ts",
+     "beforeSha256": "478e7de7d0ca146553bb9422040996f6f2156a7a5a9a7be2311101a70e1ba9c5",
+     "afterSha256": "4cc3e4b34f7c6f560503d9db73a9b1ce573744b62421c6e9c89f3e77f02eae94",
+     "spanBeforeSha256": "ad0dbb9044d22cd6f5ff58525964d38c18473f9b6606bb0eea036d7ca7f08ab4",
+     "spanAfterSha256": "d622d3523ca2b8223881f44116e6834f3c598ab772c1efa4c4cc169c3000eb96"
+    }
+   ],
+   "witness": {
+    "file": "tests/password-file.test.ts",
+    "test": "the file, and still a yes > setup: \"no\" in place of the yes signs nothing and sends nothing",
+    "error": "AssertionError",
+    "frame": "tests/password-file.test.ts:104"
+   },
+   "acceptance": {
+    "file": "tests/password-file.test.ts",
+    "test": "the file, and still a yes > setup: each transaction is shown, then waits for its own typed yes, then is signed and sent once"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N28",
+   "guard": "A password file that its group or others can read is not read, and nothing is signed with it.",
+   "tests": [
+    "tests/password-file.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/headless.ts",
+     "beforeSha256": "fb3f9e20632753a5f34a812c66041926f30e09c89b0ec36f5fd09a26da55ef0d",
+     "afterSha256": "f745848e3e1de610300bbacdc973b18038cc4a38f8710a1fa91d1397b30fef76",
+     "spanBeforeSha256": "21a7051fd9118da42f9ef0f9a68f5328a58ee873bbcdb59b32fa6d65e0c1086f",
+     "spanAfterSha256": "8067e57696ba358d2da0acd5a7967243d590c7f8576f904555065d0435a640b1"
+    }
+   ],
+   "witness": {
+    "file": "tests/password-file.test.ts",
+    "test": "the file's checks > setup: a file that its group can read is not read, and nothing is signed; once it is right, it is read once and the command goes on",
+    "error": "AssertionError",
+    "frame": "tests/password-file.test.ts:158"
+   },
+   "acceptance": {
+    "file": "tests/password-file.test.ts",
+    "test": "the file's checks > setup: a file one byte over 1 KiB is not read, and nothing is signed; once it is right, it is read once and the command goes on"
    },
    "hooks": []
   }

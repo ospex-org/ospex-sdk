@@ -1,0 +1,1 @@
+  if (!(await promptYes(ctx, ctx.stdout, W.S9))) {

@@ -1,0 +1,1 @@
+    return (await isOwnFile(path)) ? await readPassword(path) : null;
