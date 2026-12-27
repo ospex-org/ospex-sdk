@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { TypedDataArgs, TypedDataSigner } from '@ospex/rules';
 import { KeystoreSigner } from '@ospex/sdk/signers/keystore';
+import { getAddress, type Address } from 'viem';
 import { Halt, type Context } from './context.js';
-import { say } from './render.js';
+import { say, type Protected } from './render.js';
 import { U5, U6 } from './words.js';
 
 /** The default folder, `~/ospex-keystores`, under the run's home. */
@@ -65,25 +67,25 @@ export async function readKeystore(ctx: Context, folder: string, label: string):
     const bytes = await readFile(join(folder, label));
     if (bytes.length > MAX_FILE) {
       say(ctx, U6(label));
-      throw new Halt(1);
+      throw new Halt(1, 'KEYSTORE');
     }
     text = bytes.toString('utf8');
   } catch (err) {
     if (err instanceof Halt) throw err;
     const code = typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
     say(ctx, code === 'ENOENT' ? U5(label) : U6(label));
-    throw new Halt(1);
+    throw new Halt(1, 'KEYSTORE');
   }
   if (!isSupportedKeystore(text)) {
     say(ctx, U6(label));
-    throw new Halt(1);
+    throw new Halt(1, 'KEYSTORE');
   }
   return text;
 }
 
 type Attempt = { ok: true; signer: KeystoreSigner } | { ok: false; wrongPassword: boolean };
 
-export async function attemptUnlock(keystore: string, password: string): Promise<Attempt> {
+async function attemptUnlock(keystore: string, password: string): Promise<Attempt> {
   try {
     return { ok: true, signer: await KeystoreSigner.unlock(keystore, password) };
   } catch (err) {
@@ -91,4 +93,26 @@ export async function attemptUnlock(keystore: string, password: string): Promise
     const argument = typeof cause === 'object' && cause !== null ? (cause as { argument?: unknown }).argument : undefined;
     return { ok: false, wrongPassword: argument === 'password' };
   }
+}
+
+/** One attempt at a keystore with a password: the signer and its account, or whether the password was the wrong one. */
+export type SignerOpened = { ok: true; address: Address; signer: KeystoreSigner } | { ok: false; wrongPassword: boolean };
+
+/**
+ * One unlock, with no prompt: the password and then the unlocked account are made protected values, and only the
+ * signer is kept. The keystore's text and the password are not kept. A failed unlock's error, which the SDK wraps as
+ * its cause, is read for one field, whether the decryption refused the password, and dropped.
+ */
+export async function openSigner(keystore: string, password: string, secrets: Protected): Promise<SignerOpened> {
+  secrets.password(password);
+  const attempt = await attemptUnlock(keystore, password);
+  if (!attempt.ok) return attempt;
+  const address = getAddress(await attempt.signer.getAddress());
+  secrets.key(address);
+  return { ok: true, address, signer: attempt.signer };
+}
+
+/** The signer of typed data the rules package takes: an object of exactly `address` and `signTypedData`, frozen. */
+export function typedSigner(address: Address, signer: KeystoreSigner): TypedDataSigner {
+  return Object.freeze({ address, signTypedData: (args: TypedDataArgs) => signer.signTypedData(args as Parameters<KeystoreSigner['signTypedData']>[0]) });
 }

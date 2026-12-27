@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { decodeFunctionResult, getAddress, type Address, type Hex } from 'viem';
 import { DeadlinePassed, isRevert, NodeSilent, Unexpected, type At, type Block, type Node } from './chain.js';
 import { transfersOut } from './calls.js';
 import { Halt, type Context, type Exec, type HeldLock } from './context.js';
 import { readIdentity } from './game.js';
-import { exists, FINAL_WAIT, flockLocker, guardLine, LOCK_WAIT, LOG_SPAN, MINUTE_MS, readPassword, SECOND_MS } from './headless.js';
+import { exists, FINAL_WAIT, flockLocker, guardLine, LOCK_WAIT, LOG_SPAN, MINUTE_MS, readPassword, readPaths, SECOND_MS } from './headless.js';
 import { keystoresFolder, openKey, readKeystore, type Unlocked } from './key.js';
 import { CLOSED, MARKET_STATUS, named, OUTCOME, refusalName } from './market.js';
 import { openChain } from './open.js';
@@ -116,13 +116,8 @@ export function parsePol(text: string): bigint | null {
 export function readPayoutSettings(ctx: Context): PayoutSettings | string {
   const node = readSetting(ctx.env, NODE_SETTING);
   if (!node.ok) return node.line;
-  const paths: string[] = [];
-  for (const name of [PAYOUT_SETTINGS.password, PAYOUT_SETTINGS.state, PAYOUT_SETTINGS.tell]) {
-    const value = ctx.env[name];
-    if (value === undefined || value === '') return W.A1(name);
-    if (!isAbsolute(value)) return W.PAYOUT_SCREEN.path(name);
-    paths.push(value);
-  }
+  const paths = readPaths(ctx.env, [PAYOUT_SETTINGS.password, PAYOUT_SETTINGS.state, PAYOUT_SETTINGS.tell]);
+  if (typeof paths === 'string') return paths;
   const capText = ctx.env[PAYOUT_SETTINGS.cap];
   if (capText === undefined || capText === '') return W.A1(PAYOUT_SETTINGS.cap);
   const cap = parsePol(capText);

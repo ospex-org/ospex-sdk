@@ -14,8 +14,8 @@ import { freezeOrder, hashOf, recordIsOurs, signAndCheck } from './order.js';
 import { betLimit, bettorPrice, highestMeetingTick, typedText, typeToTake } from './price.js';
 import { promptYes } from './prompt.js';
 import { commas, dayTime, dayTimeSeconds, field, machineTime, noteProse, say, timeSecondsZone, usdc } from './render.js';
-import { MATCHING_ABI } from './set.js';
-import { estimate, isTransient } from './taking.js';
+import { MONEYLINE_LINE } from './set.js';
+import { estimate, filledAt, isTransient } from './taking.js';
 import * as W from './words.js';
 
 export { estimate, isTransient, type Estimate } from './taking.js';
@@ -89,7 +89,7 @@ export async function bet(ctx: Context, run: RunState, args: BetArgs): Promise<n
 
 async function oneBet(ctx: Context, run: RunState, opened: Opened, args: BetArgs, replacement: boolean, history: History): Promise<Outcome> {
   const { node, courier, set, key, secrets } = opened;
-  const pre = await precheck(ctx, node, set, { id: args.game, account: key.address, label: args.label, stake: args.stake, role: 'take', secrets });
+  const pre = await precheck(ctx, node, set, { id: args.game, scorer: set.moneyline, lineTicks: MONEYLINE_LINE, account: key.address, label: args.label, stake: args.stake, role: 'take', secrets });
   const game = pre.game;
   ctx.trace?.('build');
 
@@ -100,7 +100,7 @@ async function oneBet(ctx: Context, run: RunState, opened: Opened, args: BetArgs
   const side = args.team === 'home' ? 'B' : 'A';
   const team = args.team === 'home' ? game.home : game.away;
 
-  const { pages, quotes } = await courier.readSide(game.id, set.moneyline, side, { stopAbove: highest });
+  const { pages, quotes } = await courier.readSide(game.id, set.moneyline, MONEYLINE_LINE, side, { stopAbove: highest });
   if (quotes.length === 0) {
     say(ctx, W.K8b(team));
     throw new Halt(1);
@@ -134,7 +134,7 @@ async function oneBet(ctx: Context, run: RunState, opened: Opened, args: BetArgs
   say(ctx, field('account', key.address));
   say(ctx, field('gameId', game.id.toString()));
   say(ctx, field('scorer', `${set.moneyline} (moneyline)`));
-  say(ctx, field('lineTicks', '0'));
+  say(ctx, field('lineTicks', String(MONEYLINE_LINE)));
   say(ctx, field('positionType', `${positionType} (${args.team})`));
   say(ctx, field('oddsTick', String(limit)));
   say(ctx, field('riskAmount', `${args.stake} (${usdc(args.stake)} USDC)`));
@@ -157,7 +157,7 @@ async function oneBet(ctx: Context, run: RunState, opened: Opened, args: BetArgs
     account: key.address,
     gameId: game.id,
     scorer: set.moneyline,
-    lineTicks: 0,
+    lineTicks: MONEYLINE_LINE,
     positionType,
     oddsTick: limit,
     riskAmount: args.stake,
@@ -324,9 +324,8 @@ async function proveUnfilled(ctx: Context, opened: Opened, hash: Hex, expiry: bi
       await pause(ctx, 2000);
       continue;
     }
-    const filled = BigInt(await node.view<bigint>(MATCHING_ABI, set.matching, 's_filledRisk', [hash], { hash: final.hash }));
-    const again = await node.block(final.number);
-    if (again.hash !== final.hash) continue;
+    const filled = await filledAt(node, set.matching, hash, final);
+    if (filled === null) continue;
     if (filled !== 0n) {
       say(ctx, W.X5(commas(final.number), usdc(filled)));
       throw new Halt(1);

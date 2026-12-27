@@ -1,18 +1,18 @@
 import { getAddress, type Address } from 'viem';
-import { Node } from './chain.js';
+import { NO_DEADLINE, Node } from './chain.js';
 import { Halt, type Context } from './context.js';
 import type { CourierSet } from './courier.js';
 import { say } from './render.js';
 import { CHAIN_ID, ENTRY, readSet, SIGNPOST, type BettingSet } from './set.js';
 import * as W from './words.js';
 
-/** A node at the address its setting gave, checked to be Polygon (G3 otherwise, exit 1), and the betting set read from it. */
-export async function openChain(ctx: Context, nodeUrl: string): Promise<{ node: Node; set: BettingSet }> {
-  const node = new Node(ctx, nodeUrl);
+/** A node at the address its setting gave, checked to be Polygon (G3 otherwise, exit 1), and the betting set read from it. With `until`, every read of it ends by that time. */
+export async function openChain(ctx: Context, nodeUrl: string, until = NO_DEADLINE): Promise<{ node: Node; set: BettingSet }> {
+  const node = new Node(ctx, nodeUrl, until);
   const chainId = await node.chainId();
   if (chainId !== BigInt(CHAIN_ID)) {
     say(ctx, W.G3(chainId.toString()));
-    throw new Halt(1);
+    throw new Halt(1, 'WRONG_CHAIN');
   }
   return { node, set: await readSet(node) };
 }
@@ -43,4 +43,14 @@ export function compareSets(theirs: CourierSet, ours: BettingSet): { field: stri
     if (getAddress(t) !== getAddress(o)) return { field, theirs: getAddress(t), ours: getAddress(o) };
   }
   return null;
+}
+
+/** Holds the courier's set to the signpost's: X2 at the first difference, G2 where there is none. */
+export function sameSet(ctx: Context, theirs: CourierSet, ours: BettingSet): void {
+  const difference = compareSets(theirs, ours);
+  if (difference !== null) {
+    say(ctx, W.X2(difference.field, difference.theirs, difference.ours));
+    throw new Halt(1, 'SET_DIFFERS');
+  }
+  say(ctx, W.G2);
 }

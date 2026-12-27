@@ -1,6 +1,6 @@
 # @ospex/by-hand
 
-A small command for one v3 order, by hand. It shows the order in plain words, signs it from a keystore after a hidden password prompt, checks the signature and the matching contract's hash, posts it to a courier, and follows a bet's record to its end. It also makes an account's two set-up transactions: the approval to the positions contract and the registration of the relay. After a game is scored, it settles the game's moneyline market and claims an account's own position. It also has one command that runs with nobody there: payout settles the markets of scored games and pays every position that is owed to its owner, using a dedicated key for fees. Unsolicited assets or grants do not expand the two calls this command permits. It is not released to a registry. Run the reviewed merge commit from a checkout; install and build it before opening a real keystore.
+A small command for one v3 order, by hand. It shows the order in plain words, signs it from a keystore after a hidden password prompt, checks the signature and the matching contract's hash, posts it to a courier, and follows a bet's record to its end. It also makes an account's two set-up transactions: the approval to the positions contract and the registration of the relay. After a game is scored, it settles the game's moneyline market and claims an account's own position. It also has two commands that run with nobody there. payout settles the markets of scored games and pays every position that is owed to its owner, using a dedicated key for fees; unsolicited assets or grants do not expand the two calls it permits. take places one bet for one decision. It is not released to a registry. Run the reviewed merge commit from a checkout; install and build it before opening a real keystore.
 
 ## Run it
 
@@ -37,6 +37,30 @@ One pass: it lists, from the chain alone, each open market whose game is scored 
 
 Run payout \<label> --init once, first. It makes payout's dedicated key and saves it as an encrypted keystore plus a file holding its random password, which each pass reads because nobody is there to type it. It refuses if a keystore, a password file or a payout state is already there.
 
+## take
+
+    take <label> --game <id> --market moneyline|spread|total --side home|away|over|under [--line-ticks <whole number>] --stake <USDC> --decision <name> [--keystores <folder>]
+
+One bet for one decision, with nobody there. It checks the game and the account, reads the best quote on the other side of that market at that line, signs one order against it and posts it to the courier. Then it reads at a final block what the bet filled. It asks nothing, and it sends no transaction: run setup by hand first. If the account's USDC, its approval to the positions contract or its registration of the relay is short, it says which and signs nothing.
+
+--line-ticks is the contract's own line in tenths: the home team's handicap for a spread, the total for a total. An away team at +3.5 is --market spread --side away --line-ticks -35. A moneyline takes none. If the book holds no quote at that line on the other side, there is no bet: take never moves to another line, side, market or game.
+
+--decision is the decision's name: letters, digits, points, underscores and hyphens, 100 at most. One name is one pick, and it gets one bet for good. Run the same command again as often as you like: it first settles the earlier order from the chain, and it signs another only when every earlier one is proved to have filled nothing. A known name with another account, game, market, side, line or stake is refused. If a run ends as not known, run the same name again. A new name is a new bet.
+
+Set four things: POLYGON_RPC_URL, OSPEX_COURIER_URL, OSPEX_TAKE_PASSWORD_FILE and OSPEX_TAKE_STATE. The last two are full paths: the file that holds the keystore's password, and a folder that is already there, where take keeps its record of each decision. The password file is a regular file of 1 KiB at most. Where the system has file modes, neither its group nor others may be able to read it; otherwise take does not read it and signs nothing. Use one folder for all of an account's bets, on one machine: runs take their turns by a lock in it, made with the flock program, and where the system gives no lock take says so and signs nothing. take does not check who can write to the folder. Whoever can write to it can make take forget a bet and place it again, and whoever can read the password file and the keystore has the key.
+
+The order lives 30 seconds from the block it is built at, or to the game's written start when that is sooner. Where that start is one second after the block or earlier, no later block can hold the bet, and nothing is signed. There is no price flag, and take adds no cap: the contract's own cap for a bet is one cent, for as long as its switch has not been lifted.
+
+The best quote is the best one in the courier's answer, and the order does not hold it: another quote, or several, can fill the bet within the order's limit and minimum. The limit is the closest one the contract can hold to the quote that was read: a fill can be worse than that quote only by less than 0.01 in decimal odds. The minimum is the most of the stake that whole lots fill at that quote's price, whatever that quote can pay. A Cross that would fill less fills nothing, unless it leaves less than one lot, 0.0001 USDC, of the stake. So a filled bet can put less than the stake at risk.
+
+A run has 15 minutes, from its start, for all that it waits for: the lock, an earlier order, the node, the courier and a final block. When they are over, a bet that is not proved is not known, which says nothing of whether it filled.
+
+Each run that comes to its end writes one line to stdout, a JSON object, and everything else to stderr. Its state is filled, with exit code 0; refused, not filled, no quote or started, with exit code 1; or not known, with exit code 2. If a run is stopped after its bet's ending is saved and before its line is written, the next run of that name writes that ending and signs nothing.
+
+What a line does not know is null: account before the password has opened the key, start before the game is read, quote before the book is read, order before an order is saved, and filled, wins, odds and final before a final block proves them. Amounts are whole units of 0.000001 USDC, and a block's time is in seconds. quote is what was read, order is what was signed, and filled is what the chain shows at risk. wins is what that much wins if the bet does, its own stake not counted; it is not a payout. odds is the decimal odds of the two, rounded down. crosses names each transaction that filled the order, with its block and its amounts. refusal is a name, never a sentence, and short names what the account lacks.
+
+take's own files reach no code that signs or sends a transaction, and none that asks a person for anything. The key take holds has two members: its address, and its signature of typed data. The SDK's keystore library, which opens the key, can do more inside itself, and this promise is not about it.
+
 ## Prices
 
 Ospex never shows a price better than it is. A bet's limit is rounded down to the nearest step, and you see it before you sign.
@@ -45,7 +69,7 @@ Ospex never shows a price better than it is. A bet's limit is rounded down to th
 
 ## What it does not do
 
-Except for the keystore and password file that payout --init makes, the command does not print, write or log keys, passwords or keystore contents, and the by-hand commands take a password only at their hidden prompt. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes; payout signs with nobody there, one transaction at a time. An unanswered setup, settle, claim or approve send must be reconciled by its original hash before another run of that command.
+Except for the keystore and password file that payout --init makes, the command does not print, write or log keys, passwords or keystore contents, and the by-hand commands take a password only at their hidden prompt; payout and take read theirs from a file. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes. payout and take sign with nobody there: payout its two calls, one transaction at a time, and take one order in a run and never a transaction, an approval, a registration or a transfer. An unanswered setup, settle, claim or approve send must be reconciled by its original hash before another run of that command.
 
 ## Reporting
 

@@ -1,10 +1,9 @@
 import { KeystoreSigner } from '@ospex/sdk/signers/keystore';
 import type { Address, Hex } from 'viem';
-import { getAddress } from 'viem';
 import { generatePrivateKey } from 'viem/accounts';
-import type { TypedDataArgs, TypedDataSigner } from '@ospex/rules';
+import type { TypedDataSigner } from '@ospex/rules';
 import type { Protected } from './render.js';
-import { attemptUnlock } from './unlock.js';
+import { openSigner, typedSigner } from './unlock.js';
 
 export { isSupportedKeystore, keystoresFolder, readKeystore } from './unlock.js';
 
@@ -28,26 +27,12 @@ export interface Unlocked {
 /** One attempt at a keystore with a password: the unlocked key, or whether the password was the wrong one. */
 export type Opened = { ok: true; key: Unlocked } | { ok: false; wrongPassword: boolean };
 
-/**
- * One unlock, with no prompt: the password and then the unlocked account are made protected values, and only the
- * signer is kept. The keystore's text and the password are not kept. A failed unlock's error, which the SDK wraps as
- * its cause, is read for one field, whether the decryption refused the password, and dropped.
- */
+/** One unlock by openSigner, with the transaction signature a command that sends one needs. */
 export async function openKey(keystore: string, password: string, secrets: Protected): Promise<Opened> {
-  secrets.password(password);
-  const attempt = await attemptUnlock(keystore, password);
-  if (!attempt.ok) return attempt;
-  const ks = attempt.signer;
-  const address = getAddress(await ks.getAddress());
-  secrets.key(address);
-  return {
-    ok: true,
-    key: {
-      address,
-      typed: { address, signTypedData: (args: TypedDataArgs) => ks.signTypedData(args as Parameters<KeystoreSigner['signTypedData']>[0]) },
-      signTransaction: (tx) => ks.signTransaction({ ...tx, type: 'eip1559' }),
-    },
-  };
+  const opened = await openSigner(keystore, password, secrets);
+  if (!opened.ok) return opened;
+  const { address, signer } = opened;
+  return { ok: true, key: { address, typed: typedSigner(address, signer), signTransaction: (tx) => signer.signTransaction({ ...tx, type: 'eip1559' }) } };
 }
 
 /**

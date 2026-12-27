@@ -1,8 +1,11 @@
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import { Unexpected } from './chain.js';
 import type { HeldLock, Locker } from './context.js';
 import type { Protected } from './render.js';
+import type { Environment } from './settings.js';
+import { A1, PAYOUT_SCREEN } from './words.js';
 
 /** One second and one minute, in milliseconds. */
 export const SECOND_MS = 1000;
@@ -15,6 +18,8 @@ export const FINAL_WAIT = 10 * MINUTE_MS;
 export const LOCK_WAIT = 15 * MINUTE_MS;
 /** The largest password file read: 1 KiB. */
 export const PASSWORD_LIMIT = 1024;
+/** The bits of a file's mode that let its group or others read it. */
+const READ_BY_OTHERS = 0o044;
 
 /** Refuses a record line that holds a protected value, before the line reaches any file. */
 export function guardLine(secrets: Protected, line: string): void {
@@ -58,6 +63,18 @@ export async function readPassword(path: string): Promise<string> {
   return text.endsWith('\n') ? text.slice(0, -1) : text;
 }
 
+/** The settings that are paths, in order: each one's value, or the line of the first that is missing or not absolute. */
+export function readPaths(env: Environment, names: readonly string[]): string[] | string {
+  const paths: string[] = [];
+  for (const name of names) {
+    const value = env[name];
+    if (value === undefined || value === '') return A1(name);
+    if (!isAbsolute(value)) return PAYOUT_SCREEN.path(name);
+    paths.push(value);
+  }
+  return paths;
+}
+
 /** Whether a folder is there. */
 export async function exists(path: string): Promise<boolean> {
   try {
@@ -65,4 +82,10 @@ export async function exists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** Whether a path is a regular file that, where the system has file modes, neither its group nor others can read. */
+export async function isOwnFile(path: string): Promise<boolean> {
+  const info = await stat(path);
+  return info.isFile() && (process.platform === 'win32' || (info.mode & READ_BY_OTHERS) === 0);
 }

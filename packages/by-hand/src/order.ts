@@ -158,7 +158,7 @@ export async function signAndCheck(
   run: RunState,
   node: Node,
   set: BettingSet,
-  key: Unlocked,
+  key: Pick<Unlocked, 'typed'>,
   label: string,
   role: 'rest' | 'take',
   order: Readonly<OspexOrder>,
@@ -174,7 +174,7 @@ export async function signAndCheck(
   const signer = await orderSigner(order, signature, set.matching);
   if (signer === null || signer !== getAddress(order.account)) {
     say(ctx, X7);
-    throw new Halt(1);
+    throw new Halt(1, 'SIGNATURE_DIFFERS');
   }
   say(ctx, Q12(label));
 
@@ -183,7 +183,7 @@ export async function signAndCheck(
   const theirs = (await node.view<Hex>(MATCHING_ABI, set.matching, 'getOrderHash', [order], 'latest')).toLowerCase() as Hex;
   if (theirs !== ours.toLowerCase() || ours.toLowerCase() !== shownHash.toLowerCase()) {
     say(ctx, X8(theirs, shownHash));
-    throw new Halt(1);
+    throw new Halt(1, 'HASH_DIFFERS');
   }
   say(ctx, Q13(theirs));
 
@@ -194,7 +194,7 @@ export async function signAndCheck(
   const back = readOrderShape((JSON.parse(body) as { order: unknown }).order);
   if (back === null || !sameOrder(back, order)) {
     say(ctx, X9);
-    throw new Halt(1);
+    throw new Halt(1, 'FIELDS_DIFFER');
   }
   return { hash: shownHash, signature, body };
 }

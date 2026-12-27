@@ -1,4 +1,10 @@
+import type { Address, Hex } from 'viem';
+import type { Block, Node } from './chain.js';
 import type { BookQuote } from './courier.js';
+import { MATCHING_ABI } from './set.js';
+
+/** One lot: the units of a maker's stake that every fill is whole numbers of, and the least either stake can be. */
+export const LOT = 100n;
 
 /** The door's transient refusals, by status: the one identical repeat after two seconds is allowed for these only. */
 const TRANSIENT: ReadonlyMap<number, ReadonlySet<string>> = new Map([
@@ -41,4 +47,11 @@ export function estimate(quotes: readonly Pick<BookQuote, 'oddsTick' | 'payable'
     worstTick = worstTick === null || q.oddsTick > worstTick ? q.oddsTick : worstTick;
   }
   return { filled, win, worstTick };
+}
+
+/** What an order has filled at a final block, read at that block's own hash, which is read again after it: null when it changed. */
+export async function filledAt(node: Node, matching: Address, hash: Hex, final: Block): Promise<bigint | null> {
+  const filled = BigInt(await node.view<bigint>(MATCHING_ABI, matching, 's_filledRisk', [hash], { hash: final.hash }));
+  const again = await node.block(final.number);
+  return again.hash === final.hash ? filled : null;
 }

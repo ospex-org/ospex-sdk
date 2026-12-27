@@ -9,13 +9,14 @@ import { precheck } from './game.js';
 import { bettorPrice, displayDiffers, makerPrice, quoteTick, typedText } from './price.js';
 import { promptYes } from './prompt.js';
 import { commas, dayTime, field, noteProse, say, usdc } from './render.js';
+import { MONEYLINE_LINE } from './set.js';
 import * as W from './words.js';
 
 type QuoteArgs = Extract<Args, { command: 'quote' }>;
 
 export async function quote(ctx: Context, run: RunState, args: QuoteArgs): Promise<number> {
   const { node, courier, set, key, secrets } = await openSigning(ctx, args.label, args.keystores);
-  const pre = await precheck(ctx, node, set, { id: args.game, account: key.address, label: args.label, stake: args.stake, role: 'rest', secrets });
+  const pre = await precheck(ctx, node, set, { id: args.game, scorer: set.moneyline, lineTicks: MONEYLINE_LINE, account: key.address, label: args.label, stake: args.stake, role: 'rest', secrets });
   const game = pre.game;
   ctx.trace?.('build');
 
@@ -30,7 +31,7 @@ export async function quote(ctx: Context, run: RunState, args: QuoteArgs): Promi
     account: key.address,
     gameId: game.id,
     scorer: set.moneyline,
-    lineTicks: 0,
+    lineTicks: MONEYLINE_LINE,
     positionType,
     oddsTick: tick,
     riskAmount: args.stake,
@@ -109,7 +110,7 @@ export async function quote(ctx: Context, run: RunState, args: QuoteArgs): Promi
   if (record.prose) noteProse(ctx, run);
 
   const side = positionType === 0 ? 'A' : 'B';
-  const { pages, quotes } = await courier.readSide(game.id, set.moneyline, side, { until: hash });
+  const { pages, quotes } = await courier.readSide(game.id, set.moneyline, MONEYLINE_LINE, side, { until: hash });
   const found = quotes.find((q) => q.orderHash === hash.toLowerCase());
   if (found === undefined) {
     say(ctx, W.Q19(commas((pages[pages.length - 1] as { block: bigint }).block), hash));
