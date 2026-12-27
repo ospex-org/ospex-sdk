@@ -525,7 +525,7 @@
     "file": "tests/take-fate.test.ts",
     "test": "the record first > the order is on the disk, whole, before its signature begins",
     "error": "AssertionError",
-    "frame": "tests/take-fate.test.ts:31"
+    "frame": "tests/take-fate.test.ts:34"
    },
    "acceptance": {
     "file": "tests/take-fate.test.ts",
@@ -552,7 +552,7 @@
     "file": "tests/take-fate.test.ts",
     "test": "never twice > an earlier bet is settled before anything else is asked: its game started, its account empty, the courier gone",
     "error": "AssertionError",
-    "frame": "tests/take-fate.test.ts:210"
+    "frame": "tests/take-fate.test.ts:264"
    },
    "acceptance": {
     "file": "tests/take-fate.test.ts",
@@ -579,7 +579,7 @@
     "file": "tests/take-fate.test.ts",
     "test": "never twice > a run that fills nothing signs once, and the next run signs exactly one more",
     "error": "AssertionError",
-    "frame": "tests/take-fate.test.ts:150"
+    "frame": "tests/take-fate.test.ts:204"
    },
    "acceptance": {
     "file": "tests/take-fate.test.ts",
@@ -606,7 +606,7 @@
     "file": "tests/take.test.ts",
     "test": "whole or nothing > against a quote at 199 the minimum is 9999, and it fills",
     "error": "AssertionError",
-    "frame": "tests/take.test.ts:88"
+    "frame": "tests/take.test.ts:100"
    },
    "acceptance": {
     "file": "tests/take.test.ts",
@@ -633,7 +633,7 @@
     "file": "tests/take.test.ts",
     "test": "the line or nothing > quotes at another line alone are no quote, and the same book fills a pick at that line",
     "error": "AssertionError",
-    "frame": "tests/take.test.ts:139"
+    "frame": "tests/take.test.ts:151"
    },
    "acceptance": {
     "file": "tests/take.test.ts",
@@ -687,7 +687,7 @@
     "file": "tests/take.test.ts",
     "test": "pregame > a start 10 s after the block gives an expiry 10 s after it, and the order is signed",
     "error": "AssertionError",
-    "frame": "tests/take.test.ts:169"
+    "frame": "tests/take.test.ts:182"
    },
    "acceptance": {
     "file": "tests/take.test.ts",
@@ -714,7 +714,7 @@
     "file": "tests/take-headless.test.ts",
     "test": "orders only > take reaches no code of this package that signs or sends a transaction, by the import statements of the source",
     "error": "AssertionError",
-    "frame": "tests/take-headless.test.ts:86"
+    "frame": "tests/take-headless.test.ts:106"
    },
    "acceptance": {
     "file": "tests/take-headless.test.ts",
@@ -741,7 +741,7 @@
     "file": "tests/take-fate.test.ts",
     "test": "filled is the chain's word > a fill that is not yet in a final block is not known, and the next run reads it",
     "error": "AssertionError",
-    "frame": "tests/take-fate.test.ts:364"
+    "frame": "tests/take-fate.test.ts:418"
    },
    "acceptance": {
     "file": "tests/take-fate.test.ts",
@@ -768,7 +768,7 @@
     "file": "tests/take-headless.test.ts",
     "test": "nobody is asked > take reaches no prompt, by the import statements of the source",
     "error": "AssertionError",
-    "frame": "tests/take-headless.test.ts:69"
+    "frame": "tests/take-headless.test.ts:89"
    },
    "acceptance": {
     "file": "tests/take-headless.test.ts",
@@ -795,7 +795,7 @@
     "file": "tests/take-fate.test.ts",
     "test": "never twice > a fill that a final block showed is held for good: a later zero ends nothing, and signs nothing",
     "error": "AssertionError",
-    "frame": "tests/take-fate.test.ts:197"
+    "frame": "tests/take-fate.test.ts:251"
    },
    "acceptance": {
     "file": "tests/take-fate.test.ts",

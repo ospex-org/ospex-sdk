@@ -295,7 +295,7 @@ export class Courier {
     if (page.quotes.some((q) => q.positionType !== position)) throw new CourierUnreadable(ROUTES.book);
     return {
       block: BigInt(b.block.number),
-      readAt: b.block,
+      readAt: { ...b.block, hash: b.block.hash.toLowerCase() },
       quotes: page.quotes.map((q) => ({
         orderHash: q.orderHash.toLowerCase() as Hex,
         account: getAddress(q.account),

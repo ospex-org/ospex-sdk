@@ -1,7 +1,8 @@
 import './guard.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import files, { chmod, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +51,25 @@ async function graph(entry: string, read: (file: string) => Promise<string>): Pr
 
 /** Whether this system's files have modes. */
 const MODES = process.platform !== 'win32';
+
+/** Runs a body and counts its reads of one file's content, by the function the package reads its files with. */
+async function readsOf(path: string, body: () => Promise<void>): Promise<number> {
+  const inner = files.readFile;
+  let reads = 0;
+  const counted = (...asked: Parameters<typeof inner>): ReturnType<typeof inner> => {
+    if (asked[0] === path) reads += 1;
+    return inner(...asked);
+  };
+  Object.assign(files, { readFile: counted });
+  syncBuiltinESMExports();
+  try {
+    await body();
+  } finally {
+    Object.assign(files, { readFile: inner });
+    syncBuiltinESMExports();
+  }
+  return reads;
+}
 
 describe('nobody is asked', () => {
   it('with no terminal and its input closed a run completes, and nothing prompted', async () => {
@@ -197,9 +217,31 @@ describe('no secret', () => {
     for (const [mode, own] of [[0o644, false], [0o640, false], [0o604, false], [0o600, true], [0o400, true]] as const) {
       await withTake(async (t) => {
         await chmod(t.passwordFile, mode);
-        const r = await t.take();
-        if (own || !MODES) assert.equal(r.result.state, 'filled', r.stderr);
-        else await assertNothingSigned(t, r, 'refused', 'PASSWORD_FILE');
+        const reads = await readsOf(t.passwordFile, async () => {
+          const r = await t.take();
+          if (own || !MODES) assert.equal(r.result.state, 'filled', r.stderr);
+          else await assertNothingSigned(t, r, 'refused', 'PASSWORD_FILE');
+        });
+        assert.equal(reads, own || !MODES ? 1 : 0, `its content, at mode ${mode.toString(8)}`);
+      });
+    }
+  });
+
+  it('a password file that is not a regular one, or is over 1 KiB, is refused with its content never read, and the one that is used is read once', async () => {
+    const CONTENTS: Array<{ reads: number; ready: (path: string) => Promise<void> }> = [
+      { reads: 0, ready: async (path) => { await rm(path); await mkdir(path); } },
+      { reads: 0, ready: (path) => writeFile(path, `${PASSWORD}${' '.repeat(1024)}`) },
+      { reads: 1, ready: async () => {} },
+    ];
+    for (const { reads, ready } of CONTENTS) {
+      await withTake(async (t) => {
+        await ready(t.passwordFile);
+        const seen = await readsOf(t.passwordFile, async () => {
+          const r = await t.take();
+          if (reads === 1) assert.equal(r.result.state, 'filled', r.stderr);
+          else await assertNothingSigned(t, r, 'refused', 'PASSWORD_FILE');
+        });
+        assert.equal(seen, reads);
       });
     }
   });

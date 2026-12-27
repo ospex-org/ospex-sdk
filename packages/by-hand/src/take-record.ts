@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { OspexOrder } from '@ospex/rules';
 import { getAddress } from 'viem';
 import { z } from 'zod';
+import { Unexpected } from './chain.js';
 import { guardLine } from './headless.js';
 import { hashOf, orderDomain, readOrderShape } from './order.js';
 import { ADDRESS, DECIMAL, HASH, readText, writeDurable } from './payout-state.js';
@@ -107,9 +108,10 @@ export async function readRecordOf(folder: string, decision: string): Promise<Ta
   }
 }
 
-/** Saves a record for good: on the disk, under its name, before this returns. */
+/** Saves a record for good: on the disk, under its name, before this returns. One that readRecordOf would not read back is never written. */
 export async function saveRecord(folder: string, record: TakeRecord, secrets: Protected): Promise<void> {
   const text = `${JSON.stringify(record)}\n`;
+  if (!RECORD.safeParse(JSON.parse(text)).success) throw new Unexpected('decision record');
   guardLine(secrets, text);
   await writeDurable(pathOf(folder, record.decision), text);
 }

@@ -77,6 +77,18 @@ describe('a pick becomes its order', () => {
       });
     }
   });
+
+  for (const p of PICKS) {
+    it(`${p.name}: its nonce is the floor of its own market and line, and no other's`, async () => {
+      await withTake(async (t) => {
+        const own = 1_796_190_000n;
+        t.offer(p.scorer, p.line, p.positionType === 0 ? 'B' : 'A', [p.offer]);
+        t.floorOf = (asked) => (asked.join() === [BETTOR.address, GAME, p.scorer, p.line].join() ? own : own + 1_000n);
+        const r = await t.take(p.asked);
+        assert.deepEqual([r.result.state, onePosted(t).nonce], ['filled', own.toString()], r.stderr);
+      });
+    });
+  }
 });
 
 describe('whole or nothing', () => {
@@ -160,17 +172,27 @@ describe('the line or nothing', () => {
 describe('pregame', () => {
   const startIn = (t: TakeWorld, seconds: bigint): bigint => (t.e.chain.games.get(GAME)!.start = t.now + seconds);
 
-  for (const [seconds, expected] of [[31n, 30n], [30n, 30n], [29n, 29n], [10n, 10n], [2n, 2n]] as const) {
+  for (const [seconds, expected, next] of [[31n, 30n, 2n], [30n, 30n, 2n], [29n, 29n, 2n], [10n, 10n, 2n], [2n, 2n, 1n]] as const) {
     it(`a start ${seconds} s after the block gives an expiry ${expected} s after it, and the order is signed`, async () => {
       await withTake(async (t) => {
         const built = t.now;
         const start = startIn(t, seconds);
+        t.blockTime = next;
         const r = await t.take();
         assert.equal(onePosted(t).expiry, (built + expected).toString());
         assert.deepEqual([r.result.state, r.result.start], ['filled', start.toString()]);
       });
     });
   }
+
+  it('a start 2 s after the block, and the next block at that start: the order is signed, and it fills nothing at its expiry', async () => {
+    await withTake(async (t) => {
+      const start = startIn(t, 2n);
+      const r = await t.take();
+      assert.equal(onePosted(t).expiry, start.toString());
+      assert.deepEqual([r.code, r.result.state, r.result.filled, t.signings.length], [1, 'not filled', '0', 1], r.stderr);
+    });
+  });
 
   for (const seconds of [1n, 0n, -1n, -7_200n]) {
     it(`a start ${seconds} s from the block's time is started, and nothing is signed`, async () => {

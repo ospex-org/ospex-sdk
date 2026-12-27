@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { encodeAbiParameters, encodeEventTopics, keccak256, parseAbi, toBytes, toHex, type Address, type Hex } from 'viem';
+import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, keccak256, parseAbi, toBytes, toFunctionSelector, toHex, type Address, type Hex } from 'viem';
 import type { Context, Locker, Seams } from '../src/context.js';
 import { run } from '../src/main.js';
 import { bareResult, type TakeResult } from '../src/pick.js';
@@ -17,6 +17,7 @@ import type { Reply } from './server.js';
 import { world, type World } from './world.js';
 
 const CROSSED = parseAbi(['event Crossed(address indexed courier, bytes32 indexed takingOrderHash, address indexed taker, uint256 marketId, uint256 totalMakerRisk, uint256 totalTakerRisk)']);
+const FLOOR = parseAbi(['function getFloor(address account, uint256 gameId, address scorer, int32 lineTicks) view returns (uint96)']);
 const LOT = 100n;
 /** What a quote can pay unless a test says less. */
 const DEEP = 1_000_000n;
@@ -87,8 +88,12 @@ export class TakeWorld {
   readonly signings: bigint[] = [];
   /** Whether a posted order that the courier's door takes goes to the chain, in a Cross against the book's best quote. */
   crosses = true;
+  /** The seconds from the chain's head to the block that holds the next Cross. */
+  blockTime = 2n;
   /** Whether the final block moves on with the head. */
   finalizes = true;
+  /** The nonce floor by the account, game, scorer and line it is asked for; null leaves the made-up chain's one floor for every market. */
+  floorOf: ((asked: readonly [Address, bigint, Address, number]) => bigint) | null = null;
   /** The world of the run under way. */
   active: World | null = null;
   readonly fake: PayoutFake;
@@ -101,6 +106,8 @@ export class TakeWorld {
     readonly root: string,
   ) {
     this.fake = new PayoutFake(e.chain);
+    const inner = e.chain.intercept!;
+    e.chain.intercept = (method, params) => this.floorAnswer(method, params) ?? inner(method, params);
     e.courier.book = (q) => this.page(q);
     e.courier.postOrder = (body, hash) => {
       if (BigInt(String(body.order.expiry)) <= this.now + 1n) return { status: 422, body: { error: 'It can fill in no later block.', code: 'EXPIRED' } };
@@ -133,11 +140,17 @@ export class TakeWorld {
     this.book.set(`${scorer}:${line}:${side}`, offers);
   }
 
-  /** A Cross of a posted order against the best quote it meets, which reverts, as the contract does, when it would fill less than the order's minimum. */
+  private floorAnswer(method: string, params: unknown[]): { result: Hex } | undefined {
+    const { to, data } = (params[0] ?? {}) as { to?: string; data?: Hex };
+    if (this.floorOf === null || method !== 'eth_call' || to?.toLowerCase() !== SET.matching.toLowerCase() || !data?.startsWith(toFunctionSelector(FLOOR[0]))) return undefined;
+    return { result: encodeFunctionResult({ abi: FLOOR, functionName: 'getFloor', result: this.floorOf(decodeFunctionData({ abi: FLOOR, data }).args) }) };
+  }
+
+  /** A Cross of a posted order against the best quote it meets, which reverts, as the contract does, at the order's expiry and when it would fill less than the order's minimum. */
   tryCross(hash: Hex, order: Record<string, unknown>): void {
     const stake = BigInt(String(order.riskAmount));
     const best = this.book.get(`${String(order.scorer)}:${String(order.lineTicks)}:${order.positionType === 0 ? 'B' : 'A'}`)?.[0];
-    if (best === undefined) return;
+    if (best === undefined || this.now + this.blockTime >= BigInt(String(order.expiry))) return;
     const amounts = crossOf(stake, best);
     if (amounts.taker > 0n && (amounts.taker >= BigInt(String(order.minFill)) || stake - amounts.taker < LOT)) this.cross(hash, amounts);
   }
@@ -153,9 +166,14 @@ export class TakeWorld {
     return { status: 200, body: { gameId: q.get('gameId'), market: { scorer: q.get('scorer'), lineTicks }, block, final: block, sides: { [side]: { quotes, next: null } } } };
   }
 
+  /** A posted order, by its hash. */
+  private postedAs(hash: Hex): Record<string, unknown> {
+    return this.posted.find((o) => fakeOrderHash(o).toLowerCase() === hash.toLowerCase())!;
+  }
+
   /** The number of a posted order's market, which its first fill gives it. */
   private marketOf(hash: Hex, block: bigint): bigint {
-    const order = this.posted.find((o) => fakeOrderHash(o).toLowerCase() === hash.toLowerCase())!;
+    const order = this.postedAs(hash);
     const market = { gameId: BigInt(String(order.gameId)), scorer: order.scorer as Address, lineTicks: Number(order.lineTicks) };
     const found = [...this.e.chain.markets].find(([, m]) => m.gameId === market.gameId && m.scorer === market.scorer && m.lineTicks === market.lineTicks);
     if (found !== undefined) return found[0];
@@ -164,10 +182,11 @@ export class TakeWorld {
     return id;
   }
 
-  /** A Cross of an order in the block after the head: its log and its receipt, and its total on the chain from that block on. */
+  /** A Cross of an order in the block after the head, which must be before its expiry: its log and its receipt, and its total on the chain from that block on. */
   cross(hash: Hex, amounts: { taker: bigint; maker: bigint }): void {
     const top = this.e.chain.blocks.get(this.e.chain.latest)!;
-    const at = this.e.chain.head(top.number + 1n, top.timestamp + 2n);
+    assert.ok(top.timestamp + this.blockTime < BigInt(String(this.postedAs(hash).expiry)), 'the block of a Cross is before its order expires');
+    const at = this.e.chain.head(top.number + 1n, top.timestamp + this.blockTime);
     const log: FakeLog = {
       address: SET.matching,
       topics: encodeEventTopics({ abi: CROSSED, args: { courier: SET.relay, takingOrderHash: hash, taker: BETTOR.address } }) as Hex[],

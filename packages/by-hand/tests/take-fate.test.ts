@@ -6,7 +6,10 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { Unexpected } from '../src/chain.js';
 import { Interrupted } from '../src/context.js';
+import { Courier } from '../src/courier.js';
 import type { TakeResult } from '../src/pick.js';
+import { Protected } from '../src/render.js';
+import { readRecordOf, saveRecord } from '../src/take-record.js';
 import { STRANGER_LABEL } from './example.js';
 import { record } from './fake-courier.js';
 import { BETTOR_KEY, STRANGER } from './keys.js';
@@ -78,6 +81,57 @@ describe('the record first', () => {
         const r = await t.take();
         assert.deepEqual([r.result.state, r.result.refusal, t.signings.length], ['not known', 'RECORD_UNREADABLE', 0], field);
       }
+    });
+  });
+
+  it('a book whose block hash is in capitals leaves a record that the next run reads', async () => {
+    await withTake(async (t) => {
+      t.e.courier.bookBlock = { ...t.e.courier.bookBlock, hash: `0x${'CD'.repeat(32)}` };
+      await t.take({}, { onTrace: (event) => { if (event === 'post') throw new Interrupted(); } });
+      const held = await t.record();
+      const r = await t.take();
+      assert.deepEqual([held.orders.length, r.result.state, r.result.refusal, t.signings.length], [1, 'filled', null, 2], r.stderr);
+    });
+  });
+
+  it('a run whose record could not be read back signs nothing, and one whose record can is a bet', async () => {
+    const { bookPage } = Courier.prototype;
+    for (const [change, readable] of [[{ hash: `0x${'CD'.repeat(32)}` }, false], [{ time: '-1' }, false], [{ number: '01' }, false], [{}, true]] as const) {
+      Courier.prototype.bookPage = async function (...asked) {
+        const page = await bookPage.apply(this, asked);
+        return { ...page, readAt: { ...page.readAt, ...change } };
+      };
+      try {
+        await withTake(async (t) => {
+          const r = await t.take();
+          if (readable) assert.deepEqual([r.result.state, t.signings.length], ['filled', 1], r.stderr);
+          else await assertNothingSigned(t, r, 'refused', 'RECORD_NOT_SAVED');
+        });
+      } finally {
+        Courier.prototype.bookPage = bookPage;
+      }
+    }
+  });
+
+  it('a record that could not be read back is not written, and the one before it stands', async () => {
+    await withTake(async (t) => {
+      await t.take();
+      const held = await t.record();
+      const entry = held.orders[0]!;
+      const { block } = entry.quote;
+      const UNREADABLE = [
+        { quote: { ...entry.quote, block: { ...block, hash: `0x${'CD'.repeat(32)}` } } },
+        { quote: { ...entry.quote, block: { ...block, time: '-1' } } },
+        { start: '01' },
+        { hash: entry.hash.slice(2) },
+      ];
+      for (const change of UNREADABLE) {
+        await assert.rejects(saveRecord(t.state, { ...held, orders: [{ ...entry, ...change }] }, new Protected([])), Unexpected);
+        assert.deepEqual(await readRecordOf(t.state, DECISION), held);
+      }
+      const later = { ...held, orders: [{ ...entry, start: '1' }] };
+      await saveRecord(t.state, later, new Protected([]));
+      assert.deepEqual(await readRecordOf(t.state, DECISION), later);
     });
   });
 });
@@ -458,6 +512,36 @@ describe("filled is the chain's word", () => {
       };
       const r = await t.take();
       assert.deepEqual([r.result.state, r.result.filled, changed], ['filled', '9919', 2], r.stderr);
+    });
+  });
+
+  it('a final block that changes once its Crosses are read gives no result, and the next one that stands does', async () => {
+    await withTake(async (t) => {
+      const { chain } = t.e;
+      const inner = chain.intercept!;
+      let phase: 'the evidence' | 'the last read' | 'changed' = 'the evidence';
+      let changed: { at: bigint; final: bigint; hash: string } | null = null;
+      chain.intercept = (method, params) => {
+        if (method === 'eth_getTransactionReceipt' && phase === 'the evidence') phase = 'the last read';
+        else if (method === 'eth_getBlockByNumber' && phase === 'the last read') {
+          const at = BigInt(String(params[0]));
+          changed = { at, final: chain.finalized, hash: chain.blocks.get(at)!.hash };
+          phase = 'changed';
+          chain.reorg(at);
+        }
+        return inner(method, params);
+      };
+      const saved: unknown[] = [];
+      const r = await t.take({}, {
+        onSleep: () => {
+          if (phase === 'changed') saved.push((JSON.parse(readFileSync(recordPath(t), 'utf8')) as { orders: Array<{ outcome: unknown }> }).orders[0]?.outcome);
+        },
+      });
+      const { at, final, hash } = changed ?? assert.fail('the final block is read again after the Crosses');
+      assert.equal(at, final);
+      assert.deepEqual(saved, [null], 'the look whose final block changed ends nothing');
+      assert.deepEqual([r.result.state, r.result.filled], ['filled', '9919'], r.stderr);
+      assert.notEqual(r.result.final?.hash, hash);
     });
   });
 
