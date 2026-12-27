@@ -435,7 +435,7 @@ describe('one line', () => {
   });
 
   it("an error that nothing catches is one line of --init's own form, exit 1; a run of take without it keeps its own; and neither holds the error's text", () => {
-    const crash = `process.on('newListener', (name) => name === 'uncaughtException' && setImmediate(() => { throw new Error('${PASSWORD}'); }))`;
+    const crash = `process.on('newListener', (name) => name === 'uncaughtException' && queueMicrotask(() => { throw new Error('${PASSWORD}'); }))`;
     const options = ['--import', `data:text/javascript,${encodeURIComponent(crash)}`];
     const init = built(['take', LABEL, '--init'], {}, options);
     assert.deepEqual([init.status, init.stdout], [1, '{"state":"refused","refusal":"UNEXPECTED","label":null,"address":null}\n'], init.stderr);
