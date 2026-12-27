@@ -1,12 +1,12 @@
 import files from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 
-type Doors = Pick<typeof files, 'open' | 'readFile'>;
+type Doors = Pick<typeof files, 'open' | 'readFile' | 'rename'>;
 type Open = typeof files.open;
 
 /** Runs a body with some of the functions the package opens and reads its files with replaced, and puts them back. */
 async function withDoors<T>(replaced: Partial<Doors>, body: () => Promise<T>): Promise<T> {
-  const kept: Doors = { open: files.open, readFile: files.readFile };
+  const kept: Doors = { open: files.open, readFile: files.readFile, rename: files.rename };
   Object.assign(files, replaced);
   syncBuiltinESMExports();
   try {
@@ -45,6 +45,55 @@ export async function writesOf<T>(failing: string | null, body: () => Promise<T>
     return handle;
   };
   return { result: await withDoors({ open }, body), written };
+}
+
+/** Runs a body in which the write to one file puts the text's first `length` characters there, and then fails. */
+export async function cutShort<T>(path: string, length: number, body: () => Promise<T>): Promise<T> {
+  const inner = files.open;
+  const open = async (...asked: Parameters<Open>): ReturnType<Open> => {
+    const handle = await inner(...asked);
+    if (asked[0] !== path) return handle;
+    const write = handle.writeFile.bind(handle);
+    handle.writeFile = async (...given) => {
+      await write(String(given[0]).slice(0, length));
+      throw new Error('the write was cut short');
+    };
+    return handle;
+  };
+  return withDoors({ open }, body);
+}
+
+/** One thing done to a file or a folder: by a handle that was opened on its path, or a rename that took its text to its path. */
+export interface Step {
+  path: string;
+  did: 'open' | 'write' | 'flush' | 'close' | 'rename';
+}
+
+/** Runs a body and keeps what it does to each file and folder that it opens, in the order in which each thing was done. */
+export async function stepsOf<T>(body: () => Promise<T>): Promise<{ result: T; steps: Step[] }> {
+  const inner = { open: files.open, rename: files.rename };
+  const steps: Step[] = [];
+  const open = async (...asked: Parameters<Open>): ReturnType<Open> => {
+    const handle = await inner.open(...asked);
+    const path = String(asked[0]);
+    const keeping =
+      <A extends unknown[]>(did: Step['did'], act: (...given: A) => Promise<void>) =>
+      async (...given: A): Promise<void> => {
+        await act.apply(handle, given);
+        steps.push({ path, did });
+      };
+    steps.push({ path, did: 'open' });
+    handle.writeFile = keeping('write', handle.writeFile);
+    handle.sync = keeping('flush', handle.sync);
+    handle.datasync = keeping('flush', handle.datasync);
+    handle.close = keeping('close', handle.close);
+    return handle;
+  };
+  const rename: typeof files.rename = async (from, to) => {
+    await inner.rename(from, to);
+    steps.push({ path: String(to), did: 'rename' });
+  };
+  return { result: await withDoors({ open, rename }, body), steps };
 }
 
 /** Runs a body in which the first `count` opens of one file wait for each other, so that all of them come before any is done. */

@@ -15,6 +15,8 @@ const childProcess = require('node:child_process') as typeof import('node:child_
 export interface Touch {
   kind: 'read' | 'write' | 'open' | 'child';
   target: string;
+  /** Where the file goes, for a write that takes it from `target` to a second path; no other touch has it. */
+  to?: string;
 }
 
 export const touches: Touch[] = [];
@@ -100,11 +102,14 @@ export function loaderArtifact(target: unknown, flags: unknown, loading: string)
   return path !== null && readOnly(flags) && canonical(path) === path && path === loading;
 }
 
+/** The watched writes that take a file from one path to another. */
+const TWO_PATHS: readonly string[] = ['rename', 'copyFile', 'cp', 'renameSync'];
+
 function wrap(target: Record<string, unknown>, name: string, kind: Touch['kind'], flagsOf?: (args: unknown[]) => unknown): void {
   const original = target[name];
   if (typeof original !== 'function') return;
   target[name] = function (this: unknown, ...args: unknown[]) {
-    const touch = { kind, target: describe(args[0]) };
+    const touch: Touch = { kind, target: describe(args[0]), ...(TWO_PATHS.includes(name) ? { to: describe(args[1]) } : {}) };
     const load = loads.at(-1);
     if (load !== undefined && flagsOf !== undefined && loaderArtifact(args[0], flagsOf(args), load.file)) load.held.push(touch);
     else touches.push(touch);

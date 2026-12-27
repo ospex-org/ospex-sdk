@@ -8,6 +8,7 @@ import { example, keystoresFlag, BETTOR, BETTOR_LABEL, GAME, MAKER, MAKER_LABEL,
 import { SOURCE, fakeOrderHash, positionKey, type SentTransaction } from './fake-chain.js';
 import { record, wireOrder, wireQuote } from './fake-courier.js';
 import type { Reply } from './server.js';
+import { watchingSigner, type Transaction } from './signer-door.js';
 import { command, type World } from './world.js';
 
 export interface Mining {
@@ -185,6 +186,8 @@ export const postedOrders = (e: Example): Array<Record<string, unknown>> => e.co
 export interface Hooks {
   onSleep?(w: World, ms: number): void;
   onTrace?(w: World, event: string): void;
+  /** Called at each transaction that the signer is asked to sign, before it signs. */
+  onSigning?(w: World, tx: Transaction): void;
 }
 
 /** Runs a command in a world whose hooks see the world itself. */
@@ -194,7 +197,8 @@ export async function runWith(e: Example, typed: Parameters<Example['world']>[0]
     onSleep: (ms) => hooks.onSleep?.(w, ms),
     onTrace: (ev) => hooks.onTrace?.(w, ev),
   });
-  const code = await go(w, argv);
+  const run = (): Promise<number> => go(w, argv);
+  const code = await (hooks.onSigning === undefined ? run() : watchingSigner({ transaction: (tx) => hooks.onSigning?.(w, tx) }, run));
   return { w, code, out: w.screen() };
 }
 

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { KeystoreSigner } from '@ospex/sdk/signers/keystore';
 import { decodeFunctionData, encodeAbiParameters, encodeEventTopics, encodeFunctionResult, keccak256, parseAbi, toBytes, toFunctionSelector, toHex, type Address, type Hex } from 'viem';
 import type { Context, Locker, Seams } from '../src/context.js';
 import { run } from '../src/main.js';
@@ -15,6 +14,7 @@ import { record, wireQuote } from './fake-courier.js';
 import { PayoutFake, type FakeLog } from './payout-chain.js';
 import { memoryLocker } from './payout-world.js';
 import type { Reply } from './server.js';
+import { watchingSigner } from './signer-door.js';
 import { world, type World } from './world.js';
 
 const CROSSED = parseAbi(['event Crossed(address indexed courier, bytes32 indexed takingOrderHash, address indexed taker, uint256 marketId, uint256 totalMakerRisk, uint256 totalTakerRisk)']);
@@ -299,20 +299,6 @@ export class TakeWorld {
   }
 }
 
-/** Runs a body with each call of the keystore's signer seen as it is made: the signer then signs as it would. */
-async function watchingSigner(seen: () => void, body: () => Promise<void>): Promise<void> {
-  const { signTypedData } = KeystoreSigner.prototype;
-  KeystoreSigner.prototype.signTypedData = function (args) {
-    seen();
-    return signTypedData.call(this, args);
-  };
-  try {
-    await body();
-  } finally {
-    KeystoreSigner.prototype.signTypedData = signTypedData;
-  }
-}
-
 /** Runs a test body in a fresh take world whose book offers a home moneyline bet at 191. */
 export async function withTake(body: (t: TakeWorld) => Promise<void>): Promise<void> {
   const e = await example();
@@ -322,7 +308,7 @@ export async function withTake(body: (t: TakeWorld) => Promise<void>): Promise<v
   await writeFile(t.passwordFile, `${PASSWORD}\n`, { encoding: 'utf8', mode: 0o600 });
   t.offer(SET.moneyline, 0, 'B', [{ oddsTick: 191 }]);
   try {
-    await watchingSigner(() => t.signerCalled(), () => body(t));
+    await watchingSigner({ typedData: () => t.signerCalled() }, () => body(t));
     assert.deepEqual(refused, [], 'no request leaves the fakes');
   } finally {
     await e.stop();
