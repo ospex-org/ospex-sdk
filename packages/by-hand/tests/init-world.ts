@@ -35,7 +35,7 @@ export interface InitRun {
   stderr: string;
 }
 
-/** What a body did: each key it made, and, outside the folder, each place it opened or wrote to and each program it started. */
+/** What a body did: each key it made, and, outside the folder, each place it opened, wrote to, or took a file to or from, and each program it started. */
 export interface Done<T> {
   result: T;
   made: MadeKey[];
@@ -45,12 +45,17 @@ export interface Done<T> {
 /** A write to a file that is already open. The watch has the opening of the file too, by its path; it has none of the process's own three streams. */
 const OPENED_FILE = /^fd (?![012]$)\d+$/;
 
-/** Whether a touch is of something outside a folder: another path, one of the process's own streams, or a program started. */
-function isOutside(folder: string, { kind, target }: Touch): boolean {
-  if (kind === 'child') return true;
-  if (OPENED_FILE.test(target)) return false;
-  const way = relative(folder, resolve(target));
-  return way === '..' || way.startsWith(`..${sep}`) || isAbsolute(way);
+/** The paths of a touch: what it touches and, where it takes a file to a second path, that one too. */
+const pathsOf = ({ target, to }: Touch): string[] => (to === undefined ? [target] : [target, to]);
+
+/** Whether a touch is of something outside a folder: a path of its own that is, one of the process's own streams, or a program started. */
+function isOutside(folder: string, touch: Touch): boolean {
+  if (touch.kind === 'child') return true;
+  return pathsOf(touch).some((path) => {
+    if (OPENED_FILE.test(path)) return false;
+    const way = relative(folder, resolve(path));
+    return way === '..' || way.startsWith(`..${sep}`) || isAbsolute(way);
+  });
 }
 
 /** A folder for runs of `take <label> --init` alone, which holds nothing at first. */
@@ -104,7 +109,7 @@ export class InitFolder {
     const mark = touches.length;
     const { result, made } = await keysMadeBy(body);
     const outside = since(mark).filter((t) => t.kind !== 'read' && isOutside(this.root, t));
-    return { result, made, outside: outside.map((t) => `${t.kind} ${t.target}`) };
+    return { result, made, outside: outside.map((t) => [t.kind, ...pathsOf(t)].join(' ')) };
   }
 }
 

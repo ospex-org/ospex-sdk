@@ -2,6 +2,7 @@ import { refused } from './guard.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFile, mkdir, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { cutShort, openedAtOnce, stepsOf, writesOf } from './file-door.js';
@@ -99,12 +100,13 @@ describe('after a stop, the next run refuses and every file stays as it is', () 
     });
   }
 
-  /** Holds the two files to the whole of the one key that was made. */
+  /** Holds the two files to the whole of the one key that was made: the password, and every field of the keystore as the encryption gave it, whose part `Crypto` is saved as `crypto`. */
   function assertWhole(p: InitFolder, made: readonly MadeKey[]): void {
     assert.equal(made.length, 1);
     const texts = new Map(p.texts().map((f) => [f.name, f.text]));
     assert.equal(texts.get(PASSWORD_FILE), made[0]!.password);
-    assert.deepEqual(keystoreMarks(texts.get(KEYSTORE)!), keystoreMarks(made[0]!.keystore));
+    const { Crypto: sealed, ...rest } = JSON.parse(made[0]!.keystore) as Record<string, unknown>;
+    assert.deepEqual(JSON.parse(texts.get(KEYSTORE)!), { ...rest, crypto: sealed });
   }
 
   it('a stop once the keystore is written and before it is opened again', async () => {
@@ -212,6 +214,21 @@ describe('never a secret', () => {
       });
     });
   }
+
+  it('a file copied or renamed from the folder to a place outside it is seen, and one that stays in the folder is not', async () => {
+    await withFolder(async (p) => {
+      const inner = new InitFolder(join(p.root, 'inner'));
+      await mkdir(inner.root);
+      const [beside, away] = [join(inner.root, 'beside'), join(p.root, 'away')];
+      const taken = async (take: (from: string, to: string) => Promise<void>, to: string): Promise<string[]> => {
+        await writeFile(inner.password, PASSWORD);
+        return (await inner.watch(() => take(inner.password, to))).outside;
+      };
+      for (const [name, take] of Object.entries({ copyFile, rename })) {
+        assert.deepEqual([await taken(take, beside), await taken(take, away)], [[], [`write ${inner.password} ${away}`]], name);
+      }
+    });
+  });
 
   it("the built command's line for an error that nothing catches holds none of the error's text, in either case of its letters", () => {
     const crash = `process.on('newListener', (name) => name === 'uncaughtException' && queueMicrotask(() => { throw new Error('${PASSWORD}'); }))`;
