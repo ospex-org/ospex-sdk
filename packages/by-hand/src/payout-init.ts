@@ -1,9 +1,9 @@
-import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getAddress, type Address } from 'viem';
 import type { Context } from './context.js';
-import { keystoresFolder, makeKeystore, openKey, readKeystore } from './key.js';
+import { keystoresFolder, openKey, readKeystore } from './key.js';
+import { newAccount } from './new-account.js';
 import { openChain } from './open.js';
 import { listOwed, readKey } from './owed.js';
 import { appendRecord, createState, emptyCache, FILES, makeFolder, newState, PRIVATE_FILE, PRIVATE_FOLDER, READ_ONLY_FILE, recordLength, writeDurable } from './payout-state.js';
@@ -15,9 +15,6 @@ import * as W from './words.js';
 
 const I = W.PAYOUT_INIT;
 const N = W.PAYOUT_INIT_PARTS;
-
-/** The random bytes of a new password, written as lowercase hexadecimal text. */
-export const PASSWORD_BYTES = 32;
 
 /** Whether a file is there. */
 async function there(path: string): Promise<boolean> {
@@ -86,10 +83,8 @@ async function initLocked(ctx: Context, args: PayoutArgs, settings: PayoutSettin
 
   const secrets = new Protected([settings.nodeUrl]);
   const { node, set } = await openChain(ctx, settings.nodeUrl);
-  const password = randomBytes(PASSWORD_BYTES).toString('hex');
+  const { password, keystore, address } = await newAccount();
   secrets.password(password);
-  const keystore = await makeKeystore(password);
-  const address = getAddress(`0x${(JSON.parse(keystore) as { address: string }).address.replace(/^0x/, '')}`);
   await writeDurable(join(folder, FILES.init), JSON.stringify({ address }));
   ctx.seams?.afterDurable?.('marker');
   await writeDurable(settings.password, password, READ_ONLY_FILE);

@@ -159,21 +159,44 @@ async function syncFolder(folder: string): Promise<void> {
   }
 }
 
-/** Writes a file whole, durably: a new file beside it, flushed, renamed over it, and its folder flushed. */
-export async function writeDurable(path: string, text: string, mode = PRIVATE_FILE): Promise<void> {
-  const temporary = `${path}.${randomBytes(TEMPORARY_BYTES).toString('hex')}.tmp`;
-  const handle = await open(temporary, 'wx', mode);
+/** Writes a file that is not there yet, flushed: the open fails where the name is taken, by a link too. */
+async function writeNew(path: string, text: string, mode: number): Promise<void> {
+  const handle = await open(path, 'wx', mode);
   try {
     await handle.writeFile(text, 'utf8');
     await handle.sync();
   } finally {
     await handle.close();
   }
+}
+
+/** Writes a file whole, durably: a new file beside it, flushed, renamed over it, and its folder flushed. */
+export async function writeDurable(path: string, text: string, mode = PRIVATE_FILE): Promise<void> {
+  const temporary = `${path}.${randomBytes(TEMPORARY_BYTES).toString('hex')}.tmp`;
+  await writeNew(temporary, text, mode);
   await rename(temporary, path);
   await syncFolder(dirname(path));
 }
 
-const isMissing = (err: unknown): boolean => typeof err === 'object' && err !== null && (err as { code?: unknown }).code === 'ENOENT';
+/**
+ * Makes a file, durably, and never writes over anything: where its name is taken it fails with an error that `isTaken`
+ * knows. The text goes to this one file, so a stop in the middle can leave a part of it there.
+ */
+export async function makeDurable(path: string, text: string, mode: number): Promise<void> {
+  await writeNew(path, text, mode);
+  await syncFolder(dirname(path));
+}
+
+const codeOf = (err: unknown): unknown => (typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined);
+
+/** Whether an error says that there is no such file. */
+export const isMissing = (err: unknown): boolean => codeOf(err) === 'ENOENT';
+
+/** Whether an error says that a path goes through a file, as if it were a folder. */
+export const isNoFolder = (err: unknown): boolean => codeOf(err) === 'ENOTDIR';
+
+/** Whether an error says that a file's name was taken already. */
+export const isTaken = (err: unknown): boolean => codeOf(err) === 'EEXIST';
 
 /** A file's text, or null when there is none. */
 export async function readText(path: string): Promise<string | null> {

@@ -92,7 +92,7 @@ export async function signedIsShown(serialized: Hex, shown: Shown, set: BettingS
 }
 
 export async function setup(ctx: Context, run: RunState, args: SetupArgs): Promise<number> {
-  const { node, set, key } = await openSigning(ctx, args.label, args.keystores);
+  const { node, set, key } = await openSigning(ctx, args.label, args.keystores, args.passwordFile);
   const stands = await standing(node, set, key.address);
   const at = commas(stands.block.number);
 

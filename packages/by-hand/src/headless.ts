@@ -89,3 +89,12 @@ export async function isOwnFile(path: string): Promise<boolean> {
   const info = await stat(path);
   return info.isFile() && (process.platform === 'win32' || (info.mode & READ_BY_OTHERS) === 0);
 }
+
+/** The password in a file that `isOwnFile` passes and `readPassword` takes; null for any other, or for none. */
+export async function ownPassword(path: string): Promise<string | null> {
+  try {
+    return (await isOwnFile(path)) ? await readPassword(path) : null;
+  } catch {
+    return null;
+  }
+}
