@@ -1,11 +1,11 @@
 import { spawn } from 'node:child_process';
-import { readFile, stat } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { decodeFunctionResult, getAddress, type Address, type Hex } from 'viem';
 import { DeadlinePassed, isRevert, NodeSilent, Unexpected, type At, type Block, type Node } from './chain.js';
 import { transfersOut } from './calls.js';
-import { Halt, type Context, type Exec, type HeldLock, type Locker } from './context.js';
+import { Halt, type Context, type Exec, type HeldLock } from './context.js';
 import { readIdentity } from './game.js';
+import { exists, FINAL_WAIT, flockLocker, guardLine, LOCK_WAIT, LOG_SPAN, MINUTE_MS, readPassword, SECOND_MS } from './headless.js';
 import { keystoresFolder, openKey, readKeystore, type Unlocked } from './key.js';
 import { CLOSED, MARKET_STATUS, named, OUTCOME, refusalName } from './market.js';
 import { openChain } from './open.js';
@@ -31,25 +31,19 @@ import { NODE_SETTING, readSetting } from './settings.js';
 import { atFinal, coversMost, prepare, sendOnce, signChecked, waitForFinal, type ChainIdShown, type Final, type Fixed } from './transaction.js';
 import * as W from './words.js';
 
-/** One second, one minute and one day, in milliseconds. */
-const SECOND_MS = 1000;
-const MINUTE_MS = 60 * SECOND_MS;
+export { FINAL_WAIT, flockLocker, guardLine, LOCK_WAIT, LOG_SPAN, PASSWORD_LIMIT, readPassword } from './headless.js';
+
+/** One day, in milliseconds. */
 const DAY_MS = 24 * 60 * MINUTE_MS;
-/** How long a pass has for all that it reads and waits for, from its first final header on. The next pass has its own. */
-export const FINAL_WAIT = 10 * MINUTE_MS;
 /**
  * How a transaction of this command, read back by its hash, must show its chain: 137 or no chain id. Every hash it
  * waits for is signChecked's, of bytes checked as chain 137 when they were signed, and saved before the one send.
  */
 const READ_BACK_CHAIN: ChainIdShown = 'orAbsent';
-/** The most blocks one eth_getLogs request covers. */
-export const LOG_SPAN = 2000n;
 /** How long the tell program has to carry one sentence. */
 export const TELL_LIMIT = 45 * SECOND_MS;
 /** The strikes after which a debt is held until it is cleared by hand. */
 export const STRIKES_TO_HOLD = 2;
-/** How long a pass started by hand, --show, --clear and --init wait for the lock. */
-export const LOCK_WAIT = 15 * MINUTE_MS;
 /** The payout command's settings, by name. */
 export const PAYOUT_SETTINGS = {
   password: 'OSPEX_PAYOUT_PASSWORD_FILE',
@@ -60,8 +54,6 @@ export const PAYOUT_SETTINGS = {
 } as const;
 /** The environment the tell program is given: these names only, where they are set. */
 export const TELL_ENVIRONMENT = ['HOME', 'PATH', 'LANG', 'LC_ALL', 'XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS'] as const;
-/** The largest password file read: 1 KiB. */
-export const PASSWORD_LIMIT = 1024;
 /** The time zone P5 gives the cap's next 00:00 UTC in. */
 export const LOCAL_TIME_ZONE = 'America/Chicago';
 /** The UTC days of fees kept in the state, for receipts that arrive late. */
@@ -101,11 +93,6 @@ export interface PayoutSettings {
   tell: string;
   cap: bigint;
   origin: 'timer' | 'failure' | 'manual';
-}
-
-/** Refuses a record line that holds a protected value, before the line reaches any file. */
-export function guardLine(secrets: Protected, line: string): void {
-  if (secrets.heldIn(line)) throw new Unexpected('record');
 }
 
 /** A time to the second, in UTC, as the record and the sentences write it: 2026-12-10 03:05:00. */
@@ -164,35 +151,6 @@ export const spawnExec: Exec = (file, input, env, timeoutMs) =>
     } catch {
       end(null);
     }
-  });
-
-/**
- * The exclusive lock on a file through the system's flock: a helper process takes it and holds it until its input
- * closes, which it does when this process releases it or ends. Null when it was still taken after `waitMs`.
- */
-export const flockLocker: Locker = (path, waitMs) =>
-  new Promise((resolve, reject) => {
-    const wait = waitMs > 0 ? ['--wait', String(Math.ceil(waitMs / SECOND_MS))] : ['--nonblock'];
-    const child = spawn('flock', ['--exclusive', ...wait, path, '-c', 'echo held; exec cat > /dev/null'], { stdio: ['pipe', 'pipe', 'ignore'], env: { PATH: '/usr/bin:/bin' } });
-    let held = false;
-    child.on('error', () => reject(new Unexpected('flock')));
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (held || !chunk.toString('utf8').includes('held')) return;
-      held = true;
-      const lock: HeldLock = {
-        release: () =>
-          new Promise((done) => {
-            child.on('close', () => done());
-            child.stdin.end();
-          }),
-      };
-      resolve(lock);
-    });
-    child.on('close', (code) => {
-      if (held) return;
-      if (code === 1) resolve(null);
-      else reject(new Unexpected('flock'));
-    });
   });
 
 /** The tell program's environment: the allowed names that are set, and no other. */
@@ -849,14 +807,6 @@ async function clear(run: Run, id: string): Promise<number> {
   return 0;
 }
 
-/** The password file: at most 1 KiB, with one trailing newline dropped. */
-export async function readPassword(path: string): Promise<string> {
-  const info = await stat(path);
-  if (info.size > PASSWORD_LIMIT) throw new Unexpected('password file');
-  const text = await readFile(path, 'utf8');
-  return text.endsWith('\n') ? text.slice(0, -1) : text;
-}
-
 /**
  * The failure path, apart from the state: the incident for a cause is written to its own file, told once with
  * verified delivery, and told again at each run until it is. A state folder that cannot hold the record still gets
@@ -905,15 +855,6 @@ async function onFailure(ctx: Context, settings: PayoutSettings): Promise<number
 async function takeLock(ctx: Context, settings: PayoutSettings): Promise<HeldLock | null> {
   const wait = settings.origin === 'manual' ? LOCK_WAIT : 0;
   return (ctx.lock ?? flockLocker)(join(settings.folder, FILES.lock), wait);
-}
-
-/** Whether a folder is there. */
-async function exists(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 /**

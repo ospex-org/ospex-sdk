@@ -3,19 +3,21 @@
 
 import { homedir } from 'node:os';
 import { pathToFileURL } from 'node:url';
-import { getAddress, type Address, type Hex } from 'viem';
+import type { Hex } from 'viem';
 import { NodeSilent, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type RunState } from './context.js';
-import { Courier, CourierSilent, CourierUnreadable, type CourierSet } from './courier.js';
+import { Courier, CourierSilent, CourierUnreadable } from './courier.js';
 import { readKeystore, unlock, keystoresFolder, LABEL, type Unlocked } from './keystore.js';
-import { openChain } from './open.js';
+import { compareSets, openChain } from './open.js';
 import type { PayoutArgs, PayoutForm } from './payout.js';
 import { parseAmerican, parseDecimal, type Odds, type Typed } from './price.js';
 import { canHideTyping } from './prompt.js';
 import { commas, Protected, say } from './render.js';
-import { CHAIN_ID, ENTRY, SetRefused, SIGNPOST, type BettingSet } from './set.js';
+import { SetRefused, type BettingSet } from './set.js';
 import { COURIER_SETTING, NODE_SETTING, readSetting } from './settings.js';
 import * as W from './words.js';
+
+export { compareSets } from './open.js';
 
 // ── Arguments ───────────────────────────────────────────────────────────
 
@@ -228,34 +230,6 @@ function settings(ctx: Context, names: ReadonlyArray<typeof NODE_SETTING | typeo
     out.push(read.url);
   }
   return out;
-}
-
-/** The courier's set against the signpost's: the first difference is X2. */
-export function compareSets(theirs: CourierSet, ours: BettingSet): { field: string; theirs: string; ours: string } | null {
-  const plain: Array<[string, string, string]> = [
-    ['chainId', BigInt(theirs.chainId).toString(), String(CHAIN_ID)],
-    ['entryId', BigInt(theirs.entryId).toString(), ENTRY.toString()],
-    ['coinDecimals', String(theirs.coinDecimals), String(ours.coinDecimals)],
-  ];
-  for (const [field, t, o] of plain) if (t !== o) return { field, theirs: t, ours: o };
-  const addresses: Array<[string, string, Address]> = [
-    ['signpost', theirs.signpost, SIGNPOST],
-    ['core', theirs.core, ours.core],
-    ['markets', theirs.markets, ours.markets],
-    ['positions', theirs.positions, ours.positions],
-    ['matching', theirs.matching, ours.matching],
-    ['moneyline', theirs.moneyline, ours.moneyline],
-    ['spread', theirs.spread, ours.spread],
-    ['total', theirs.total, ours.total],
-    ['relay', theirs.relay, ours.relay],
-    ['coin', theirs.coin, ours.coin],
-    ['games', theirs.games, ours.games],
-    ['timelock', theirs.timelock, ours.timelock],
-  ];
-  for (const [field, t, o] of addresses) {
-    if (getAddress(t) !== getAddress(o)) return { field, theirs: getAddress(t), ours: getAddress(o) };
-  }
-  return null;
 }
 
 /**

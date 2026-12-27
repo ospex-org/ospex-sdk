@@ -6,7 +6,7 @@ import { packNonce, type OspexOrder } from '@ospex/rules';
 import type { Hex } from 'viem';
 import { pause, Unexpected } from './chain.js';
 import { Halt, type Context, type RunState } from './context.js';
-import type { BookQuote, Courier, OrderRecord } from './courier.js';
+import type { Courier, OrderRecord } from './courier.js';
 import { precheck } from './game.js';
 import type { Args, Opened } from './main.js';
 import { openSigning } from './main.js';
@@ -15,16 +15,12 @@ import { betLimit, bettorPrice, highestMeetingTick, typedText, typeToTake } from
 import { promptYes } from './prompt.js';
 import { commas, dayTime, dayTimeSeconds, field, machineTime, noteProse, say, timeSecondsZone, usdc } from './render.js';
 import { MATCHING_ABI } from './set.js';
+import { estimate, isTransient } from './taking.js';
 import * as W from './words.js';
 
-type BetArgs = Extract<Args, { command: 'bet' }>;
+export { estimate, isTransient, type Estimate } from './taking.js';
 
-/** The door's transient refusals, by status: the one identical repeat after two seconds is allowed for these only. */
-const TRANSIENT: ReadonlyMap<number, ReadonlySet<string>> = new Map([
-  [429, new Set(['RATE_LIMIT_EXCEEDED'])],
-  [503, new Set(['QUEUE_FULL', 'NOT_TAKING_BETS', 'NODE_UNUSABLE', 'CHAIN_UNREACHABLE'])],
-]);
-export const isTransient = (status: number, code: string): boolean => TRANSIENT.get(status)?.has(code) === true;
+type BetArgs = Extract<Args, { command: 'bet' }>;
 
 /** The refusals of a bet's clock that allow a new signature once proved. */
 const CLOCK_CODES: ReadonlySet<string> = new Set(['EXPIRY_TOO_FAR', 'EXPIRED']);
@@ -70,42 +66,6 @@ export function endedEligible(record: OrderRecord): boolean {
     );
   }
   return false;
-}
-
-export interface Estimate {
-  /** The taker's stake the arithmetic fills, in units. */
-  filled: bigint;
-  /** What that fill wins, in units. */
-  win: bigint;
-  /** The highest tick filled against, or null when nothing fills. */
-  worstTick: number | null;
-}
-
-/**
- * The book arithmetic, in the listed order: at each meeting quote, whole lots of (tick − 100) taker units against 100
- * maker units, bounded by the quote's payable and the stake left. A quote whose fill would be under 100 units is
- * skipped; the walk ends when less than 100 units are left or the quotes end. A provisional estimate, not the
- * courier's own walk: its other checks can reduce the fill.
- */
-export function estimate(quotes: readonly Pick<BookQuote, 'oddsTick' | 'payable'>[], stake: bigint): Estimate {
-  let left = stake;
-  let filled = 0n;
-  let win = 0n;
-  let worstTick: number | null = null;
-  for (const q of quotes) {
-    if (left < 100n) break;
-    const per = BigInt(q.oddsTick - 100);
-    const byPayable = q.payable / 100n;
-    const byStake = left / per;
-    const lots = byPayable < byStake ? byPayable : byStake;
-    const risk = lots * per;
-    if (risk < 100n) continue;
-    filled += risk;
-    win += lots * 100n;
-    left -= risk;
-    worstTick = worstTick === null || q.oddsTick > worstTick ? q.oddsTick : worstTick;
-  }
-  return { filled, win, worstTick };
 }
 
 type Outcome = { kind: 'done'; code: number } | { kind: 'replace'; hash: Hex; expiry: bigint };
