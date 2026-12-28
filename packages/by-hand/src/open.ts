@@ -6,14 +6,20 @@ import { say } from './render.js';
 import { CHAIN_ID, ENTRY, readSet, SIGNPOST, type BettingSet } from './set.js';
 import * as W from './words.js';
 
-/** A node at the address its setting gave, checked to be Polygon (G3 otherwise, exit 1), and the betting set read from it. With `until`, every read of it ends by that time. */
-export async function openChain(ctx: Context, nodeUrl: string, until = NO_DEADLINE): Promise<{ node: Node; set: BettingSet }> {
+/** A node at the address its setting gave, checked to be Polygon (G3 otherwise, exit 1). With `until`, every read of it ends by that time. */
+export async function openPolygon(ctx: Context, nodeUrl: string, until = NO_DEADLINE): Promise<Node> {
   const node = new Node(ctx, nodeUrl, until);
   const chainId = await node.chainId();
   if (chainId !== BigInt(CHAIN_ID)) {
     say(ctx, W.G3(chainId.toString()));
     throw new Halt(1, 'WRONG_CHAIN');
   }
+  return node;
+}
+
+/** The node of openPolygon, and the betting set read from it. */
+export async function openChain(ctx: Context, nodeUrl: string, until = NO_DEADLINE): Promise<{ node: Node; set: BettingSet }> {
+  const node = await openPolygon(ctx, nodeUrl, until);
   return { node, set: await readSet(node) };
 }
 

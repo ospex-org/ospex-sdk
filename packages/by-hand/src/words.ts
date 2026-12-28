@@ -525,3 +525,23 @@ export const TAKE = {
   interrupted: 'Stopped before its end.',
   deadline: 'The 15 minutes a run has are over.',
 } as const;
+
+// ── sign-entry ──────────────────────────────────────────────────────────
+
+/** `sign-entry`'s own usage line. */
+export const SIGN_ENTRY_USAGE = 'sign-entry <label> <entry file> [--keystores <folder>]';
+
+/** `sign-entry`'s own lines: each is written to stderr, beside the result's one line on stdout. */
+export const SIGN_ENTRY = {
+  noRecorder: 'This version holds no address for the recorder yet. Nothing was signed.',
+  file: 'The entry file could not be read. Nothing was signed.',
+  size: (most: number): string => `An entry is 1 to ${most} bytes, and this file is not. Nothing was signed.`,
+  text: 'The entry is not UTF-8 text, or it starts with a byte-order mark. Nothing was signed.',
+  form: "The entry must be a JSON object with a format, a game whose id is the game's number, and an author, which is an address in lower case. Nothing was signed.",
+  format: "The entry's format is not one that this version knows. Nothing was signed.",
+  noStart: (id: string): string => `The games set gives no start for game ${id}. Nothing was signed.`,
+  secret: (label: string): string => `The entry holds the password or the key of ${label}. Nothing was signed.`,
+  author: (label: string, address: string): string => `The entry's author is not ${label}, which is ${address}. Nothing was signed.`,
+  differs: "The signature that was made is not the author's over this entry, so it was dropped. Report it.",
+  signed: (label: string, format: string, game: string): string => `${label} signed a ${format} entry on game ${game}. Nothing was sent.`,
+} as const;

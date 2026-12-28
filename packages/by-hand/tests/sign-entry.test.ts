@@ -1,0 +1,428 @@
+import './guard.js';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, it } from 'node:test';
+import { KeystoreSigner } from '@ospex/sdk/signers/keystore';
+import { concat, hashTypedData, keccak256, pad, recoverTypedDataAddress, toBytes, toHex, type Address, type Hex } from 'viem';
+import { formatId, FORMATS, readEntry } from '../src/entry.js';
+import { ENTRY_PASSWORD_SETTING } from '../src/sign-entry.js';
+import { openCommitment, openTypedData, signOpen } from '../src/recorder.js';
+import { Protected } from '../src/render.js';
+import { openSigner, typedSigner } from '../src/unlock.js';
+import { ENTRANT, entryFields, entryText, GAME, PASSWORD, withEntry } from './entry-world.js';
+import { BETTOR_LABEL, SET, START } from './example.js';
+import { AUTHOR, AUTHOR_KEY, README_EXAMPLE, RECORDER } from './fake-recorder.js';
+import { STRANGER } from './keys.js';
+import { keystoreText } from './keystore-maker.js';
+import { DIST, reachedBy, TEXTS } from './reach.js';
+import { found, shapes } from './scanner.js';
+import type { World } from './world.js';
+
+/** The recorder's typed data for an open entry, this test's own copy of its README's. */
+const TYPED = {
+  domain: { name: 'OspexRecorder', version: '1', chainId: 137, verifyingContract: RECORDER },
+  types: {
+    Open: [
+      { name: 'author', type: 'address' },
+      { name: 'gameId', type: 'uint256' },
+      { name: 'format', type: 'bytes32' },
+      { name: 'answer', type: 'string' },
+      { name: 'expiry', type: 'uint256' },
+    ],
+  },
+  primaryType: 'Open',
+} as const;
+
+/** The ids of the three formats, each the Keccak-256 of its name. */
+const idOf = (name: string): Hex => keccak256(toBytes(name));
+
+/** A commitment by the README's nine words, laid one after the other by hand from the entry's bytes. */
+function commitmentByHand(bytes: Uint8Array, format: string, games: Address): Hex {
+  const word = (value: Hex): Hex => pad(value, { size: 32 });
+  return keccak256(concat([idOf('OspexRecorder.answer.v1'), word(toHex(137n)), word(RECORDER), word(games), word(AUTHOR.address), word(toHex(GAME)), idOf(format), keccak256(bytes), word('0x00')]));
+}
+
+/** A signature with its last byte, 27 or 28, turned to the other: still in the chain's form, and another key's. */
+const turned = (signature: Hex): Hex => `${signature.slice(0, -2)}${signature.endsWith('1b') ? '1c' : '1b'}` as Hex;
+
+const BYTE_ORDER_MARK = [0xef, 0xbb, 0xbf];
+const utf8 = (text: string): Buffer => Buffer.from(text, 'utf8');
+
+/** A right entry of exactly this many bytes. */
+function entryOfLength(length: number, filler = 'x'): string {
+  const room = length - utf8(entryText({ note: '' })).length;
+  const note = filler.repeat(Math.floor(room / utf8(filler).length));
+  return entryText({ note: note + 'x'.repeat(room - utf8(note).length) });
+}
+
+describe("the recorder's worked example", () => {
+  const { recorder, games, author, gameId, format, answer, expiry } = README_EXAMPLE;
+  const entry = { author, gameId, format, answer };
+
+  it('its digest, its commitment and its signature are the ones that its README and its tests hold', async () => {
+    assert.equal(utf8(answer).length, README_EXAMPLE.answerBytes);
+    assert.equal(hashTypedData(openTypedData(recorder, entry, expiry)), README_EXAMPLE.digest);
+    assert.equal(openCommitment(recorder, games, entry), README_EXAMPLE.commitment);
+
+    const opened = await openSigner(keystoreText(AUTHOR_KEY, PASSWORD), PASSWORD, new Protected([]));
+    assert.ok(opened.ok && opened.address === author);
+    assert.equal(await signOpen(typedSigner(opened.address, opened.signer), recorder, entry, expiry), README_EXAMPLE.signature);
+  });
+});
+
+describe('an entry that is signed', () => {
+  for (const name of FORMATS) {
+    it(`${name}: one Open, for the recorder on chain 137, with the file's own bytes, by its author, until the game's start`, async () => {
+      await withEntry(async (w) => {
+        const text = entryText({ format: name });
+        await w.write(text);
+        const { result, stderr } = await w.signsOnce();
+
+        const message = { author: AUTHOR.address, gameId: GAME, format: idOf(name), answer: text, expiry: START };
+        assert.deepEqual(w.signings, [{ ...TYPED, message }]);
+        const latest = w.e.chain.blocks.get(w.e.chain.latest)!;
+        assert.deepEqual(result, {
+          state: 'signed',
+          refusal: null,
+          author: AUTHOR.address,
+          game: GAME.toString(),
+          format: name,
+          commitment: commitmentByHand(utf8(text), name, SET.games),
+          expiry: START.toString(),
+          signature: result.signature,
+          block: { number: latest.number.toString(), hash: latest.hash, time: latest.timestamp.toString() },
+        });
+        assert.equal(await recoverTypedDataAddress({ ...TYPED, message, signature: result.signature as Hex }), AUTHOR.address);
+        assert.deepEqual(w.recorder.reads, [{ of: 'recorder', at: toHex(latest.number) }, { of: 'start', at: toHex(latest.number) }]);
+        assert.match(stderr, new RegExp(`^${ENTRANT} signed a ${name} entry on game ${GAME}\\.`));
+      });
+    });
+  }
+
+  it('another start gives another expiry and another signature, and the same commitment', async () => {
+    await withEntry(async (w) => {
+      const { result: first } = await w.signsOnce();
+      w.e.chain.games.get(GAME)!.start = START + 3_600n;
+      const { result: second } = await w.signsOnce();
+      assert.deepEqual([first.expiry, second.expiry], [START.toString(), (START + 3_600n).toString()]);
+      assert.equal(second.commitment, first.commitment);
+      assert.notEqual(second.signature, first.signature);
+    });
+  });
+
+  it('a start that has passed is signed for all the same: the recorder is what refuses it', async () => {
+    await withEntry(async (w) => {
+      const passed = w.e.chain.blocks.get(w.e.chain.latest)!.timestamp - 1n;
+      w.e.chain.games.get(GAME)!.start = passed;
+      assert.equal((await w.signsOnce()).result.expiry, passed.toString());
+    });
+  });
+
+  it('it writes no file', async () => {
+    await withEntry(async (w) => {
+      const files = async (): Promise<string[]> => (await Promise.all([w.root, w.e.keystores.path].map((folder) => readdir(folder)))).flat();
+      const before = await files();
+      await w.signsOnce();
+      assert.deepEqual(await files(), before);
+    });
+  });
+});
+
+describe('nothing but an Open for the recorder, on chain 137, by its own author', () => {
+  it('a node on another chain is refused, and the right one signs', async () => {
+    await withEntry(async (w) => {
+      await w.signsOnce();
+      w.e.chain.chainId = 80_002n;
+      await w.refuses('WRONG_CHAIN');
+      w.e.chain.chainId = 137n;
+      await w.signsOnce();
+    });
+  });
+
+  it("another author's entry is refused, and so is this one under another's key", async () => {
+    await withEntry(async (w) => {
+      await w.signsOnce();
+      await w.refuses('NOT_ITS_AUTHOR', { label: BETTOR_LABEL });
+      await w.write(entryText({ author: STRANGER.address.toLowerCase() }));
+      const { stderr } = await w.refuses('NOT_ITS_AUTHOR');
+      assert.ok(stderr.includes(AUTHOR.address), stderr);
+    });
+  });
+
+  it('a format that is not one of the three names is refused, and each of the three signs', async () => {
+    await withEntry(async (w) => {
+      for (const format of FORMATS) {
+        await w.write(entryText({ format }));
+        await w.signsOnce();
+      }
+      for (const format of ['', 'ospex.rule-pick.v2', 'ospex.rule-pick', 'OSPEX.RULE-PICK.V1', ' ospex.rule-pick.v1', 'ospex.rule-pick.v1\n', 'toString', idOf('ospex.rule-pick.v1')]) {
+        await w.write(entryText({ format }));
+        await w.refuses('UNKNOWN_FORMAT', {}, JSON.stringify(format));
+      }
+    });
+  });
+
+  it("a signature that is not the author's is dropped", async () => {
+    await withEntry(async (w) => {
+      const { result } = await w.signsOnce();
+      for (const broken of [turned, (signature: Hex) => signature.slice(0, -2) as Hex, (): Hex => README_EXAMPLE.signature]) {
+        const r = await w.sign({ seams: { afterEntrySignature: broken } });
+        assert.deepEqual([r.code, r.result.refusal, r.result.signature], [1, 'SIGNATURE_DIFFERS', null], r.stderr);
+      }
+      assert.equal((await w.signsOnce({ seams: { afterEntrySignature: (signature) => signature } })).result.signature, result.signature);
+    });
+  });
+
+  it('with no address for the recorder nothing is read or asked, and with one it signs', async () => {
+    await withEntry(async (w) => {
+      const env = { POLYGON_RPC_URL: w.e.env.POLYGON_RPC_URL, [ENTRY_PASSWORD_SETTING]: w.passwordFile };
+      const r = spawnSync(process.execPath, [join(DIST, 'main.js'), 'sign-entry', ENTRANT, w.file, '--keystores', w.e.keystores.path], { env, input: '', encoding: 'utf8' });
+      assert.deepEqual([r.status, (JSON.parse(r.stdout) as { refusal: string }).refusal, w.e.chain.requests.length], [1, 'NO_RECORDER', 0], r.stderr);
+      await w.signsOnce();
+    });
+  });
+});
+
+describe("the entry's bytes", () => {
+  it('1 to 4,096 bytes, counted as bytes and not as letters', async () => {
+    await withEntry(async (w) => {
+      for (const filler of ['x', 'é', '−']) {
+        const most = entryOfLength(4_096, filler);
+        assert.equal(utf8(most).length, 4_096);
+        await w.write(most);
+        assert.equal((await w.signsOnce()).result.commitment, commitmentByHand(utf8(most), 'ospex.rule-pick.v1', SET.games));
+        await w.write(entryOfLength(4_097, filler));
+        await w.refuses('ENTRY_SIZE', {}, `4,097 bytes of ${filler}`);
+      }
+      await w.write('');
+      await w.refuses('ENTRY_SIZE');
+    });
+  });
+
+  it('bytes that do not come back the same from text are refused, and the text that they nearly are signs', async () => {
+    await withEntry(async (w) => {
+      const right = utf8(entryText());
+      const inNote = (bytes: number[]): Buffer => {
+        const [before, after] = entryText({ note: '|' }).split('|') as [string, string];
+        return Buffer.concat([utf8(before), Buffer.from(bytes), utf8(after)]);
+      };
+      const cases: Array<[string, Uint8Array]> = [
+        ['a byte-order mark', Buffer.concat([Buffer.from(BYTE_ORDER_MARK), right])],
+        ['a byte that starts nothing', inNote([0xff])],
+        ['a letter in another encoding', inNote([0xe9])],
+        ['a letter cut short', inNote([0xe2, 0x88])],
+        ['a letter spelled too long', inNote([0xc0, 0xaf])],
+        ['half of a pair', inNote([0xed, 0xa0, 0x80])],
+        ['UTF-16', Buffer.from(entryText(), 'utf16le')],
+      ];
+      for (const [what, bytes] of cases) {
+        await w.write(bytes);
+        await w.refuses('ENTRY_TEXT', {}, what);
+      }
+      for (const bytes of [right, inNote([0xe2, 0x88, 0x92]), inNote([0xef, 0xbf, 0xbd]), inNote(BYTE_ORDER_MARK)]) {
+        await w.write(bytes);
+        assert.equal((await w.signsOnce()).result.commitment, commitmentByHand(bytes, 'ospex.rule-pick.v1', SET.games));
+      }
+    });
+  });
+
+  it('bytes that do not give a format, a game and an author are refused', async () => {
+    await withEntry(async (w) => {
+      const without = (name: string): string => JSON.stringify(Object.fromEntries(Object.entries(entryFields()).filter(([key]) => key !== name)));
+      const game = (id: unknown): string => entryText({ game: { id } });
+      const author = AUTHOR.address.toLowerCase();
+      const cases = [
+        'Portland −7.5',
+        '[]',
+        'null',
+        `${entryText()}}`,
+        ...['format', 'game', 'author'].map(without),
+        ...[undefined, null, '431', 0, -1, 431.5, 2 ** 53, [431]].map(game),
+        entryText({ game: Number(GAME) }),
+        entryText({ format: ['ospex.rule-pick.v1'] }),
+        ...[AUTHOR.address, author.toUpperCase(), author.slice(2), author.slice(0, -1), `${author}0`, ` ${author}`, ENTRANT, null].map((other) => entryText({ author: other })),
+      ];
+      for (const text of cases) {
+        await w.write(text);
+        await w.refuses('ENTRY_FORM', {}, text);
+      }
+      assert.equal(readEntry(utf8(game(2 ** 53))), 'ENTRY_FORM');
+      const largest = readEntry(utf8(game(Number.MAX_SAFE_INTEGER)));
+      assert.ok(typeof largest !== 'string' && largest.gameId === 9_007_199_254_740_991n);
+      await w.write(entryText());
+      await w.signsOnce();
+    });
+  });
+
+  it("a file that is not there is refused, and its path is on neither stream", async () => {
+    await withEntry(async (w) => {
+      await w.refuses('ENTRY_FILE', { file: join(w.root, 'no-such.entry') });
+      await w.refuses('ENTRY_FILE', { file: w.root });
+      await w.signsOnce();
+    });
+  });
+});
+
+describe('an entry that holds a secret', () => {
+  /** A password whose text JSON writes another way. */
+  const QUOTED = 'a "made-up" password\\for tests';
+
+  it('the password, in any letters and in any field, is refused, and the same words without it sign', async () => {
+    await withEntry(async (w) => {
+      const texts = [entryText({ note: `The word is ${PASSWORD}.` }), entryText({ note: PASSWORD.toUpperCase() }), entryText({ [PASSWORD]: 1 }), entryText({ note: PASSWORD }).replace('made', '\\u006dade')];
+      for (const text of texts) {
+        await w.write(text);
+        await w.refuses('ENTRY_HOLDS_SECRET', {}, text);
+      }
+      await w.write(entryText({ note: `The word is ${PASSWORD.slice(1)}.` }));
+      await w.signsOnce();
+    });
+  });
+
+  it('a password that JSON writes another way is refused too', async () => {
+    await withEntry(async (w) => {
+      await w.e.keystores.write(ENTRANT, keystoreText(AUTHOR_KEY, QUOTED));
+      await writeFile(w.passwordFile, QUOTED);
+      const text = entryText({ note: QUOTED });
+      assert.equal(text.includes(QUOTED), false);
+      await w.write(text);
+      await w.refuses('ENTRY_HOLDS_SECRET');
+      const twice = (first: string): string => entryText().replace('{', `{"note":${JSON.stringify(first)},`);
+      await w.write(twice(QUOTED));
+      await w.refuses('ENTRY_HOLDS_SECRET', {}, 'a field that is there twice, the secret in the first');
+      await w.write(twice('no secret'));
+      await w.signsOnce();
+    });
+  });
+
+  it('the key is refused, with 0x and without, in either case and inside a longer run; another 64 digits sign', async () => {
+    await withEntry(async (w) => {
+      const digits = AUTHOR_KEY.slice(2);
+      for (const note of [AUTHOR_KEY, digits, digits.toUpperCase(), `ab${digits}cd`]) {
+        await w.write(entryText({ note }));
+        await w.refuses('ENTRY_HOLDS_SECRET', {}, note);
+      }
+      await w.write(entryText({ note: keccak256(toBytes('the hash of a made-up record')) }));
+      await w.signsOnce();
+    });
+  });
+});
+
+describe('what stops a run', () => {
+  it('a game with no start on the chain is refused by its number, and with a start it signs', async () => {
+    await withEntry(async (w) => {
+      const game = w.e.chain.games.get(GAME)!;
+      game.start = 0n;
+      assert.ok((await w.refuses('NO_WRITTEN_START')).stderr.includes(GAME.toString()));
+      game.start = START;
+      await w.signsOnce();
+      await w.write(entryText({ game: { id: 9_999 } }));
+      await w.refuses('NO_WRITTEN_START');
+    });
+  });
+
+  it('a setting that is missing or malformed is refused by its name', async () => {
+    await withEntry(async (w) => {
+      const cases: Array<[string, string | undefined]> = [
+        ['POLYGON_RPC_URL', undefined],
+        ['POLYGON_RPC_URL', 'http://node.invalid'],
+        [ENTRY_PASSWORD_SETTING, undefined],
+        [ENTRY_PASSWORD_SETTING, 'password-file'],
+      ];
+      for (const [name, value] of cases) {
+        const { stderr } = await w.refuses('SETTINGS', { settings: { [name]: value } }, `${name} ${value}`);
+        assert.ok(stderr.startsWith(name), stderr);
+      }
+      await w.signsOnce();
+    });
+  });
+
+  it('a password file that cannot be used, a wrong password and a keystore that cannot be opened are each refused', async () => {
+    await withEntry(async (w) => {
+      await w.refuses('KEYSTORE', { label: 'no-such-keystore' });
+      const folder = join(w.root, 'a-folder');
+      await mkdir(folder);
+      await w.refuses('PASSWORD_FILE', { settings: { [ENTRY_PASSWORD_SETTING]: folder } });
+      await w.refuses('PASSWORD_FILE', { settings: { [ENTRY_PASSWORD_SETTING]: join(w.root, 'no-such-file') } });
+      if (process.platform !== 'win32') {
+        await chmod(w.passwordFile, 0o640);
+        await w.refuses('PASSWORD_FILE');
+        await chmod(w.passwordFile, 0o600);
+      }
+      await writeFile(w.passwordFile, 'another-made-up-password');
+      await w.refuses('WRONG_PASSWORD');
+      await writeFile(w.passwordFile, PASSWORD);
+      await w.signsOnce();
+    });
+  });
+
+  it('a node that does not answer, or that has no recorder, is refused', async () => {
+    await withEntry(async (w) => {
+      const inner = w.e.chain.intercept!;
+      w.e.chain.intercept = () => ({ reply: { drop: true } });
+      await w.refuses('NODE_SILENT');
+      w.e.chain.intercept = (method, params) => (method === 'eth_call' ? { result: '0x' } : inner(method, params));
+      await w.refuses('UNEXPECTED');
+      w.e.chain.intercept = inner;
+      await w.signsOnce();
+    });
+  });
+
+  it('a run that is stopped while its key opens signs nothing', async () => {
+    await withEntry(async (w) => {
+      const { unlock } = KeystoreSigner;
+      const onStart = ({ controller }: World): void => {
+        KeystoreSigner.unlock = (...given) => {
+          controller.abort();
+          return unlock.apply(KeystoreSigner, given);
+        };
+      };
+      try {
+        await w.refuses('INTERRUPTED', { onStart });
+      } finally {
+        KeystoreSigner.unlock = unlock;
+      }
+      await w.signsOnce();
+    });
+  });
+
+  it('the built command says in one line why it stopped, for arguments, for settings and for an error that nothing catches', async () => {
+    const crash = `process.on('newListener', (name) => name === 'uncaughtException' && queueMicrotask(() => { throw new Error('${PASSWORD}'); }))`;
+    const cases: Array<{ argv: string[]; options: string[]; refusal: string }> = [
+      { argv: ['sign-entry', 'nobody', 'pick.entry'], options: [], refusal: 'SETTINGS' },
+      ...[['sign-entry'], ['sign-entry', 'nobody'], ['sign-entry', '../nobody', 'pick.entry'], ['sign-entry', 'nobody', 'pick.entry', 'another.entry'], ['sign-entry', 'nobody', 'pick.entry', '--game', '431'], ['sign-entry', 'nobody', 'pick.entry', '--keystores']].map((argv) => ({
+        argv,
+        options: [],
+        refusal: 'ARGUMENTS',
+      })),
+      { argv: ['sign-entry', 'nobody', 'pick.entry'], options: ['--import', `data:text/javascript,${encodeURIComponent(crash)}`], refusal: 'UNEXPECTED' },
+    ];
+    for (const { argv, options, refusal } of cases) {
+      const r = spawnSync(process.execPath, [...options, join(DIST, 'main.js'), ...argv], { env: {}, input: '', encoding: 'utf8' });
+      assert.match(r.stdout, /^\{[^\n]*\}\n$/, argv.join(' '));
+      const line = JSON.parse(r.stdout) as { state: string; refusal: string };
+      assert.deepEqual([r.status, line.state, line.refusal, r.stderr.length > 0], [1, 'refused', refusal, true], argv.join(' '));
+      assert.deepEqual(found(r.stdout + r.stderr, shapes(PASSWORD)), []);
+    }
+  });
+});
+
+describe('what it reaches', () => {
+  for (const { name, read } of TEXTS) {
+    it(`no code of this package that signs or sends a transaction, or that asks a person for anything, by ${name}`, async () => {
+      const sends = /eth_sendRawTransaction|sendRaw|signTransaction|serializeTransaction/;
+      const asks = /(?:ctx|process)\.stdin|setRawMode|readline/;
+      const reached = await reachedBy('sign-entry.js', read);
+      for (const needed of ['recorder.js', 'entry.js', 'unlock.js']) assert.ok(reached.has(needed), needed);
+      for (const [file, text] of reached) assert.deepEqual([sends.test(text), asks.test(text)], [false, false], file);
+      const other = await reachedBy('setup.js', read);
+      assert.deepEqual([sends.test(other.get('transaction.js') ?? ''), asks.test(other.get('prompt.js') ?? '')], [true, true], 'the search finds both where they are');
+    });
+  }
+
+  it("a format's id is the Keccak-256 of its name", () => {
+    assert.deepEqual(FORMATS.map(formatId), FORMATS.map(idOf));
+  });
+});

@@ -1,0 +1,81 @@
+import type { TypedDataSigner } from '@ospex/rules';
+import { encodeAbiParameters, getAddress, keccak256, parseAbi, recoverTypedDataAddress, stringToBytes, zeroHash, type Address, type Hex } from 'viem';
+import { isChainSignature } from './order.js';
+import { CHAIN_ID } from './set.js';
+
+/** The recorder's address on Polygon: null until it is deployed, and until then no command signs, sends or reads an entry. */
+export const RECORDER: Address | null = null;
+
+/** The recorder's calls that this package makes. */
+export const RECORDER_ABI = parseAbi(['function games() view returns (address)']);
+
+/** The most bytes that the recorder takes as one answer. */
+export const MAX_ANSWER_BYTES = 4096;
+
+/** The first of the nine words of every commitment. */
+const COMMITMENT_DOMAIN = keccak256(stringToBytes('OspexRecorder.answer.v1'));
+/** The salt of every open entry. */
+const OPEN_SALT = zeroHash;
+/** The nine words that a commitment is the hash of, by their kinds. */
+const COMMITMENT_WORDS = [
+  { name: 'domain', type: 'bytes32' },
+  { name: 'chainId', type: 'uint256' },
+  { name: 'recorder', type: 'address' },
+  { name: 'games', type: 'address' },
+  { name: 'author', type: 'address' },
+  { name: 'gameId', type: 'uint256' },
+  { name: 'format', type: 'bytes32' },
+  { name: 'answerHash', type: 'bytes32' },
+  { name: 'salt', type: 'bytes32' },
+] as const;
+
+/** The one type that this package signs for the recorder. */
+const OPEN_TYPES = {
+  Open: [
+    { name: 'author', type: 'address' },
+    { name: 'gameId', type: 'uint256' },
+    { name: 'format', type: 'bytes32' },
+    { name: 'answer', type: 'string' },
+    { name: 'expiry', type: 'uint256' },
+  ],
+} as const;
+
+/** An open entry: its answer as text, whose UTF-8 is the entry's bytes. */
+export interface OpenEntry {
+  author: Address;
+  gameId: bigint;
+  format: Hex;
+  answer: string;
+}
+
+/** The typed data of one open entry: for this recorder on Polygon, and good until `expiry`, in seconds. */
+export function openTypedData(recorder: Address, entry: OpenEntry, expiry: bigint) {
+  const { author, gameId, format, answer } = entry;
+  return {
+    domain: { name: 'OspexRecorder', version: '1', chainId: CHAIN_ID, verifyingContract: getAddress(recorder) },
+    types: OPEN_TYPES,
+    primaryType: 'Open',
+    message: { author, gameId, format, answer, expiry },
+  } as const;
+}
+
+/** What the recorder keeps an open entry under, beside its author, its game and its format. The expiry is no part of it. */
+export function openCommitment(recorder: Address, games: Address, entry: OpenEntry): Hex {
+  const { author, gameId, format, answer } = entry;
+  return keccak256(encodeAbiParameters(COMMITMENT_WORDS, [COMMITMENT_DOMAIN, BigInt(CHAIN_ID), recorder, games, author, gameId, format, keccak256(stringToBytes(answer)), OPEN_SALT]));
+}
+
+/** Signs one open entry and nothing else: the typed data is built here, and no caller hands any in. */
+export function signOpen(key: TypedDataSigner, recorder: Address, entry: OpenEntry, expiry: bigint): Promise<Hex> {
+  return key.signTypedData(openTypedData(recorder, entry, expiry));
+}
+
+/** Whether a signature is in the chain's form and recovers the entry's author over this entry and this expiry. */
+export async function isSignedByAuthor(recorder: Address, entry: OpenEntry, expiry: bigint, signature: Hex): Promise<boolean> {
+  if (!isChainSignature(signature)) return false;
+  try {
+    return getAddress(await recoverTypedDataAddress({ ...openTypedData(recorder, entry, expiry), signature })) === getAddress(entry.author);
+  } catch {
+    return false;
+  }
+}

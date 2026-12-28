@@ -866,8 +866,8 @@
    "sites": [
     {
      "target": "src/main.ts",
-     "beforeSha256": "7356259f28d885e6b0918629bec44c0b4de26c98abfc80f3f9c0dac4c54b6214",
-     "afterSha256": "eacc26663155d38f83f0d3ef1f826d560e6650cd16994fbf2a9e119e095dad52",
+     "beforeSha256": "d06f6daa91ffaa8c83eb3809a53023b74933a0d56c7865d5a8c62df63e11697c",
+     "afterSha256": "575e8cc924810fcdc66ecab05d75d88c0db85c8bbea29735adb3879258d3bfce",
      "spanBeforeSha256": "82d5a8acaa079fa5f14a5ad489f7ed31bc2e6e2838ff7f1c1dd3d6049599f2e1",
      "spanAfterSha256": "cf3cdd849394b692de680f53e50f08e177c25b22a787ec319d83c9c945f85b4d"
     }
