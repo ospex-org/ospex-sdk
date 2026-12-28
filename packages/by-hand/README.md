@@ -76,7 +76,7 @@ take's own files reach no code that signs or sends a transaction, and none that 
 
     sign-entry <label> <entry file> [--keystores <folder>]
 
-One pick's entry, signed for the recorder with nobody there. The entry file holds the entry's bytes and nothing else: 1 to 4,096 bytes of UTF-8 text, a JSON object. sign-entry reads three things from those bytes and takes none of them from anywhere else: format, which is ospex.model-pick.v1, ospex.rule-pick.v1 or ospex.person-pick.v1; game.id, the game's number; and author, the address of the keystore's key, in lower case. It does not check the rest of the entry's form.
+One pick's entry, signed for the recorder with nobody there. The entry file holds the entry's bytes and nothing else: 1 to 4,096 bytes of UTF-8 text, a JSON object. sign-entry reads three things from those bytes and takes none of them from anywhere else: format, which is ospex.model-pick.v1, ospex.rule-pick.v1 or ospex.person-pick.v1; game.id, the game's number; and author, the address of the keystore's key, in lower case. It does not check the rest of the entry's form, so a file that is no good entry of its format can still be signed.
 
 It signs one kind of typed data, the recorder's Open on Polygon. The signature is good until the game's start, which is read from the games set that the recorder names. The start is no part of the entry, so where a signature is lost, run the command again: it signs the same bytes. It sends nothing and writes no file.
 

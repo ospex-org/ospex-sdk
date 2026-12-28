@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Seams } from '../src/context.js';
+import type { FormatName } from '../src/entry.js';
 import { signEntryRefused, type SignEntryResult } from '../src/entry-result.js';
 import { run } from '../src/main.js';
 import { example, GAME, PASSWORD, type Example } from './example.js';
@@ -30,6 +31,19 @@ export function entryFields(over: Record<string, unknown> = {}): Record<string, 
 }
 
 export const entryText = (over: Record<string, unknown> = {}): string => JSON.stringify(entryFields(over));
+
+const [AUTHOR_TEXT, GAME_TEXT, NUMBER_TEXT] = [
+  `"author":"${AUTHOR.address.toLowerCase()}"`,
+  `"game":{"away":"Minnesota Timberwolves","home":"Portland Trail Blazers","id":${GAME},"league":"nba"},"line":{"away":4,"home":-4},"market":"spread"`,
+  '"price":{"away":-110,"home":-110},"read":{"block":99822831,"taken":1798439740,"time":1798439779}',
+];
+
+/** An entry for each format that fits it whole: the format's own good example, on the example's game. */
+export const FITTING: Readonly<Record<FormatName, string>> = {
+  'ospex.model-pick.v1': `{"asked":{"prompt":"${'0123456789abcdef'.repeat(4)}","record":"${'fedcba9876543210'.repeat(4)}"},${AUTHOR_TEXT},"beatsClose":0.58,"closeLine":3.5,"consensus":2,"driver":"news","expects":"The home guard is listed as doubtful, and if he is ruled out the number falls from 4 to 3.5.","format":"ospex.model-pick.v1",${GAME_TEXT},"news":4,"players":[{"name":"Made-up Guard","note":"Doubtful with an ankle, and the offence runs through him.","plays":false,"team":"home"}],${NUMBER_TEXT},"reasons":"The number has not moved since the last report made him doubtful. If he plays, it stays where it is and little is lost.","side":"away","softness":2,"trend":1,"units":1,"valuation":2,"wins":0.53,"wouldPass":false}`,
+  'ospex.rule-pick.v1': `{${AUTHOR_TEXT},"format":"ospex.rule-pick.v1",${GAME_TEXT},${NUMBER_TEXT},"rule":"baseline-underdog","rules":"baseline-rules-v1","side":"away","units":1}`,
+  'ospex.person-pick.v1': `{${AUTHOR_TEXT},"format":"ospex.person-pick.v1",${GAME_TEXT},${NUMBER_TEXT},"side":"away","units":5,"words":"Both teams played last night, and the away team is deeper."}`,
+};
 
 export interface SignOptions {
   seams?: Seams;

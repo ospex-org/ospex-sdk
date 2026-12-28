@@ -528,8 +528,9 @@ export const TAKE = {
 
 // ── sign-entry ──────────────────────────────────────────────────────────
 
-/** `sign-entry`'s own usage line. */
-export const SIGN_ENTRY_USAGE = 'sign-entry <label> <entry file> [--keystores <folder>]';
+/** `sign-entry`'s own usage line, with what it does not check. */
+export const SIGN_ENTRY_USAGE =
+  "sign-entry <label> <entry file> [--keystores <folder>]. It checks the entry's text, format, game.id and author, and nothing else, so a file that is no good entry of its format can still be signed.";
 
 /** `sign-entry`'s own lines: each is written to stderr, beside the result's one line on stdout. */
 export const SIGN_ENTRY = {

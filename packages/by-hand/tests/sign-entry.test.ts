@@ -11,7 +11,7 @@ import { ENTRY_PASSWORD_SETTING } from '../src/sign-entry.js';
 import { openCommitment, openTypedData, signOpen } from '../src/recorder.js';
 import { Protected } from '../src/render.js';
 import { openSigner, typedSigner } from '../src/unlock.js';
-import { ENTRANT, entryFields, entryText, GAME, PASSWORD, withEntry } from './entry-world.js';
+import { ENTRANT, entryFields, entryText, FITTING, GAME, PASSWORD, withEntry } from './entry-world.js';
 import { BETTOR_LABEL, SET, START } from './example.js';
 import { AUTHOR, AUTHOR_KEY, README_EXAMPLE, RECORDER } from './fake-recorder.js';
 import { STRANGER } from './keys.js';
@@ -76,7 +76,7 @@ describe('an entry that is signed', () => {
   for (const name of FORMATS) {
     it(`${name}: one Open, for the recorder on chain 137, with the file's own bytes, by its author, until the game's start`, async () => {
       await withEntry(async (w) => {
-        const text = entryText({ format: name });
+        const text = FITTING[name];
         await w.write(text);
         const { result, stderr } = await w.signsOnce();
 
