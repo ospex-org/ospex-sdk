@@ -87,11 +87,15 @@ export function cacheIdentity(set: BettingSet): string {
   return JSON.stringify([CHAIN_ID, core, markets, positions, matching, moneyline, spread, total, relay, coin, games, timelock, codeHashes, deployBlock.toString()]);
 }
 
-interface Kind {
-  name: 'filled' | KeyLog['kind'];
-  abi: Abi;
+/** The logs that a scan asks for: one emitter, and topics by position, null for any. */
+export interface LogKind {
   address: Address;
   topics: (Hex | null)[];
+}
+
+interface Kind extends LogKind {
+  name: 'filled' | KeyLog['kind'];
+  abi: Abi;
 }
 
 const keyTopic = (key: Address): Hex => encodeAbiParameters([{ type: 'address' }], [key]);
@@ -108,7 +112,7 @@ function kinds(set: BettingSet, key: Address): Kind[] {
 }
 
 /** Whether a log is one the filter asked for, from its range, not removed, and of its exact emitter and topics. */
-function fits(log: HistoricalLog, kind: Kind, from: bigint, to: bigint): boolean {
+function fits(log: HistoricalLog, kind: LogKind, from: bigint, to: bigint): boolean {
   if (log.removed || log.blockNumber < from || log.blockNumber > to || log.address !== kind.address) return false;
   return kind.topics.every((t, i) => t === null || log.topics[i]?.toLowerCase() === t.toLowerCase());
 }
@@ -117,7 +121,7 @@ function fits(log: HistoricalLog, kind: Kind, from: bigint, to: bigint): boolean
  * One range of one kind, all of it or nothing: a refused range is split in two and each half read, down to one
  * block; a one-block refusal, or any log that does not fit, leaves the range unread (null).
  */
-async function readRange(node: Node, kind: Kind, from: bigint, to: bigint): Promise<HistoricalLog[] | null> {
+async function readRange(node: Node, kind: LogKind, from: bigint, to: bigint): Promise<HistoricalLog[] | null> {
   const logs = await node.logs({ address: kind.address, topics: kind.topics, fromBlock: from, toBlock: to });
   if (logs === 'refused') {
     if (from === to) return null;
@@ -134,13 +138,13 @@ async function readRange(node: Node, kind: Kind, from: bigint, to: bigint): Prom
  * Every log of the kinds from `from` to `to`, in adjacent ranges of at most `span` blocks, deduplicated by block hash
  * and log index; and the last block up to which every kind was read whole. A range left unread stops the scan there.
  */
-async function scan(node: Node, all: Kind[], from: bigint, to: bigint, span: bigint): Promise<{ logs: Array<{ kind: Kind; log: HistoricalLog }>; through: bigint }> {
+export async function scan<K extends LogKind>(node: Node, all: readonly K[], from: bigint, to: bigint, span: bigint): Promise<{ logs: Array<{ kind: K; log: HistoricalLog }>; through: bigint }> {
   const seen = new Set<string>();
-  const logs: Array<{ kind: Kind; log: HistoricalLog }> = [];
+  const logs: Array<{ kind: K; log: HistoricalLog }> = [];
   let through = from - 1n;
   for (let start = from; start <= to; start += span) {
     const end = start + span - 1n < to ? start + span - 1n : to;
-    const window: Array<{ kind: Kind; log: HistoricalLog }> = [];
+    const window: Array<{ kind: K; log: HistoricalLog }> = [];
     for (const kind of all) {
       const read = await readRange(node, kind, start, end);
       if (read === null) return { logs, through };

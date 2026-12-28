@@ -13,7 +13,7 @@ import { refusalName } from './market.js';
 import { openPolygon } from './open.js';
 import { parsePol } from './payout.js';
 import type { BlockNamed } from './pick.js';
-import { isSignedByAuthor, OPEN_STATE, openCommitment, RECORDER, RECORDER_ABI } from './recorder.js';
+import { isSignedByAuthor, openCommitment, RECORD_STATES, RECORDER, RECORDER_ABI } from './recorder.js';
 import { pol, Protected, say } from './render.js';
 import { SEND_ENTRIES_EXIT, sendEntriesLine, sendEntriesRefused, unread, type EntryLine, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
 import { endedSending, endSending, makeSendFolders, newSending, openSendings, saveSending, SEND_LOCK, type Sending, type SentTransaction } from './send-state.js';
@@ -291,7 +291,7 @@ async function prove(run: Run, items: readonly Item[]): Promise<void> {
       const { author, game, format, commitment } = item.sending;
       const [, state] = await node.view<readonly [bigint, number]>(RECORDER_ABI, recorder, 'getRecord', [author, BigInt(game), formatId(format), commitment], at);
       const start = await node.call<bigint>(GAMES_ABI, games, 'getGameStart', [BigInt(game)], at);
-      found.push({ item, open: state === OPEN_STATE, start: isRevert(start) ? null : start });
+      found.push({ item, open: RECORD_STATES[state] === 'open', start: isRevert(start) ? null : start });
     }
     return found;
   });

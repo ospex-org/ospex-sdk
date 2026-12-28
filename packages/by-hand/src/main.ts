@@ -10,6 +10,7 @@ import { Halt, Interrupted, newRunState, type Context, type RunState } from './c
 import { Courier, CourierSilent, CourierUnreadable } from './courier.js';
 import { SIGN_ENTRY_EXIT, signEntryLine, signEntryRefused, type SignEntryArgs } from './entry-result.js';
 import { SEND_ENTRIES_EXIT, sendEntriesLine, type SendEntriesArgs } from './send-result.js';
+import { READ_ENTRIES_EXIT, readEntriesLine, readEntriesRefused, type ReadEntriesArgs } from './read-result.js';
 import { readKeystore, unlock, unlockFromFile, keystoresFolder, LABEL, PASSWORD_FLAG, type Unlocked } from './keystore.js';
 import { openChain, sameSet } from './open.js';
 import type { PayoutArgs, PayoutForm } from './payout.js';
@@ -49,7 +50,8 @@ export type Args =
   | TakeArgs
   | TakeInitArgs
   | SignEntryArgs
-  | SendEntriesArgs;
+  | SendEntriesArgs
+  | ReadEntriesArgs;
 
 const FLAGS: Record<string, readonly string[]> = {
   setup: ['keystores', PASSWORD_FLAG],
@@ -64,13 +66,14 @@ const FLAGS: Record<string, readonly string[]> = {
   take: ['game', 'market', 'side', 'line-ticks', 'stake', 'decision', 'keystores'],
   'sign-entry': ['keystores'],
   'send-entries': ['keystores'],
+  'read-entries': ['from'],
 };
 /** The flags of `take --init`, in place of take's own: none of a pick's. */
 const TAKE_INIT_FLAGS: readonly string[] = ['init', 'keystores'];
-const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1, approve: 2, take: 1, 'sign-entry': 2, 'send-entries': Infinity };
+const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1, approve: 2, take: 1, 'sign-entry': 2, 'send-entries': Infinity, 'read-entries': 1 };
 /**
  * The commands line each command's own argument refusals print: A8 names the first five commands, A10 also names settle, claim and approve;
- * payout's refusals print A10 and then PAYOUT_USAGE; take's print TAKE_USAGE, and TAKE_INIT_USAGE with --init; sign-entry's print SIGN_ENTRY_USAGE, and send-entries' SEND_ENTRIES_USAGE.
+ * payout's refusals print A10 and then PAYOUT_USAGE; take's print TAKE_USAGE, and TAKE_INIT_USAGE with --init; sign-entry's print SIGN_ENTRY_USAGE, send-entries' SEND_ENTRIES_USAGE, and read-entries' READ_ENTRIES_USAGE.
  */
 const COMMANDS_LINE: Record<string, string> = {
   setup: W.A8,
@@ -85,11 +88,14 @@ const COMMANDS_LINE: Record<string, string> = {
   take: W.TAKE_USAGE,
   'sign-entry': W.SIGN_ENTRY_USAGE,
   'send-entries': W.SEND_ENTRIES_USAGE,
+  'read-entries': W.READ_ENTRIES_USAGE,
 };
 const BOOLEAN = new Set(['follow', 'show', 'init']);
 /** A debt's id as `payout --clear` takes it, or the word halted. */
 const CLEAR_ID = /^(halted|settle-[0-9]{1,78}|claim-[0-9]{1,78}-0x[0-9a-fA-F]{40}-[AB])$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
+/** A block's number as `read-entries --from` takes it. */
+const BLOCK = /^[0-9]{1,15}$/;
 const UINT256_MAX = 2n ** 256n - 1n;
 
 /** The stake in units, exactly: USDC in steps of 0.0001, above zero. */
@@ -172,6 +178,13 @@ export function parseArgs(argv: readonly string[]): Parsed {
     const hash = positionals[0];
     if (hash === undefined || !HASH.test(hash)) return { ok: false, line: usage };
     return { ok: true, args: { command, hash: hash.toLowerCase() as Hex, follow: flags.get('follow') === true } };
+  }
+
+  if (command === 'read-entries') {
+    const entrants = positionals[0];
+    const from = text('from');
+    if (entrants === undefined || from === undefined || !BLOCK.test(from)) return { ok: false, line: usage };
+    return { ok: true, args: { command, entrants, from: BigInt(from) } };
   }
 
   const label = positionals[0];
@@ -358,6 +371,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
       const { refuseSendEntries } = await import('./send-entries.js');
       return refuseSendEntries(ctx, parsed.line);
     }
+    if (argv[0] === 'read-entries') {
+      const { refuseReadEntries } = await import('./read-entries.js');
+      return refuseReadEntries(ctx, parsed.line);
+    }
     say(ctx, parsed.line);
     if (argv[0] === 'payout' && parsed.line === W.A10) say(ctx, W.PAYOUT_USAGE);
     return 1;
@@ -416,6 +433,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
       case 'send-entries': {
         const { sendEntries } = await import('./send-entries.js');
         return await sendEntries(ctx, args);
+      }
+      case 'read-entries': {
+        const { readEntries } = await import('./read-entries.js');
+        return await readEntries(ctx, args);
       }
     }
   } catch (err) {
@@ -492,6 +513,7 @@ function uncaughtResult(argv: readonly string[]): { line: string; code: number }
   if (argv[0] === 'take') return { line: resultLine(bareResult('not known', UNEXPECTED)), code: TAKE_EXIT['not known'] };
   if (argv[0] === 'sign-entry') return { line: signEntryLine(signEntryRefused(UNEXPECTED)), code: SIGN_ENTRY_EXIT.refused };
   if (argv[0] === 'send-entries') return { line: sendEntriesLine({ state: 'stopped', refusal: UNEXPECTED, sender: null, entries: [] }), code: SEND_ENTRIES_EXIT.stopped };
+  if (argv[0] === 'read-entries') return { line: readEntriesLine(readEntriesRefused(UNEXPECTED)), code: READ_ENTRIES_EXIT.refused };
   return null;
 }
 
