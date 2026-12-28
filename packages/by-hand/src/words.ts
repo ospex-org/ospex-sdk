@@ -546,3 +546,45 @@ export const SIGN_ENTRY = {
   differs: "The signature that was made is not the author's over this entry, so it was dropped. Report it.",
   signed: (label: string, format: string, game: string): string => `${label} signed a ${format} entry on game ${game}. Nothing was sent.`,
 } as const;
+
+// ── send-entries ────────────────────────────────────────────────────────
+
+/** `send-entries`' own usage line. */
+export const SEND_ENTRIES_USAGE = 'send-entries <label> <entry file>... [--keystores <folder>]';
+
+/** Why an entry is not further, by the name in its line: a name that is not here is the recorder's own, and is printed as it is. */
+const WHY_NOT_FURTHER: Record<string, string> = {
+  ENTRY_FILE: 'its file could not be read',
+  ENTRY_SIZE: 'its file is not an entry',
+  ENTRY_TEXT: 'its file is not an entry',
+  ENTRY_FORM: 'its file is not an entry',
+  UNKNOWN_FORMAT: 'its format is not one that this version knows',
+  NOT_SIGNED: "its author's signature is not beside it: run sign-entry on it",
+  SignatureExpired: "its author's signature has expired",
+  AlreadyRecorded: 'the recorder has it, and no final block shows it yet',
+  OVER_CAP: 'it would cost more than the cap',
+  SHORT_OF_POL: 'the wallet holds too little POL',
+  BEHIND: 'it waits behind another entry',
+  NOT_NEXT: 'another transaction of the wallet must go first',
+  FAILED: 'its transaction failed, and the next pass looks at it again',
+  NONCE_TAKEN: "another transaction of the wallet took its transaction's place, and the next pass sends it again",
+};
+
+const andBehind = (behind: readonly string[]): string => (behind.length === 0 ? '' : ` Entries that wait behind it: ${behind.join(', ')}.`);
+
+/** `send-entries`' own lines: each is written to stderr, beside the result's one line on stdout. */
+export const SEND_ENTRIES = {
+  noRecorder: 'This version holds no address for the recorder yet. Nothing was sent.',
+  noCode: "There is no contract at the recorder's address on this chain.",
+  folder: (name: string): string => `${name} must name a folder that is already there. Nothing was sent.`,
+  noLock: 'This system gave no lock, so nothing was sent.',
+  busy: 'Another pass is sending from this folder. Nothing was sent.',
+  unread: (file: string): string => `${file} in the folder of open entries could not be read, and this pass goes on without it.`,
+  deadline: 'The 10 minutes that a pass has are over. The next pass goes on from here.',
+  differs: 'The transaction that was signed is not the one that was prepared, so it was not sent. Report it.',
+  overCap: (entry: string, most: string, cap: string, setting: string, behind: readonly string[]): string =>
+    `${entry} can cost up to ${most} POL, and ${setting} allows ${cap} POL, so that fee is not paid.${andBehind(behind)} The next pass tries again. To pay more, raise ${setting}.`,
+  short: (entry: string, most: string, balance: string, wallet: string, behind: readonly string[]): string =>
+    `${entry} can cost up to ${most} POL, and the wallet holds ${balance} POL.${andBehind(behind)} Send POL to ${wallet}. The next pass tries again.`,
+  entry: (entry: string, state: string, reason: string | null): string => `${entry}: ${state}${reason === null ? '' : `, ${WHY_NOT_FURTHER[reason] ?? reason}`}.`,
+} as const;

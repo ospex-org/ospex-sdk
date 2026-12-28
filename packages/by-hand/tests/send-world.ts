@@ -1,0 +1,235 @@
+import { refused } from './guard.js';
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import type { Hex } from 'viem';
+import type { Locker, Seams } from '../src/context.js';
+import { run } from '../src/main.js';
+import { sendEntriesRefused, unread, type EntryLine, type SendEntriesResult } from '../src/send-result.js';
+import { SEND_SETTINGS } from '../src/send-entries.js';
+import type { Sending } from '../src/send-state.js';
+import { entryText } from './entry-world.js';
+import { BETTOR, BETTOR_LABEL, example, GAME, PASSWORD, START, type Example } from './example.js';
+import type { SentTransaction } from './fake-chain.js';
+import { AUTHOR, AUTHOR_KEY, commitmentOf, FakeRecorder, nextNonce, openForIn, RECORD_STATE, RECORDER, signerOf } from './fake-recorder.js';
+import { formatId, type FormatName } from '../src/entry.js';
+import { BETTOR_KEY } from './keys.js';
+import { memoryLocker } from './payout-world.js';
+import { leaks } from './scanner.js';
+import { watchingSigner } from './signer-door.js';
+import { world, type World } from './world.js';
+
+/** The wallet that sends the entries. */
+export const SENDER = BETTOR;
+/** How many blocks the final one is behind the latest. */
+export const FINAL_LAG = 3n;
+/** The settings that let an entry cost 0.05 POL, more than ten times what one send can cost on the fake chain. */
+const WIDE_CAP = '0.05';
+
+/** One entry's files as a test wrote them. */
+export interface Written {
+  name: string;
+  file: string;
+  text: string;
+  commitment: Hex;
+}
+
+export interface SendOptions {
+  seams?: Seams;
+  settings?: Record<string, string | undefined>;
+  label?: string;
+  lock?: Locker;
+  /** Called after each wait, in place of a new block with the wallet's next transaction in it. */
+  onSleep?: (w: World) => void;
+  /** Called on each step that the run traces, before it is made. */
+  onTrace?: (event: string, w: World) => void;
+}
+
+export interface SendRun {
+  code: number;
+  result: SendEntriesResult;
+  stderr: string;
+}
+
+/** The example with the made-up author's entries, a wallet that sends them, the recorder on the chain and the pass's own folder. */
+export class SendWorld {
+  readonly recorder: FakeRecorder;
+  /** Every raw send that reached the node, across the runs. */
+  readonly sent: SentTransaction[] = [];
+  /** What was wrong with a send at the moment that it reached the node. */
+  private readonly faults: string[] = [];
+  readonly locks = new Set<string>();
+  /** The clock that one run leaves to the next. */
+  ms = 1_796_180_700_000;
+
+  constructor(
+    readonly e: Example,
+    readonly root: string,
+  ) {
+    this.recorder = new FakeRecorder(e.chain);
+    e.chain.code.set(RECORDER.toLowerCase(), '0x60806040');
+    e.chain.onSend = (tx) => {
+      this.sent.push(tx);
+      const args = openForIn(tx.input);
+      if (args === null || tx.to !== RECORDER) this.faults.push('a send that is not openFor to the recorder');
+      const kept = args === null ? null : this.kept('open', commitmentOf(args.author, args.gameId, args.format, args.answer));
+      if (kept?.transactions.some(({ raw, hash }) => raw === tx.raw && hash === tx.hash) !== true) this.faults.push('a send whose signed bytes were not on the disk');
+    };
+  }
+
+  get state(): string {
+    return join(this.root, 'state');
+  }
+  get passwordFile(): string {
+    return join(this.root, 'password-file');
+  }
+
+  /** The pass's own file on an entry, in one of its two folders, or null. */
+  kept(folder: 'open' | 'ended', commitment: Hex): Sending | null {
+    const path = join(this.state, folder, `${commitment}.json`);
+    return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Sending) : null;
+  }
+  /** The names in one of the pass's two folders. */
+  names(folder: 'open' | 'ended'): string[] {
+    return readdirSync(join(this.state, folder));
+  }
+
+  /** Writes an entry's file and nothing beside it. */
+  async write(name: string, over: Record<string, unknown> = {}): Promise<Written> {
+    const text = entryText(over);
+    const file = join(this.root, `${name}.entry`);
+    await writeFile(file, text);
+    const { game, format } = JSON.parse(text) as { game: { id: number }; format: FormatName };
+    return { name, file, text, commitment: commitmentOf(AUTHOR.address, BigInt(game.id), formatId(format), text) };
+  }
+
+  /** Writes the line beside an entry's file that `sign-entry` gives for it, with these fields changed. */
+  async sign({ name, text, commitment }: Written, over: Record<string, unknown> = {}): Promise<void> {
+    const { game, format } = JSON.parse(text) as { game: { id: number }; format: FormatName };
+    const expiry = this.e.chain.games.get(BigInt(game.id))?.start ?? 0n;
+    const signature = await AUTHOR.signTypedData({
+      domain: { name: 'OspexRecorder', version: '1', chainId: 137, verifyingContract: RECORDER },
+      types: {
+        Open: [
+          { name: 'author', type: 'address' },
+          { name: 'gameId', type: 'uint256' },
+          { name: 'format', type: 'bytes32' },
+          { name: 'answer', type: 'string' },
+          { name: 'expiry', type: 'uint256' },
+        ],
+      },
+      primaryType: 'Open',
+      message: { author: AUTHOR.address, gameId: BigInt(game.id), format: formatId(format), answer: text, expiry },
+    });
+    await writeFile(join(this.root, `${name}.signed`), `${JSON.stringify({ state: 'signed', refusal: null, commitment, expiry: expiry.toString(), signature, ...over })}\n`);
+  }
+
+  /** An entry's file with its author's signature beside it. */
+  async entry(name: string, over: Record<string, unknown> = {}): Promise<Written> {
+    const written = await this.write(name, over);
+    await this.sign(written);
+    return written;
+  }
+
+  /** The wallet's transaction that a block takes next: the last one sent at its next nonce. */
+  due(): SentTransaction | undefined {
+    const { chain } = this.e;
+    return this.sent.filter((tx) => tx.nonce === nextNonce(chain, tx.from)).at(-1);
+  }
+
+  /** A new latest block at the time of the clock, with these transactions in it; the final one follows FINAL_LAG behind. */
+  step(...mined: ReadonlyArray<SentTransaction | undefined>): void {
+    const { chain } = this.e;
+    const [number, time] = [chain.latest + 1n, BigInt(Math.floor(this.ms / 1000))];
+    const block = chain.block(number, time);
+    chain.head(number, time);
+    chain.final(number - FINAL_LAG, time - FINAL_LAG);
+    for (const tx of mined) if (tx !== undefined) this.recorder.mine(tx, block);
+  }
+
+  /** One pass over these entries, held to what every pass keeps to. */
+  async send(entries: readonly (Written | string)[], options: SendOptions = {}): Promise<SendRun> {
+    const { seams, settings, label = BETTOR_LABEL, lock = memoryLocker(this.locks) } = options;
+    const files = entries.map((of) => (typeof of === 'string' ? of : of.file));
+    const w: World = world({
+      env: {
+        POLYGON_RPC_URL: this.e.env.POLYGON_RPC_URL,
+        [SEND_SETTINGS.password]: this.passwordFile,
+        [SEND_SETTINGS.state]: this.state,
+        [SEND_SETTINGS.cap]: WIDE_CAP,
+        ...settings,
+      },
+      origins: this.e.origins,
+      tty: false,
+      startMs: this.ms,
+      seams: { recorder: RECORDER, ...seams },
+      onSleep: () => {
+        this.ms = w.clock.ms;
+        if (options.onSleep === undefined) this.step(this.due());
+        else options.onSleep(w);
+      },
+      onTrace: (event) => options.onTrace?.(event, w),
+    });
+    const before = this.sent.length;
+    const watch = { typedData: () => assert.fail('no typed data is signed') };
+    const code = await watchingSigner(watch, () => run(['send-entries', label, ...files, '--keystores', this.e.keystores.path], { ...w.ctx, lock }));
+    this.ms = w.clock.ms;
+    const [stdout, stderr] = [w.stdout(), w.stderr()];
+    assert.match(stdout, /^\{[^\n]*\}\n$/, 'stdout is one line of JSON');
+    const result = JSON.parse(stdout) as SendEntriesResult;
+    assert.deepEqual(this.faults, []);
+    this.holds(result, files);
+    for (const tx of this.sent.slice(before)) {
+      const args = openForIn(tx.input);
+      assert.equal(args === null ? null : await signerOf(args), args?.author, "each send carries its author's own signature");
+    }
+    const hidden = [PASSWORD, BETTOR_KEY.slice(2), AUTHOR_KEY.slice(2), this.root, this.e.keystores.path, ...this.e.origins.map((origin) => new URL(origin).host)];
+    assert.deepEqual(leaks([{ name: 'stdout', text: stdout }, { name: 'stderr', text: stderr }], hidden.flatMap((text) => [text, JSON.stringify(text).slice(1, -1)])), []);
+    return { code, result, stderr };
+  }
+
+  /** What each result keeps to: a line for every file, in order, and a proved state only where the chain proves it. */
+  private holds(result: SendEntriesResult, files: readonly string[]): void {
+    const { chain } = this.e;
+    assert.deepEqual(Object.keys(result), Object.keys(sendEntriesRefused('')));
+    assert.deepEqual(result.entries.slice(0, files.length).map(({ entry }) => entry), files.map((file) => basename(file, '.entry')), 'a line for each file, in order');
+    for (const line of result.entries) {
+      assert.deepEqual(Object.keys(line), Object.keys(unread('', '')));
+      if (line.state === 'waiting') assert.notEqual(line.reason, null, `${line.entry} waits for a reason`);
+      if (line.state !== 'recorded' && line.state !== 'not recorded') {
+        assert.equal(line.block, null);
+        continue;
+      }
+      const { block, commitment, game } = line;
+      assert.ok(block !== null && commitment !== null && game !== null);
+      assert.ok(BigInt(block.number) <= chain.finalized, `${line.entry} is proved at a final block`);
+      const found = this.recorder.records.get(commitment);
+      const open = found !== undefined && found.state === RECORD_STATE.open && found.from <= BigInt(block.number);
+      assert.equal(open, line.state === 'recorded', `${line.entry} is what the record at that block says`);
+      if (!open) assert.ok(BigInt(block.time) >= (chain.games.get(BigInt(game))?.start ?? 0n), `${line.entry} is not recorded only from its game's start on`);
+    }
+  }
+}
+
+/** Runs a test body in a fresh world: the sender's keystore, its password file and an empty folder for the pass. */
+export async function withSender(body: (w: SendWorld) => Promise<void>): Promise<void> {
+  const e = await example();
+  const root = await mkdtemp(join(tmpdir(), 'by-hand-send-'));
+  const w = new SendWorld(e, root);
+  await writeFile(w.passwordFile, `${PASSWORD}\n`, { encoding: 'utf8', mode: 0o600 });
+  await mkdir(w.state);
+  try {
+    await body(w);
+    assert.deepEqual(refused, [], 'no request leaves the fakes');
+  } finally {
+    await e.stop();
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
+/** The state and the reason of each line of a result, by its entry's name. */
+export const states = (result: SendEntriesResult): Array<[string, EntryLine['state'], string | null]> => result.entries.map(({ entry, state, reason }) => [entry, state, reason]);
+
+export { GAME, START };
