@@ -1,7 +1,7 @@
 // The run's world, passed in: its streams, environment, home folder, clocks and network. main.ts builds the real
 // one; tests build a made-up one. Nothing in the commands reads process.env, the real home or the real clock.
 
-import type { Hex } from 'viem';
+import type { Address, Hex } from 'viem';
 import type { Environment } from './settings.js';
 
 /** The input stream: a terminal in a real run, a fake one in tests. */
@@ -37,6 +37,10 @@ export interface Seams {
   afterTransactionSignature?(serialized: Hex): Hex;
   /** Called after each durable step of the payout command's state commit, and after each file that take --init makes: a test stops the run there. */
   afterDurable?(step: string): void;
+  /** The recorder's address, in place of the package's own. */
+  recorder?: Address;
+  /** Replaces an entry's signature after signing and before it is held to its author. */
+  afterEntrySignature?(signature: Hex): Hex;
 }
 
 /** Runs a program with no arguments, its input on its stdin, in the environment given, for at most `timeoutMs`: its exit code, or null for none. */

@@ -1,6 +1,6 @@
 # @ospex/by-hand
 
-A small command for one v3 order, by hand. It shows the order in plain words, signs it from a keystore after a hidden password prompt, checks the signature and the matching contract's hash, posts it to a courier, and follows a bet's record to its end. It also makes an account's two set-up transactions: the approval to the positions contract and the registration of the relay. After a game is scored, it settles the game's moneyline market and claims an account's own position. It also has two commands that run with nobody there. payout settles the markets of scored games and pays every position that is owed to its owner, using a dedicated key for fees; unsolicited assets or grants do not expand the two calls it permits. take places one bet for one decision. It is not released to a registry. Run the reviewed merge commit from a checkout; install and build it before opening a real keystore.
+A small command for one v3 order, by hand. It shows the order in plain words, signs it from a keystore after a hidden password prompt, checks the signature and the matching contract's hash, posts it to a courier, and follows a bet's record to its end. It also makes an account's two set-up transactions: the approval to the positions contract and the registration of the relay. After a game is scored, it settles the game's moneyline market and claims an account's own position. It also has three commands that run with nobody there. payout settles the markets of scored games and pays every position that is owed to its owner, using a dedicated key for fees; unsolicited assets or grants do not expand the two calls it permits. take places one bet for one decision. sign-entry signs one pick's entry for the recorder, and sends nothing. It is not released to a registry. Run the reviewed merge commit from a checkout; install and build it before opening a real keystore.
 
 ## Run it
 
@@ -72,6 +72,20 @@ What a line does not know is null: account before the password has opened the ke
 
 take's own files reach no code that signs or sends a transaction, and none that asks a person for anything. The key take holds has two members: its address, and its signature of typed data. The SDK's keystore library, which opens the key, can do more inside itself, and this promise is not about it.
 
+## sign-entry
+
+    sign-entry <label> <entry file> [--keystores <folder>]
+
+One pick's entry, signed for the recorder with nobody there. The entry file holds the entry's bytes and nothing else: 1 to 4,096 bytes of UTF-8 text, a JSON object. sign-entry reads three things from those bytes and takes none of them from anywhere else: format, which is ospex.model-pick.v1, ospex.rule-pick.v1 or ospex.person-pick.v1; game.id, the game's number; and author, the address of the keystore's key, in lower case. It does not check the rest of the entry's form, so a file that is no good entry of its format can still be signed.
+
+It signs one kind of typed data, the recorder's Open on Polygon. The signature is good until the game's start, which is read from the games set that the recorder names. The start is no part of the entry, so where a signature is lost, run the command again: it signs the same bytes. It sends nothing and writes no file.
+
+It signs nothing where the bytes do not come back the same after they are read as text, where the entry holds the keystore's password or key, or where the entry's author is not that key's address.
+
+Set two things: POLYGON_RPC_URL and OSPEX_ENTRY_PASSWORD_FILE, the full path of the file that holds the keystore's password. That file is held to the checks that take holds its own to, above. This version holds no address for the recorder yet, so it signs nothing: each run is refused, with NO_RECORDER.
+
+It writes one line to stdout, a JSON object, and everything else to stderr. state is signed, with exit code 0, or refused, with exit code 1. refusal is a name, or null. The rest is null unless state is signed: author, game and format are the entry's own, commitment is the recorder's hash of the entry, expiry is the game's start in seconds, signature is the author's, and block is the one that the start was read at.
+
 ## Prices
 
 Ospex never shows a price better than it is. A bet's limit is rounded down to the nearest step, and you see it before you sign.
@@ -80,7 +94,7 @@ Ospex never shows a price better than it is. A bet's limit is rounded down to th
 
 ## What it does not do
 
-Except for the keystore and password file that payout --init and take --init each make, the command does not print, write or log keys, passwords or keystore contents. The by-hand commands take a password only at their hidden prompt, or, for setup and approve, from the file that --password-file names; payout and take read theirs from a file. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes. payout and take sign with nobody there: payout its two calls, one transaction at a time, and take one order in a run and never a transaction, an approval, a registration or a transfer. An unanswered setup, settle, claim or approve send must be reconciled by its original hash before another run of that command.
+Except for the keystore and password file that payout --init and take --init each make, the command does not print, write or log keys, passwords or keystore contents. The by-hand commands take a password only at their hidden prompt, or, for setup and approve, from the file that --password-file names; payout, take and sign-entry read theirs from a file. The unlocked signing key remains in this process's memory until it exits; a compromised runtime or host can read that memory. A bet ends 30 seconds after the chain block read after your yes. Unlock comes before that build. Every new signature of a by-hand command waits for its typed yes. payout, take and sign-entry sign with nobody there: payout its two calls, one transaction at a time; take one order in a run and never a transaction, an approval, a registration or a transfer; and sign-entry one entry in a run and nothing else. An unanswered setup, settle, claim or approve send must be reconciled by its original hash before another run of that command.
 
 ## Reporting
 

@@ -4,9 +4,12 @@ import type { Hex } from 'viem';
 /** A transaction as the signer is asked to sign it. */
 export type Transaction = Parameters<KeystoreSigner['signTransaction']>[0];
 
+/** Typed data as the signer is asked to sign it. */
+export type TypedData = Parameters<KeystoreSigner['signTypedData']>[0];
+
 /** Called at each thing the keystore's signer is asked to sign, before it signs: typed data, or a transaction. */
 export interface Watch {
-  typedData?: () => void;
+  typedData?: (data: TypedData) => void;
   transaction?: (tx: Transaction) => void;
 }
 
@@ -14,7 +17,7 @@ export interface Watch {
 export async function watchingSigner<T>(seen: Watch, body: () => Promise<T>): Promise<T> {
   const { signTypedData, signTransaction } = KeystoreSigner.prototype;
   KeystoreSigner.prototype.signTypedData = function (args) {
-    seen.typedData?.();
+    seen.typedData?.(args);
     return signTypedData.call(this, args);
   };
   KeystoreSigner.prototype.signTransaction = function (tx) {
