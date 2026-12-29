@@ -9,7 +9,7 @@ import { NodeSilent, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type RunState } from './context.js';
 import { Courier, CourierSilent, CourierUnreadable } from './courier.js';
 import { SIGN_ENTRY_EXIT, signEntryLine, signEntryRefused, type SignEntryArgs } from './entry-result.js';
-import { SEND_ENTRIES_EXIT, sendEntriesLine, type SendEntriesArgs } from './send-result.js';
+import { SEND_ENTRIES_EXIT, sendEntriesLine, unread, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
 import { readKeystore, unlock, unlockFromFile, keystoresFolder, LABEL, PASSWORD_FLAG, type Unlocked } from './keystore.js';
 import { openChain, sameSet } from './open.js';
 import type { PayoutArgs, PayoutForm } from './payout.js';
@@ -486,12 +486,19 @@ export function processContext(signal: AbortSignal): Context {
   };
 }
 
+/** The result of a `send-entries` that an uncaught error ends: each file that it was given is a line, named by its place. */
+function uncaughtSend(argv: readonly string[]): SendEntriesResult {
+  const parsed = parseArgs(argv);
+  const files = parsed.ok && parsed.args.command === 'send-entries' ? parsed.args.files : [];
+  return { state: 'stopped', refusal: UNEXPECTED, sender: null, complete: false, entries: files.map((_, at) => unread(W.SEND_ENTRIES.place(at + 1), UNEXPECTED, 'not known')) };
+}
+
 /** The result's line and the exit code of a command with nobody there that an uncaught error ends; null for any other command. */
 function uncaughtResult(argv: readonly string[]): { line: string; code: number } | null {
   if (asksInit(argv)) return { line: resultLine(initRefused(UNEXPECTED)), code: TAKE_INIT_EXIT.refused };
   if (argv[0] === 'take') return { line: resultLine(bareResult('not known', UNEXPECTED)), code: TAKE_EXIT['not known'] };
   if (argv[0] === 'sign-entry') return { line: signEntryLine(signEntryRefused(UNEXPECTED)), code: SIGN_ENTRY_EXIT.refused };
-  if (argv[0] === 'send-entries') return { line: sendEntriesLine({ state: 'stopped', refusal: UNEXPECTED, sender: null, entries: [] }), code: SEND_ENTRIES_EXIT.stopped };
+  if (argv[0] === 'send-entries') return { line: sendEntriesLine(uncaughtSend(argv)), code: SEND_ENTRIES_EXIT.stopped };
   return null;
 }
 

@@ -149,7 +149,8 @@ export function newState(key: string): PayoutState {
   };
 }
 
-async function syncFolder(folder: string): Promise<void> {
+/** Flushes a folder's own names to the disk, where the system can. */
+export async function syncFolder(folder: string): Promise<void> {
   if (process.platform === 'win32') return;
   const handle = await open(folder, 'r');
   try {

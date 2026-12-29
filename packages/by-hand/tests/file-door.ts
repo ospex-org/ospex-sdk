@@ -63,6 +63,16 @@ export async function cutShort<T>(path: string, length: number, body: () => Prom
   return withDoors({ open }, body);
 }
 
+/** Runs a body in which no rename can put a file at this path. */
+export async function withNoRenameTo<T>(path: string, body: () => Promise<T>): Promise<T> {
+  const inner = files.rename;
+  const rename: typeof inner = async (from, to) => {
+    if (to === path) throw new Error('the file could not be put in place');
+    await inner(from, to);
+  };
+  return withDoors({ rename }, body);
+}
+
 /** One thing done to a file or a folder: by a handle that was opened on its path, or a rename that took its text to its path. */
 export interface Step {
   path: string;

@@ -4,12 +4,11 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import type { Hex } from 'viem';
+import { keccak256, stringToBytes, type Hex } from 'viem';
 import type { Locker, Seams } from '../src/context.js';
 import { run } from '../src/main.js';
 import { sendEntriesRefused, unread, type EntryLine, type SendEntriesResult } from '../src/send-result.js';
 import { SEND_SETTINGS } from '../src/send-entries.js';
-import type { Sending } from '../src/send-state.js';
 import { entryText } from './entry-world.js';
 import { BETTOR, BETTOR_LABEL, example, GAME, PASSWORD, START, type Example } from './example.js';
 import type { SentTransaction } from './fake-chain.js';
@@ -34,13 +33,33 @@ export interface Written {
   file: string;
   text: string;
   commitment: Hex;
+  /** The hash of its bytes, which names the pass's own file on it. */
+  id: Hex;
 }
+
+/** The pass's own file on an entry. */
+export interface Kept {
+  version: number;
+  name: string | null;
+  answer: string;
+  signed: { expiry: string; signature: Hex } | null;
+  transactions: Hex[];
+}
+
+const idOf = (text: string): Hex => keccak256(stringToBytes(text));
+
+/** An entry's name, by its entrant: on the example's game and its spread unless another is given. */
+export const named = (entrant: string, game: number | bigint | string = GAME, market = 'spread'): string => `${entrant}.${game}.${market}`;
 
 export interface SendOptions {
   seams?: Seams;
   settings?: Record<string, string | undefined>;
   label?: string;
   lock?: Locker;
+  /** The names that the lines of the files give, where they are not the files' own. */
+  names?: readonly string[];
+  /** Whether the test alone holds the proved states to the chain, in place of what every pass is held to. */
+  isJudgedByTest?: boolean;
   /** Called after each wait, in place of a new block with the wallet's next transaction in it. */
   onSleep?: (w: World) => void;
   /** Called on each step that the run traces, before it is made. */
@@ -74,8 +93,8 @@ export class SendWorld {
       this.sent.push(tx);
       const args = openForIn(tx.input);
       if (args === null || tx.to !== RECORDER) this.faults.push('a send that is not openFor to the recorder');
-      const kept = args === null ? null : this.kept('open', commitmentOf(args.author, args.gameId, args.format, args.answer));
-      if (kept?.transactions.some(({ raw, hash }) => raw === tx.raw && hash === tx.hash) !== true) this.faults.push('a send whose signed bytes were not on the disk');
+      const kept = args === null ? null : this.kept('open', idOf(args.answer));
+      if (kept?.transactions.includes(tx.raw) !== true) this.faults.push('a send whose signed bytes were not on the disk');
     };
   }
 
@@ -87,28 +106,37 @@ export class SendWorld {
   }
 
   /** The pass's own file on an entry, in one of its two folders, or null. */
-  kept(folder: 'open' | 'ended', commitment: Hex): Sending | null {
-    const path = join(this.state, folder, `${commitment}.json`);
-    return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Sending) : null;
+  kept(folder: 'open' | 'ended', id: Hex): Kept | null {
+    const path = this.pathOf(folder, id);
+    return existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as Kept) : null;
+  }
+  /** Where the pass keeps its own file of this name. */
+  pathOf(folder: 'open' | 'ended', id: string): string {
+    return join(this.state, folder, `${id}.json`);
+  }
+  /** Where an entry's file of this name is, or would be. */
+  fileOf(name: string): string {
+    return join(this.root, `${name}.entry`);
   }
   /** The names in one of the pass's two folders. */
   names(folder: 'open' | 'ended'): string[] {
     return readdirSync(join(this.state, folder));
   }
 
-  /** Writes an entry's file and nothing beside it. */
-  async write(name: string, over: Record<string, unknown> = {}): Promise<Written> {
+  /** Writes an entrant's entry to its file and nothing beside it. */
+  async write(entrant: string, over: Record<string, unknown> = {}): Promise<Written> {
     const text = entryText(over);
-    const file = join(this.root, `${name}.entry`);
-    await writeFile(file, text);
     const { game, format } = JSON.parse(text) as { game: { id: number }; format: FormatName };
-    return { name, file, text, commitment: commitmentOf(AUTHOR.address, BigInt(game.id), formatId(format), text) };
+    const name = named(entrant, game.id);
+    const file = this.fileOf(name);
+    await writeFile(file, text);
+    return { name, file, text, commitment: commitmentOf(AUTHOR.address, BigInt(game.id), formatId(format), text), id: idOf(text) };
   }
 
-  /** Writes the line beside an entry's file that `sign-entry` gives for it, with these fields changed. */
-  async sign({ name, text, commitment }: Written, over: Record<string, unknown> = {}): Promise<void> {
+  /** Writes the line beside an entry's file that `sign-entry` gives for it, with these fields changed: good until its game's start, or until the given time. */
+  async sign({ name, text, commitment }: Written, over: Record<string, unknown> = {}, until?: bigint): Promise<void> {
     const { game, format } = JSON.parse(text) as { game: { id: number }; format: FormatName };
-    const expiry = this.e.chain.games.get(BigInt(game.id))?.start ?? 0n;
+    const expiry = until ?? this.e.chain.games.get(BigInt(game.id))?.start ?? 0n;
     const signature = await AUTHOR.signTypedData({
       domain: { name: 'OspexRecorder', version: '1', chainId: 137, verifyingContract: RECORDER },
       types: {
@@ -127,8 +155,8 @@ export class SendWorld {
   }
 
   /** An entry's file with its author's signature beside it. */
-  async entry(name: string, over: Record<string, unknown> = {}): Promise<Written> {
-    const written = await this.write(name, over);
+  async entry(entrant: string, over: Record<string, unknown> = {}): Promise<Written> {
+    const written = await this.write(entrant, over);
     await this.sign(written);
     return written;
   }
@@ -180,7 +208,7 @@ export class SendWorld {
     assert.match(stdout, /^\{[^\n]*\}\n$/, 'stdout is one line of JSON');
     const result = JSON.parse(stdout) as SendEntriesResult;
     assert.deepEqual(this.faults, []);
-    this.holds(result, files);
+    if (options.isJudgedByTest !== true) this.holds(result, options.names ?? files.map((file) => basename(file, '.entry')));
     for (const tx of this.sent.slice(before)) {
       const args = openForIn(tx.input);
       assert.equal(args === null ? null : await signerOf(args), args?.author, "each send carries its author's own signature");
@@ -190,14 +218,19 @@ export class SendWorld {
     return { code, result, stderr };
   }
 
-  /** What each result keeps to: a line for every file, in order, and a proved state only where the chain proves it. */
-  private holds(result: SendEntriesResult, files: readonly string[]): void {
+  /** What each result keeps to: a line for every file, in order, and a proved state, or an attempt that is over, only where the chain proves it. */
+  private holds(result: SendEntriesResult, names: readonly string[]): void {
     const { chain } = this.e;
     assert.deepEqual(Object.keys(result), Object.keys(sendEntriesRefused('')));
-    assert.deepEqual(result.entries.slice(0, files.length).map(({ entry }) => entry), files.map((file) => basename(file, '.entry')), 'a line for each file, in order');
+    assert.deepEqual(result.entries.slice(0, names.length).map(({ entry }) => entry), names, 'a line for each file, in order');
     for (const line of result.entries) {
       assert.deepEqual(Object.keys(line), Object.keys(unread('', '')));
-      if (line.state === 'waiting') assert.notEqual(line.reason, null, `${line.entry} waits for a reason`);
+      if (line.state === 'waiting' || line.state === 'not known') assert.notEqual(line.reason, null, `${line.entry} is not further for a reason`);
+      if (line.reason === 'ATTEMPT_OVER') {
+        assert.ok(line.block !== null && line.commitment !== null && line.transactions.length > 0 && BigInt(line.block.number) <= chain.finalized);
+        assert.equal(this.recorder.records.has(line.commitment), false, `${line.entry} is not there`);
+        continue;
+      }
       if (line.state !== 'recorded' && line.state !== 'not recorded') {
         assert.equal(line.block, null);
         continue;
@@ -229,7 +262,7 @@ export async function withSender(body: (w: SendWorld) => Promise<void>): Promise
   }
 }
 
-/** The state and the reason of each line of a result, by its entry's name. */
-export const states = (result: SendEntriesResult): Array<[string, EntryLine['state'], string | null]> => result.entries.map(({ entry, state, reason }) => [entry, state, reason]);
+/** The state and the reason of each line of a result, by its entrant, or by what stands for the entry's name. */
+export const states = (result: SendEntriesResult): Array<[string, EntryLine['state'], string | null]> => result.entries.map(({ entry, state, reason }) => [entry.split('.')[0] ?? '', state, reason]);
 
 export { GAME, START };
