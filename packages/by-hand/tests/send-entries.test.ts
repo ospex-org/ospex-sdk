@@ -881,7 +881,7 @@ describe('what a line shows of a name and what an entry may hold', () => {
       assert.deepEqual([w.names('open'), w.names('ended').length], [[], good.length]);
     }));
 
-  describe('an entry with a signed transaction whose text holds what is the password now', () => {
+  describe('an entry that an earlier pass kept, whose text holds what is the password now', () => {
     const LATER_PASSWORD = 'a-later-made-up-password';
     const setPassword = async (w: SendWorld, password: string): Promise<void> => {
       await w.e.keystores.write(BETTOR_LABEL, keystoreText(BETTOR_KEY, password));
@@ -912,6 +912,20 @@ describe('what a line shows of a name and what an entry may hold', () => {
           assert.equal(w.sent.at(-1)?.nonce, isGone ? 0n : 1n);
         }));
     }
+
+    it('has no transaction signed where it has none yet, holds back no other, and goes out when the password is another one again', () =>
+      withSender(async (w) => {
+        const [pick, next] = [await w.entry('pick', { ...addEarlierGame(w), note: LATER_PASSWORD }), await w.entry('next')];
+        await w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_ONE_SEND } });
+        const before = w.kept('open', pick.id) ?? assert.fail();
+        await setPassword(w, LATER_PASSWORD);
+        const r = await w.send([pick, next]);
+        assert.deepEqual([r.code, states(r.result)], [SEND_ENTRIES_EXIT.done, [['pick', 'waiting', 'ENTRY_HOLDS_SECRET'], ['next', recorded, null]]], r.stderr);
+        assert.deepEqual([signedIn(w), w.kept('open', pick.id)], [1, before]);
+
+        await setPassword(w, PASSWORD);
+        assert.deepEqual([states((await w.send([])).result), signedIn(w)], [[['pick', recorded, null]], 2]);
+      }));
 
     it('is told as one that holds a secret also when its signature has expired, so that it is not signed again', () =>
       withSender(async (w) => {
