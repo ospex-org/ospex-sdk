@@ -9,7 +9,7 @@ import { NodeSilent, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type RunState } from './context.js';
 import { Courier, CourierSilent, CourierUnreadable } from './courier.js';
 import { SIGN_ENTRY_EXIT, signEntryLine, signEntryRefused, type SignEntryArgs } from './entry-result.js';
-import { SEND_ENTRIES_EXIT, sendEntriesLine, unread, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
+import { SEND_ENTRIES_EXIT, sendEntriesLine, sendEntriesUnnamed, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
 import { readKeystore, unlock, unlockFromFile, keystoresFolder, LABEL, PASSWORD_FLAG, type Unlocked } from './keystore.js';
 import { openChain, sameSet } from './open.js';
 import type { PayoutArgs, PayoutForm } from './payout.js';
@@ -486,11 +486,10 @@ export function processContext(signal: AbortSignal): Context {
   };
 }
 
-/** The result of a `send-entries` that an uncaught error ends: each file that it was given is a line, named by its place. */
+/** The result of a `send-entries` that an uncaught error ends. */
 function uncaughtSend(argv: readonly string[]): SendEntriesResult {
   const parsed = parseArgs(argv);
-  const files = parsed.ok && parsed.args.command === 'send-entries' ? parsed.args.files : [];
-  return { state: 'stopped', refusal: UNEXPECTED, sender: null, complete: false, entries: files.map((_, at) => unread(W.SEND_ENTRIES.place(at + 1), UNEXPECTED, 'not known')) };
+  return sendEntriesUnnamed(UNEXPECTED, parsed.ok && parsed.args.command === 'send-entries' ? parsed.args.files.length : 0);
 }
 
 /** The result's line and the exit code of a command with nobody there that an uncaught error ends; null for any other command. */

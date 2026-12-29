@@ -585,10 +585,13 @@ export const SEND_ENTRIES = {
   busy: 'Another pass is sending from this folder. Nothing was sent.',
   place: (at: number): string => `entry ${at}`,
   filePlace: (at: number): string => `file ${at}`,
+  withheld: "A line is left out here: it would hold the wallet's password or key, or a part of the node's address.",
   unread: (file: string): string =>
     `The folder of open entries has a file that could not be read: ${file}. It is left as it is, and nothing is signed for its entry. The other entries go on. Put back a good copy of it, or move it out of that folder once you have settled what became of its transactions.`,
   otherWallet: (entry: string, wallet: string, setting: string): string =>
     `${entry} has a saved transaction of a wallet that is not ${wallet}, so nothing is sent or signed for it. The other entries go on. Keep one folder of ${setting} for one wallet.`,
+  holdsPlace: (entry: string, file: string, behind: readonly string[]): string =>
+    `${entry} has a signed transaction that is in no block yet, and its text now holds the wallet's password or key, or a part of the node's address, so nothing of it is sent again.${andBehind(behind)} To free its place, take the entry's file away, and ${file} out of the pass's folder: the next pass uses that place.`,
   deadline: 'The 10 minutes that a pass has are over. The next pass goes on from here.',
   differs: 'The transaction that was signed is not the one that was prepared, so it was not sent. Report it.',
   overCap: (entry: string, most: string, cap: string, setting: string, behind: readonly string[]): string =>

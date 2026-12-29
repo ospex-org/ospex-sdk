@@ -21,6 +21,7 @@ export const PRIVATE_FOLDER = 0o700;
 export const READ_ONLY_FILE = 0o400;
 /** The random bytes that name a file's temporary copy. */
 const TEMPORARY_BYTES = 6;
+const TEMPORARY_NAME = new RegExp(`\\.[0-9a-f]{${2 * TEMPORARY_BYTES}}\\.tmp$`);
 
 export const DECIMAL = z.string().regex(/^(0|[1-9][0-9]*)$/);
 export const ADDRESS = z
@@ -170,6 +171,9 @@ async function writeNew(path: string, text: string, mode: number): Promise<void>
     await handle.close();
   }
 }
+
+/** Whether a name is one that `writeDurable` gives to the new file: a stop can leave that file there, before it is in its place. */
+export const isTemporary = (name: string): boolean => TEMPORARY_NAME.test(name);
 
 /** Writes a file whole, durably: a new file beside it, flushed, renamed over it, and its folder flushed. */
 export async function writeDurable(path: string, text: string, mode = PRIVATE_FILE): Promise<void> {

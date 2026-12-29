@@ -2,7 +2,7 @@ import './guard.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseTransaction, serializeTransaction, type Hex } from 'viem';
@@ -17,7 +17,7 @@ import { BETTOR_LABEL, PASSWORD } from './example.js';
 import { BETTOR_KEY } from './keys.js';
 import { found, shapes } from './scanner.js';
 import { accountIn, type SentTransaction } from './fake-chain.js';
-import { stepsOf, withNoRenameTo } from './file-door.js';
+import { stepsOf, withNoRenameTo, writesOf } from './file-door.js';
 import { AUTHOR, AUTHOR_KEY, openForIn, RECORD_STATE, RECORDER } from './fake-recorder.js';
 import { keystoreText } from './keystore-maker.js';
 import { GAME, named, SENDER, START, states, withSender, type Kept, type SendOptions, type SendWorld, type Written } from './send-world.js';
@@ -35,6 +35,8 @@ const LATER_START = START + 3600n;
 const [UNDER_ONE_SEND, UNDER_A_RISE, UNDER_TWO_SENDS, UNDER_TWICE_THE_MOST, UNDER_A_RISE_AND_A_SEND] = ['0.003', '0.004', '0.005', '0.006', '0.008'];
 /** A hash that nothing on the fake chain has. */
 const NO_HASH: Hex = `0x${'1'.repeat(64)}`;
+/** A label that no keystore has. */
+const NO_LABEL = 'not-there';
 /** More steps than the final block is behind the latest one. */
 const PAST_FINAL = 4;
 /** Stops a pass at its first wait, which comes after its first send. */
@@ -604,6 +606,51 @@ describe("the pass's own files", () => {
       }));
   }
 
+  const misplaced: Array<{ name: string; to: (own: string, another: string) => string; text?: (whole: string) => string; isCopy?: true; holdsAnother?: true }> = [
+    { name: 'under a name that is no hash', to: (own) => join(dirname(own), 'a-copy.json') },
+    { name: "under another entry's hash", to: (_own, another) => another, holdsAnother: true },
+    { name: 'under a name with another ending', to: (own) => `${own}.bak` },
+    { name: 'under its own name without the ending', to: (own) => join(dirname(own), basename(own, '.json')) },
+    { name: 'under another name and of another version', to: (own) => `${own}.bak`, text: (whole) => JSON.stringify({ ...(JSON.parse(whole) as Kept), version: 2 }) },
+    { name: 'there twice, once under another name', to: (own) => `${own}.bak`, isCopy: true },
+  ];
+
+  for (const { name, to, text = (whole: string) => whole, isCopy = false, holdsAnother = false } of misplaced) {
+    it(`signs nothing for an entry whose file is ${name}, leaves that file as it is, sends the others, and goes on when it is put right`, () =>
+      withSender(async (w) => {
+        const [pick, next, another] = [await w.entry('pick', addEarlierGame(w)), await w.entry('next'), await w.entry('another', { note: 'another' })];
+        await w.send([pick], STOPPED);
+        const own = w.pathOf('open', pick.id);
+        const moved = to(own, w.pathOf('open', another.id));
+        const whole = await readFile(own, 'utf8');
+        await writeFile(moved, text(whole));
+        if (!isCopy) await rm(own);
+        w.e.chain.sends.length = 0;
+
+        const r = await w.send([pick, next, another]);
+        const anothers = holdsAnother ? ['another', 'not known', 'KEPT_FILE'] : ['another', recorded, null];
+        assert.deepEqual([r.code, states(r.result)], [SEND_ENTRIES_EXIT.done, [['pick', 'not known', 'KEPT_FILE'], ['next', recorded, null], anothers]], r.stderr);
+        assert.deepEqual([w.sent.filter((tx) => openForIn(tx.input)?.answer === pick.text).length, await readFile(moved, 'utf8')], [1, text(whole)]);
+
+        await rm(moved);
+        await writeFile(own, whole);
+        assert.deepEqual(states((await w.send([pick, another])).result), [['pick', recorded, null], ['another', recorded, null]]);
+      }));
+  }
+
+  it('takes no notice of a file that a stop left before it was put in its place, nor of one with another ending that holds no entry', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      await w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_ONE_SEND } });
+      const { written } = await writesOf(null, () => w.send([pick], STOPPED));
+      const [left, text] = [...written].at(-1) ?? assert.fail();
+      assert.ok(left.startsWith(w.pathOf('open', pick.id)) && !w.names('open').includes(basename(left)), left);
+      await writeFile(left, text);
+      await writeFile(join(w.state, 'open', 'notes.txt'), 'a note');
+      const r = await w.send([pick]);
+      assert.deepEqual([states(r.result), signedIn(w)], [[['pick', recorded, null]], 1], r.stderr);
+    }));
+
   it('goes on with an entry whose file is whole again, where another entry took its nonce in between', () =>
     withSender(async (w) => {
       const [pick, next] = [await w.entry('pick', addEarlierGame(w)), await w.entry('next')];
@@ -811,17 +858,108 @@ describe('what a line shows of a name and what an entry may hold', () => {
       assert.deepEqual(states((await w.send([])).result), [['pick', recorded, null]]);
     }));
 
-  it("does not send an entry whose text holds the wallet's password or key or the node's address, however it is written", () =>
+  it("neither sends nor keeps an entry whose text holds the wallet's password or key or the node's address, however it is written, and writes no name that holds one", () =>
     withSender(async (w) => {
       const { host } = new URL(w.e.env.POLYGON_RPC_URL ?? '');
-      const early = [await w.entry('password', { note: `it is ${PASSWORD}` }), await w.entry('node', { note: host })];
-      const key = await w.entry('key', { note: BETTOR_KEY.slice(2).toUpperCase() });
+      const held = [await w.entry('password', { note: `it is ${PASSWORD}` }), await w.entry('node', { note: host }), await w.entry('key', { note: BETTOR_KEY.slice(2).toUpperCase() })];
       const escaped = await w.write('escaped');
       await writeFile(escaped.file, escaped.text.replace('a-made-up-rule', [...PASSWORD].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).join('')));
-      const plain = await w.entry('plain');
-      const r = await w.send([...early, key, escaped, plain]);
-      assert.deepEqual(states(r.result), [...['password', 'node', 'key', 'escaped'].map((name) => [name, 'waiting', 'ENTRY_HOLDS_SECRET']), ['plain', recorded, null]]);
-      assert.deepEqual([w.sent.map((tx) => openForIn(tx.input)?.answer), early.map(({ id }) => w.kept('open', id))], [[plain.text], [null, null]]);
+      const good = [await w.entry('plain'), await w.entry(BETTOR_KEY.slice(2), { note: 'its name is the key' })];
+      const files = [...held, escaped, ...good];
+      const names = [...files.slice(0, -1).map(({ name }) => name), `entry ${files.length}`];
+      const lines = [...['password', 'node', 'key', 'escaped'].map((name) => [name, 'waiting', 'ENTRY_HOLDS_SECRET']), ['plain', recorded, null], ['entry 6', recorded, null]];
+      for (const pass of ['the first pass', 'the next one']) {
+        const { result: r, written } = await writesOf(null, () => w.send(files, { names }));
+        assert.deepEqual(states(r.result), lines, pass);
+        assert.deepEqual(found([...written.values()].join('\n').toLowerCase(), [PASSWORD, BETTOR_KEY.slice(2), host]), [], pass);
+        assert.deepEqual([w.names('open'), w.names('ended').sort()], [[], good.map(({ id }) => `${id}.json`).sort()], pass);
+      }
+      assert.deepEqual(w.sent.map((tx) => openForIn(tx.input)?.answer), good.map(({ text }) => text));
+      w.ms = Number(START) * 1000;
+      makeFinal(w);
+      assert.deepEqual(states((await w.send(held)).result), lines.slice(0, held.length), 'after the start of its game');
+      assert.deepEqual([w.names('open'), w.names('ended').length], [[], good.length]);
+    }));
+
+  describe('an entry with a signed transaction whose text holds what is the password now', () => {
+    const LATER_PASSWORD = 'a-later-made-up-password';
+    const setPassword = async (w: SendWorld, password: string): Promise<void> => {
+      await w.e.keystores.write(BETTOR_LABEL, keystoreText(BETTOR_KEY, password));
+      await writeFile(w.passwordFile, password);
+    };
+    const goesOn: Array<{ name: string; then: (w: SendWorld, pick: Written) => Promise<void>; isGone?: true }> = [
+      { name: 'both go on when its transaction is in a block', then: async (w) => [w.sent[0], ...Array<undefined>(PAST_FINAL)].forEach((tx) => w.step(tx)) },
+      { name: 'both go on when the password is another one again', then: (w) => setPassword(w, PASSWORD) },
+      { name: 'that one takes its place when its files are taken away', then: (w, { id, file }) => Promise.all([rm(file), rm(w.pathOf('open', id))]).then(() => undefined), isGone: true },
+    ];
+    for (const { name, then, isGone = false } of goesOn) {
+      it(`is not sent again and has nothing new signed or saved, the one behind it waits, a line says what frees it, and ${name}`, () =>
+        withSender(async (w) => {
+          const [pick, next] = [await w.entry('pick', { ...addEarlierGame(w), note: LATER_PASSWORD }), await w.entry('next')];
+          await w.send([pick], STOPPED);
+          w.e.chain.sends.length = 0;
+          await setPassword(w, LATER_PASSWORD);
+          await w.sign(pick, {}, LATER_START);
+          const before = w.kept('open', pick.id);
+          const r = await w.send([pick, next]);
+          assert.deepEqual([r.code, states(r.result)], [SEND_ENTRIES_EXIT.done, [['pick', 'sent', 'ENTRY_HOLDS_SECRET'], ['next', 'waiting', 'BEHIND']]], r.stderr);
+          assert.deepEqual([w.sent.length, w.kept('open', pick.id)], [1, before]);
+          assert.ok(r.stderr.includes(`${W.SEND_ENTRIES.holdsPlace(pick.name, `open/${pick.id}.json`, [next.name])}\n`), r.stderr);
+
+          await then(w, pick);
+          const later = await w.send([]);
+          assert.deepEqual([states(later.result).sort(), signedIn(w)], [[['next', recorded, null], ...(isGone ? [] : [['pick', recorded, null]])], 2], later.stderr);
+          assert.equal(w.sent.at(-1)?.nonce, isGone ? 0n : 1n);
+        }));
+    }
+
+    it('is told as one that holds a secret also when its signature has expired, so that it is not signed again', () =>
+      withSender(async (w) => {
+        const pick = await w.entry('pick', { note: LATER_PASSWORD });
+        await sentThenAt(w, pick, START);
+        await setPassword(w, LATER_PASSWORD);
+        assert.deepEqual(states((await w.send([pick])).result), [['pick', 'sent', 'ENTRY_HOLDS_SECRET']]);
+        await setPassword(w, PASSWORD);
+        assert.deepEqual(states((await w.send([pick], STOPPED)).result), [['pick', 'waiting', 'ATTEMPT_OVER']]);
+      }));
+  });
+});
+
+describe('what may not be written out', () => {
+  const [ANOTHER_PASSWORD, WITHHELD_LINE] = ['another-made-up-password', `${W.SEND_ENTRIES.withheld}\n`];
+
+  const labels: Array<{ name: string; keystore: string | null; refusal: string; line: (label: string) => string }> = [
+    { name: 'names no keystore', keystore: null, refusal: 'KEYSTORE', line: W.U5 },
+    { name: 'names a file that is no keystore', keystore: '{}', refusal: 'KEYSTORE', line: W.U6 },
+    { name: 'names a keystore of another password', keystore: keystoreText(BETTOR_KEY, ANOTHER_PASSWORD), refusal: 'WRONG_PASSWORD', line: (label) => W.TAKE.wrongPassword(SEND_SETTINGS.password, label) },
+  ];
+  for (const { name, keystore, refusal, line } of labels) {
+    it(`gives a fixed line in place of the one with the label where the label holds the password and ${name}, and that one for any other label`, () =>
+      withSender(async (w) => {
+        const pick = await w.entry('pick');
+        for (const label of [PASSWORD, `my-${PASSWORD}-1`, 'a-label']) {
+          if (keystore !== null) await w.e.keystores.write(label, keystore);
+          const r = await w.send([pick], { label });
+          assert.deepEqual([r.code, r.result.refusal, states(r.result)], [SEND_ENTRIES_EXIT.refused, refusal, [['pick', 'waiting', refusal]]]);
+          assert.ok(r.stderr.startsWith(label === 'a-label' ? `${line(label)}\n` : WITHHELD_LINE), r.stderr);
+        }
+        assert.deepEqual(states((await w.send([pick])).result), [['pick', recorded, null]]);
+      }));
+  }
+
+  it('gives the result with no name and no value in it where it would hold the password, and the whole one when the password is another', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      await w.e.keystores.write(BETTOR_LABEL, keystoreText(BETTOR_KEY, SENDER.address));
+      await writeFile(w.passwordFile, SENDER.address);
+      const r = await w.send([pick], { names: ['entry 1'] });
+      assert.deepEqual([r.code, r.result], [SEND_ENTRIES_EXIT.stopped, { state: 'stopped', refusal: 'RESULT_HOLDS_SECRET', sender: null, complete: false, entries: [unread('entry 1', 'RESULT_HOLDS_SECRET', 'not known')] }]);
+      assert.deepEqual(found(JSON.stringify(r), shapes(SENDER.address)), []);
+
+      await w.e.keystores.write(BETTOR_LABEL, keystoreText(BETTOR_KEY, PASSWORD));
+      await writeFile(w.passwordFile, PASSWORD);
+      const whole = await w.send([pick, await w.entry('next', { note: 'next' })]);
+      assert.deepEqual([whole.result.sender, states(whole.result), w.sent.length], [SENDER.address, [['pick', recorded, null], ['next', recorded, null]], 2]);
     }));
 });
 
@@ -874,20 +1012,50 @@ describe('a pass that is refused', () => {
       assert.deepEqual([r.status, JSON.parse(r.stdout), w.e.chain.requests.length], [SEND_ENTRIES_EXIT.refused, sendEntriesRefused('NO_RECORDER', [unread(pick.name, 'NO_RECORDER', 'not known')]), 0], r.stderr);
     }));
 
-  it('stops with each line where the wallet does not open, and goes on when it does', () =>
+  /** The options with which the wallet does not open, by the refusal of each. */
+  const noWallet = async (w: SendWorld): Promise<Array<[string, SendOptions]>> => {
+    const other = join(w.root, 'another-password');
+    await writeFile(other, 'not the password\n', { mode: 0o600 });
+    return [
+      ['WRONG_PASSWORD', { settings: { [SEND_SETTINGS.password]: other } }],
+      ['PASSWORD_FILE', { settings: { [SEND_SETTINGS.password]: join(w.root, 'not-there') } }],
+      ['KEYSTORE', { label: NO_LABEL }],
+    ];
+  };
+
+  it('keeps nothing and asks the node nothing where the wallet does not open for a new entry, which has its line and goes out when it is given again', () =>
     withSender(async (w) => {
       const pick = await w.entry('pick');
-      const other = join(w.root, 'another-password');
-      await writeFile(other, 'not the password\n', { mode: 0o600 });
-      for (const [refusal, options] of [
-        ['WRONG_PASSWORD', { settings: { [SEND_SETTINGS.password]: other } }],
-        ['PASSWORD_FILE', { settings: { [SEND_SETTINGS.password]: join(w.root, 'not-there') } }],
-        ['KEYSTORE', { label: 'not-there' }],
-      ] as const) {
+      for (const [refusal, options] of await noWallet(w)) {
         const r = await w.send([pick], options);
-        assert.deepEqual([r.code, r.result.refusal, states(r.result), w.sent.length], [SEND_ENTRIES_EXIT.stopped, refusal, [['pick', 'waiting', refusal]], 0]);
+        assert.deepEqual([r.code, r.result.refusal, r.result.complete, states(r.result)], [SEND_ENTRIES_EXIT.refused, refusal, true, [['pick', 'waiting', refusal]]]);
+        assert.deepEqual([w.names('open'), w.e.chain.requests.length], [[], 0]);
       }
+      assert.deepEqual(states((await w.send([])).result), [], 'a later pass does not know of it');
       assert.deepEqual(states((await w.send([pick])).result), [['pick', recorded, null]]);
+    }));
+
+  it('stops with a line where the wallet does not open for an entry that an earlier pass left, and goes on with it when it does', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      await w.send([pick], STOPPED);
+      for (const [refusal, options] of await noWallet(w)) {
+        const r = await w.send([pick], options);
+        assert.deepEqual([r.code, r.result.refusal, states(r.result), w.sent.length], [SEND_ENTRIES_EXIT.stopped, refusal, [['pick', 'sent', refusal]], 1]);
+      }
+      assert.deepEqual(states((await w.send([])).result), [['pick', recorded, null]]);
+    }));
+
+  it('opens the wallet for a new file to keep and for something to send, and for nothing else', () =>
+    withSender(async (w) => {
+      const [pick, unsigned] = [await w.entry('pick'), await w.write('unsigned', { side: 'away' })];
+      await w.send([pick, unsigned]);
+      const r = await w.send([pick, unsigned], { label: NO_LABEL });
+      assert.deepEqual([r.code, r.result.sender, states(r.result)], [SEND_ENTRIES_EXIT.done, null, [['pick', recorded, null], ['unsigned', 'waiting', 'NOT_SIGNED']]], r.stderr);
+      await w.sign(unsigned);
+      const signed = await w.send([unsigned], { label: NO_LABEL });
+      assert.deepEqual([signed.code, states(signed.result)], [SEND_ENTRIES_EXIT.refused, [['unsigned', 'waiting', 'KEYSTORE']]]);
+      assert.deepEqual(states((await w.send([unsigned])).result), [['unsigned', recorded, null]]);
     }));
 
   it('stops with each line where the node falls silent, and goes on when it answers', () =>

@@ -1,6 +1,7 @@
 import type { Address, Hex } from 'viem';
 import type { FormatName } from './entry.js';
 import type { BlockNamed } from './pick.js';
+import { SEND_ENTRIES } from './words.js';
 
 /** The arguments of `send-entries`: the sender's label, and each entry's file with its signature beside it. */
 export interface SendEntriesArgs {
@@ -49,6 +50,12 @@ export interface SendEntriesResult {
 /** An entry of which nothing is known but its name. */
 export function unread(entry: string, reason: string | null, state: EntryState = 'waiting'): EntryLine {
   return { entry, state, reason, author: null, game: null, format: null, commitment: null, transactions: [], block: null };
+}
+
+/** The result of a `send-entries` that can name nothing: each file that it was given has a line, by its place. */
+export function sendEntriesUnnamed(refusal: string, files: number): SendEntriesResult {
+  const entries = Array.from({ length: files }, (_, at) => unread(SEND_ENTRIES.place(at + 1), refusal, 'not known'));
+  return { state: 'stopped', refusal, sender: null, complete: false, entries };
 }
 
 /** The result of a `send-entries` that ended before it read its own folder, with nothing sent for the entries of its arguments. */
