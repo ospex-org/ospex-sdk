@@ -6,8 +6,24 @@ import { CHAIN_ID } from './set.js';
 /** The recorder's address on Polygon: null until it is deployed, and until then no command signs, sends or reads an entry. */
 export const RECORDER: Address | null = null;
 
-/** The recorder's calls that this package makes. */
-export const RECORDER_ABI = parseAbi(['function games() view returns (address)']);
+/** The recorder's calls that this package makes, and the refusals of the one that is sent. */
+export const RECORDER_ABI = parseAbi([
+  'function games() view returns (address)',
+  'function getRecord(address author, uint256 gameId, bytes32 format, bytes32 commitment) view returns (uint64 start, uint8 state)',
+  'function openFor(address author, uint256 gameId, bytes32 format, string answer, uint256 expiry, bytes signature) returns (bytes32 commitment)',
+  'error ZeroFormat()',
+  'error EmptyAnswer()',
+  'error AnswerTooLarge(uint256 length)',
+  'error SignatureExpired(uint256 expiry)',
+  'error NotSignedByAuthor(address author)',
+  'error AlreadyRecorded(bytes32 entryKey)',
+  'error GameReadFailed(uint256 gameId, uint8 read)',
+  'error GameNotVerified(uint256 gameId, uint256 status)',
+  'error TooLate(uint256 gameId, uint64 start)',
+]);
+
+/** The state that `getRecord` gives for an open entry. */
+export const OPEN_STATE = 1;
 
 /** The most bytes that the recorder takes as one answer. */
 export const MAX_ANSWER_BYTES = 4096;

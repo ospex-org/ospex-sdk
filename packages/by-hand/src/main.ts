@@ -9,6 +9,7 @@ import { NodeSilent, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type RunState } from './context.js';
 import { Courier, CourierSilent, CourierUnreadable } from './courier.js';
 import { SIGN_ENTRY_EXIT, signEntryLine, signEntryRefused, type SignEntryArgs } from './entry-result.js';
+import { SEND_ENTRIES_EXIT, sendEntriesLine, sendEntriesUnnamed, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
 import { readKeystore, unlock, unlockFromFile, keystoresFolder, LABEL, PASSWORD_FLAG, type Unlocked } from './keystore.js';
 import { openChain, sameSet } from './open.js';
 import type { PayoutArgs, PayoutForm } from './payout.js';
@@ -47,7 +48,8 @@ export type Args =
   | PayoutArgs
   | TakeArgs
   | TakeInitArgs
-  | SignEntryArgs;
+  | SignEntryArgs
+  | SendEntriesArgs;
 
 const FLAGS: Record<string, readonly string[]> = {
   setup: ['keystores', PASSWORD_FLAG],
@@ -61,13 +63,14 @@ const FLAGS: Record<string, readonly string[]> = {
   approve: ['keystores', PASSWORD_FLAG],
   take: ['game', 'market', 'side', 'line-ticks', 'stake', 'decision', 'keystores'],
   'sign-entry': ['keystores'],
+  'send-entries': ['keystores'],
 };
 /** The flags of `take --init`, in place of take's own: none of a pick's. */
 const TAKE_INIT_FLAGS: readonly string[] = ['init', 'keystores'];
-const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1, approve: 2, take: 1, 'sign-entry': 2 };
+const POSITIONALS: Record<string, number> = { setup: 1, quote: 1, bet: 1, record: 1, stop: 2, settle: 1, claim: 1, payout: 1, approve: 2, take: 1, 'sign-entry': 2, 'send-entries': Infinity };
 /**
  * The commands line each command's own argument refusals print: A8 names the first five commands, A10 also names settle, claim and approve;
- * payout's refusals print A10 and then PAYOUT_USAGE; take's print TAKE_USAGE, and TAKE_INIT_USAGE with --init; sign-entry's print SIGN_ENTRY_USAGE.
+ * payout's refusals print A10 and then PAYOUT_USAGE; take's print TAKE_USAGE, and TAKE_INIT_USAGE with --init; sign-entry's print SIGN_ENTRY_USAGE, and send-entries' SEND_ENTRIES_USAGE.
  */
 const COMMANDS_LINE: Record<string, string> = {
   setup: W.A8,
@@ -81,6 +84,7 @@ const COMMANDS_LINE: Record<string, string> = {
   approve: W.A10,
   take: W.TAKE_USAGE,
   'sign-entry': W.SIGN_ENTRY_USAGE,
+  'send-entries': W.SEND_ENTRIES_USAGE,
 };
 const BOOLEAN = new Set(['follow', 'show', 'init']);
 /** A debt's id as `payout --clear` takes it, or the word halted. */
@@ -179,6 +183,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     const file = positionals[1];
     return file === undefined ? { ok: false, line: usage } : { ok: true, args: { command, label, file, keystores } };
   }
+  if (command === 'send-entries') return { ok: true, args: { command, label, files: positionals.slice(1), keystores } };
 
   const passwordFile = text(PASSWORD_FLAG);
   if (passwordFile !== undefined && !isAbsolute(passwordFile)) return { ok: false, line: W.PAYOUT_SCREEN.path(`--${PASSWORD_FLAG}`) };
@@ -349,6 +354,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
       const { refuseSignEntry } = await import('./sign-entry.js');
       return refuseSignEntry(ctx, parsed.line);
     }
+    if (argv[0] === 'send-entries') {
+      const { refuseSendEntries } = await import('./send-entries.js');
+      return refuseSendEntries(ctx, parsed.line);
+    }
     say(ctx, parsed.line);
     if (argv[0] === 'payout' && parsed.line === W.A10) say(ctx, W.PAYOUT_USAGE);
     return 1;
@@ -403,6 +412,10 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
       case 'sign-entry': {
         const { signEntry } = await import('./sign-entry.js');
         return await signEntry(ctx, args);
+      }
+      case 'send-entries': {
+        const { sendEntries } = await import('./send-entries.js');
+        return await sendEntries(ctx, args);
       }
     }
   } catch (err) {
@@ -473,11 +486,18 @@ export function processContext(signal: AbortSignal): Context {
   };
 }
 
+/** The result of a `send-entries` that an uncaught error ends. */
+function uncaughtSend(argv: readonly string[]): SendEntriesResult {
+  const parsed = parseArgs(argv);
+  return sendEntriesUnnamed(UNEXPECTED, parsed.ok && parsed.args.command === 'send-entries' ? parsed.args.files.length : 0);
+}
+
 /** The result's line and the exit code of a command with nobody there that an uncaught error ends; null for any other command. */
 function uncaughtResult(argv: readonly string[]): { line: string; code: number } | null {
   if (asksInit(argv)) return { line: resultLine(initRefused(UNEXPECTED)), code: TAKE_INIT_EXIT.refused };
   if (argv[0] === 'take') return { line: resultLine(bareResult('not known', UNEXPECTED)), code: TAKE_EXIT['not known'] };
   if (argv[0] === 'sign-entry') return { line: signEntryLine(signEntryRefused(UNEXPECTED)), code: SIGN_ENTRY_EXIT.refused };
+  if (argv[0] === 'send-entries') return { line: sendEntriesLine(uncaughtSend(argv)), code: SEND_ENTRIES_EXIT.stopped };
   return null;
 }
 

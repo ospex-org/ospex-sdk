@@ -111,23 +111,31 @@ const ceilDiv = (a: bigint, b: bigint): bigint => (a + b - 1n) / b;
 /** The gas limit: the node's estimate plus a quarter, rounded up. */
 const GAS_MARGIN = { times: 125n, per: 100n } as const;
 
-/**
- * The fee, from the latest block's base fee twice over plus the node's tip; the gas limit, the estimate plus a
- * quarter; the most it can cost; the balance; then `beforeNonce` with the balance and that most; then the pending
- * nonce. `beforeNonce` may throw to stop before the nonce is read.
- */
-export async function prepare(node: Node, from: Address, call: Call, beforeNonce: (balance: bigint, most: bigint) => void): Promise<Prepared> {
-  const { to, data } = call;
+/** A transaction's two fee fields. */
+export type Fee = Pick<Fixed, 'maxFeePerGas' | 'maxPriorityFeePerGas'>;
+
+/** The fee now: the latest block's base fee twice over plus the node's tip, and that tip. */
+export async function feeNow(node: Node): Promise<Fee> {
   const latest = await node.block('latest');
   if (latest.baseFeePerGas === null) throw new Unexpected('baseFeePerGas');
   const tip = await node.maxPriorityFee();
-  const maxFeePerGas = 2n * latest.baseFeePerGas + tip;
+  return { maxFeePerGas: 2n * latest.baseFeePerGas + tip, maxPriorityFeePerGas: tip };
+}
+
+/**
+ * The fee, by feeNow; the gas limit, the estimate plus a quarter; the most it can cost; the balance; then
+ * `beforeNonce` with the balance and that most; then the pending nonce. `beforeNonce` may throw to stop before the
+ * nonce is read.
+ */
+export async function prepare(node: Node, from: Address, call: Call, beforeNonce: (balance: bigint, most: bigint) => void): Promise<Prepared> {
+  const { to, data } = call;
+  const { maxFeePerGas, maxPriorityFeePerGas } = await feeNow(node);
   const gas = ceilDiv((await node.estimateGas(from, to, data)) * GAS_MARGIN.times, GAS_MARGIN.per);
   const most = gas * maxFeePerGas;
   const balance = await node.balance(from, 'latest');
   beforeNonce(balance, most);
   const nonce = Number(await node.pendingNonce(from));
-  return { fixed: { from, to, data, nonce, gas, maxFeePerGas, maxPriorityFeePerGas: tip }, most, balance };
+  return { fixed: { from, to, data, nonce, gas, maxFeePerGas, maxPriorityFeePerGas }, most, balance };
 }
 
 /** The signature, the seam after it, and the check of the signed bytes against the prepared values: null when they differ. */
@@ -159,7 +167,7 @@ export async function sendOnce(ctx: Context, node: Node, signed: Signed): Promis
 }
 
 /** The wait between two looks at a transaction, in milliseconds. */
-const LOOK_EVERY = 2000;
+export const LOOK_EVERY = 2000;
 
 /**
  * Waits for the transaction in a final block: the transaction bound to the one sent, its receipt bound to its hash,

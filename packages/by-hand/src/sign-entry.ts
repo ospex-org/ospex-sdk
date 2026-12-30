@@ -1,13 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import type { TypedDataSigner } from '@ospex/rules';
 import { getAddress, type Address } from 'viem';
-import { isRevert, NodeSilent, type Block, type Node } from './chain.js';
-import { checkInterrupt, Halt, Interrupted, type Context } from './context.js';
+import { isRevert, type Block, type Node } from './chain.js';
+import { checkInterrupt, type Context } from './context.js';
 import { readableTexts, readEntry, type Entry, type EntryFault } from './entry.js';
+import { Refused, refusalOf } from './entry-refusal.js';
 import { SIGN_ENTRY_EXIT, signEntryLine, signEntryRefused, type SignEntryArgs, type SignEntryResult } from './entry-result.js';
 import { ownPassword, readPaths } from './headless.js';
 import { openPolygon } from './open.js';
-import { UNEXPECTED } from './pick.js';
 import { isSignedByAuthor, MAX_ANSWER_BYTES, openCommitment, RECORDER, RECORDER_ABI, signOpen } from './recorder.js';
 import { Protected, say } from './render.js';
 import { GAMES_ABI } from './set.js';
@@ -18,14 +18,6 @@ import * as W from './words.js';
 /** The setting that names the password file of the keystore that an entry is signed with. */
 export const ENTRY_PASSWORD_SETTING = 'OSPEX_ENTRY_PASSWORD_FILE';
 const S = W.SIGN_ENTRY;
-
-/** An ending with nothing signed: the refusal's name, and the line that says it, or null where that is already said. */
-class Refused {
-  constructor(
-    readonly name: string,
-    readonly line: string | null,
-  ) {}
-}
 
 const FAULT_LINES: Record<EntryFault, string> = { ENTRY_SIZE: S.size(MAX_ANSWER_BYTES), ENTRY_TEXT: S.text, ENTRY_FORM: S.form, UNKNOWN_FORMAT: S.format };
 
@@ -49,15 +41,6 @@ export async function signEntry(outer: Context, args: SignEntryArgs): Promise<nu
   }
   outer.stdout.write(signEntryLine(result));
   return SIGN_ENTRY_EXIT[result.state];
-}
-
-/** An error's name and its line: no error's own text is ever printed. */
-function refusalOf(err: unknown): Refused {
-  if (err instanceof Refused) return err;
-  if (err instanceof Halt) return new Refused(err.refusal ?? UNEXPECTED, null);
-  if (err instanceof Interrupted) return new Refused('INTERRUPTED', W.TAKE.interrupted);
-  if (err instanceof NodeSilent) return new Refused('NODE_SILENT', W.X3(err.method));
-  return new Refused(UNEXPECTED, W.E1);
 }
 
 async function sign(ctx: Context, args: SignEntryArgs): Promise<SignEntryResult> {
