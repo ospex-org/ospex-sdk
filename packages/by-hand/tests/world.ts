@@ -88,13 +88,13 @@ class Sink implements Output {
     private readonly name: 'stdout' | 'stderr',
     private readonly events: ScreenEvent[],
     tty: boolean,
-    private readonly onWrite?: (text: string) => void,
+    private readonly onWrite?: WorldOptions['onStdout'],
   ) {
     this.isTTY = tty;
   }
-  write(text: string): boolean {
+  write(text: string, done?: (err?: Error | null) => void): boolean {
     this.events.push({ stream: this.name, text });
-    this.onWrite?.(text);
+    void Promise.resolve(this.onWrite?.(text)).then(() => done?.(), (err: Error) => done?.(err));
     return true;
   }
 }
@@ -116,8 +116,8 @@ export interface WorldOptions {
   timeoutMs?: number;
   /** Called on every trace event, as it happens: a test moves its fakes here. */
   onTrace?: (event: string) => void;
-  /** Called on every write to stdout, after it is kept: a test stops the run here. */
-  onStdout?: (text: string) => void;
+  /** Called on every write to stdout, after it is kept: a test stops the run here. The text is out once this ends, and fails on its way out where this rejects. */
+  onStdout?: (text: string) => void | Promise<void>;
   /** The home folder; by default one that does not exist. */
   home?: string;
 }

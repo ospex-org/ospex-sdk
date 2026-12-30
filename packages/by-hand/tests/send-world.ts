@@ -1,19 +1,22 @@
 import { refused } from './guard.js';
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync, readdirSync, readFileSync, writeSync } from 'node:fs';
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from 'node:fs/promises';
+import { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { keccak256, stringToBytes, type Hex } from 'viem';
 import type { Locker, Seams } from '../src/context.js';
 import { run } from '../src/main.js';
-import { sendEntriesRefused, unread, type EntryLine, type SendEntriesResult } from '../src/send-result.js';
+import { SEND_ENTRIES_EXIT, sendEntriesRefused, unread, type EntryLine, type SendEntriesResult } from '../src/send-result.js';
 import { SEND_SETTINGS } from '../src/send-entries.js';
+import { SEND_ENTRIES } from '../src/words.js';
 import { entryText } from './entry-world.js';
 import { BETTOR, BETTOR_LABEL, example, GAME, PASSWORD, START, type Example } from './example.js';
 import type { SentTransaction } from './fake-chain.js';
 import { AUTHOR, AUTHOR_KEY, commitmentOf, FakeRecorder, nextNonce, openForIn, RECORD_STATE, RECORDER, signerOf } from './fake-recorder.js';
 import { formatId, type FormatName } from '../src/entry.js';
+import { withRoom } from './file-door.js';
 import { BETTOR_KEY } from './keys.js';
 import { memoryLocker } from './payout-world.js';
 import { leaks } from './scanner.js';
@@ -24,6 +27,16 @@ import { world, type World } from './world.js';
 export const SENDER = BETTOR;
 /** How many blocks the final one is behind the latest. */
 export const FINAL_LAG = 3n;
+/** What stops a run whose line nobody gets. */
+const CUT_OFF = 'the run was stopped as its line went out';
+/** A pipe whose reader is gone: a write fails, and the pipe says so by an event too, as Node's own does. */
+class Gone extends Socket {
+  override _write(_text: unknown, _encoding: unknown, done: (err: Error) => void): void {
+    done(new Error(CUT_OFF));
+  }
+}
+/** How many bytes a file takes of the result's line with each write, which is less than any such line has. */
+export const PART = 100;
 /** The settings that let an entry cost 0.05 POL, more than ten times what one send can cost on the fake chain. */
 const WIDE_CAP = '0.05';
 
@@ -64,6 +77,8 @@ export interface SendOptions {
   onSleep?: (w: World) => void;
   /** Called on each step that the run traces, before it is made. */
   onTrace?: (event: string, w: World) => void;
+  /** Called as the result's line goes out, which is out once this ends. */
+  onLine?: () => void | Promise<void>;
 }
 
 export interface SendRun {
@@ -177,10 +192,9 @@ export class SendWorld {
     for (const tx of mined) if (tx !== undefined) this.recorder.mine(tx, block);
   }
 
-  /** One pass over these entries, held to what every pass keeps to. */
-  async send(entries: readonly (Written | string)[], options: SendOptions = {}): Promise<SendRun> {
-    const { seams, settings, label = BETTOR_LABEL, lock = memoryLocker(this.locks) } = options;
-    const files = entries.map((of) => (typeof of === 'string' ? of : of.file));
+  /** What one pass runs in: its clock goes on from where the one before left it. */
+  private worldOf(options: SendOptions): World {
+    const { seams, settings } = options;
     const w: World = world({
       env: {
         POLYGON_RPC_URL: this.e.env.POLYGON_RPC_URL,
@@ -199,10 +213,52 @@ export class SendWorld {
         else options.onSleep(w);
       },
       onTrace: (event) => options.onTrace?.(event, w),
+      onStdout: () => options.onLine?.(),
     });
+    return w;
+  }
+
+  private argv(files: readonly string[], label: string): string[] {
+    return ['send-entries', label, ...files, '--keystores', this.e.keystores.path];
+  }
+
+  /** One pass over these entries whose line fails on its way out: nobody has that line, and nothing that would come after it is done. */
+  async cutOff(entries: readonly Written[]): Promise<void> {
+    const w = this.worldOf({});
+    assert.equal(await run(this.argv(entries.map(({ file }) => file), BETTOR_LABEL), { ...w.ctx, stdout: new Gone(), lock: memoryLocker(this.locks) }), SEND_ENTRIES_EXIT.stopped, 'the pass ends with its line');
+    assert.ok(w.stderr().endsWith(`${SEND_ENTRIES.notOut}\n`), w.stderr());
+    this.ms = w.clock.ms;
+  }
+
+  /**
+   * One pass over these entries whose stdout is a file that takes a line in parts and has room for this many bytes: its
+   * exit code, what the file then has, and stderr. The stream to it is as Node's own is: it asks once and names no error.
+   */
+  async intoFile(entries: readonly Written[], room = Infinity, isSilent = false): Promise<{ code: number; text: string; stderr: string }> {
+    const w = this.worldOf({});
+    const path = join(this.root, 'stdout');
+    const file = await open(path, 'w');
+    const write = (text: string, done?: () => void): void => {
+      writeSync(file.fd, Buffer.from(text));
+      done?.();
+    };
+    try {
+      const code = await withRoom(file.fd, { most: PART, room, isSilent }, () => run(this.argv(entries.map((of) => of.file), BETTOR_LABEL), { ...w.ctx, stdout: { fd: file.fd, write }, lock: memoryLocker(this.locks) }));
+      this.ms = w.clock.ms;
+      return { code, text: await readFile(path, 'utf8'), stderr: w.stderr() };
+    } finally {
+      await file.close();
+    }
+  }
+
+  /** One pass over these entries, held to what every pass keeps to. */
+  async send(entries: readonly (Written | string)[], options: SendOptions = {}): Promise<SendRun> {
+    const { label = BETTOR_LABEL, lock = memoryLocker(this.locks) } = options;
+    const files = entries.map((of) => (typeof of === 'string' ? of : of.file));
+    const w = this.worldOf(options);
     const before = this.sent.length;
     const watch = { typedData: () => assert.fail('no typed data is signed') };
-    const code = await watchingSigner(watch, () => run(['send-entries', label, ...files, '--keystores', this.e.keystores.path], { ...w.ctx, lock }));
+    const code = await watchingSigner(watch, () => run(this.argv(files, label), { ...w.ctx, lock }));
     this.ms = w.clock.ms;
     const [stdout, stderr] = [w.stdout(), w.stderr()];
     assert.match(stdout, /^\{[^\n]*\}\n$/, 'stdout is one line of JSON');

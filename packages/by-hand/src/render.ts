@@ -4,14 +4,56 @@
 // shown: X10 says, once a command, that some was held back.
 
 import { createHmac, randomBytes } from 'node:crypto';
+import { writeSync } from 'node:fs';
+import { Socket } from 'node:net';
 import type { Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import type { Context, RunState } from './context.js';
+import type { Context, Output, RunState } from './context.js';
 import { X10 } from './words.js';
 
 /** One line to stdout. */
 export function say(ctx: Context, line: string): void {
   ctx.stdout.write(`${line}\n`);
+}
+
+/**
+ * Writes a text and tells whether all of it is out. A write to a pipe or a terminal can come back before that: it is
+ * waited for. A stream to a file can take a part of the text and name no error: a file is written to by its descriptor.
+ */
+export async function writeOut(out: Output, text: string): Promise<boolean> {
+  try {
+    if (out instanceof Socket) await writeToSocket(out, text);
+    else if (out.fd === undefined) await written(out, text);
+    else writeAll(out.fd, text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Writes a text and waits until the stream says that it is out. It throws where the stream says that it failed. */
+function written(out: Output, text: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    out.write(text, (err) => (err ? reject(err) : resolve()));
+  });
+}
+
+/** The same for a pipe or a terminal. One that fails says so by an event too, which ends the process where nothing hears it. */
+async function writeToSocket(out: Output & Socket, text: string): Promise<void> {
+  const heard = (): void => undefined;
+  out.once('error', heard);
+  await written(out, text);
+  out.off('error', heard);
+}
+
+/** Writes a text to an open file, part by part until all of it is there. It throws where the file takes no more. */
+function writeAll(fd: number, text: string): void {
+  let rest = Buffer.from(text);
+  while (rest.length > 0) {
+    const taken = writeSync(fd, rest);
+    if (taken === 0) throw new Error('the file takes no more');
+    rest = rest.subarray(taken);
+  }
 }
 
 /** X10, once per command, when an answer carried prose the tool does not display. */

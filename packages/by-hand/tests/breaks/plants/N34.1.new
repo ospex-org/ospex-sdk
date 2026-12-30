@@ -1,0 +1,2 @@
+      await saveEnded(folder, sending);
+      await leaveOpen(folder, sending);

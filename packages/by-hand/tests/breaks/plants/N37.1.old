@@ -1,0 +1,1 @@
+  if (work.some(({ sending: { signed, sent } })

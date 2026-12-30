@@ -1,0 +1,1 @@
+    else if (item.isSaid && !isOpen(item)) item.reason = END_NOT_SHOWN;

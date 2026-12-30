@@ -15,9 +15,9 @@ import { parsePol } from './payout.js';
 import { HASH } from './payout-state.js';
 import type { BlockNamed } from './pick.js';
 import { openCommitment, RECORD_STATES, RECORDER, RECORDER_ABI } from './recorder.js';
-import { checkText, pol, Protected, say } from './render.js';
+import { checkText, pol, Protected, say, writeOut } from './render.js';
 import { SEND_ENTRIES_EXIT, sendEntriesLine, sendEntriesRefused, sendEntriesUnnamed, unread, type EntryLine, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
-import { endedSending, endSending, ENTRY_NAME, entryId, isUnread, makeSendFolders, openFile, openSendings, saveSending, SEND_LOCK, type Sending, type Unread } from './send-state.js';
+import { endedSending, ENTRY_NAME, entryId, isUnread, leaveOpen, makeSendFolders, openFile, openSendings, reopenSending, saveEnded, saveSending, SEND_LOCK, type Sending, type Unread } from './send-state.js';
 import { GAMES_ABI } from './set.js';
 import { NODE_SETTING, readSetting } from './settings.js';
 import { atFinal, coversMost, feeNow, LOOK_EVERY, prepare, sendOnce, signChecked, type Call, type Fixed } from './transaction.js';
@@ -47,6 +47,8 @@ const NONCE_NOT_FINAL = 'NONCE_NOT_FINAL';
 const KEPT_FILE = 'KEPT_FILE';
 /** Why an entry is not further when every signature that it was sent with has expired at a final block without a record. */
 const ATTEMPT_OVER = 'ATTEMPT_OVER';
+/** Why an entry whose end an earlier pass wrote out has none in this one: the final block that the node gives does not show it. */
+const END_NOT_SHOWN = 'END_NOT_SHOWN';
 /** Why an entry has nothing to send: no signature of its author's was given for it. */
 const NOT_SIGNED = 'NOT_SIGNED';
 /** Why an entry is not kept, and nothing of it is signed or sent: its text holds a protected value. */
@@ -71,8 +73,10 @@ interface Item {
   unread: boolean;
   /** Whether its text, which the chain shows to everyone, holds a protected value: it is looked at once the wallet is open. */
   holdsSecret: boolean;
-  /** Whether that file is among the ones that an earlier pass proved. */
+  /** Whether an earlier pass proved it and wrote its end out: the pass has a file on it among the proved ones. */
   ended: boolean;
+  /** Whether it is here only for its end to be said again: that went out in one line so far, and this pass was not given the entry. Nothing is signed or sent for it. */
+  isSaid: boolean;
   /** What this pass was given of it that no file of its own has yet: the entry, or a signature that is good for longer. */
   unsaved: 'entry' | 'signature' | null;
   /** What this pass proved of it at a final block. */
@@ -96,6 +100,8 @@ class Report {
   complete = false;
   sender: Address | null = null;
   lock: HeldLock | null = null;
+  /** The pass's own folder, from when the lock in it is held. */
+  folder = '';
   /** What nothing that is written out, signed or sent may hold: the node's address, the wallet's password and its key, each from when it is known. */
   readonly secrets: Protected;
   /** The files that were given, in their order: each one's name, and its item or why it has none. */
@@ -104,6 +110,8 @@ class Report {
   readonly items = new Map<string, Item>();
   /** The files of open entries that cannot be used. */
   unread: readonly Unread[] = [];
+  /** The entries whose end is proved and that hold no nonce any more: each one's file moves on once its end is written out. */
+  readonly done: Item[] = [];
   /** The recorder and its games set, once the chain has named them: an entry's commitment is made with both. */
   set: { recorder: Address; games: Address } | null = null;
 
@@ -247,11 +255,29 @@ export async function sendEntries(outer: Context, args: SendEntriesArgs): Promis
   const whole = sendEntriesLine({ state, refusal, sender: report.sender, complete: report.complete, entries });
   const line = report.writable(whole, sendEntriesLine(sendEntriesUnnamed(RESULT_HOLDS_SECRET, args.files.length)));
   try {
-    outer.stdout.write(line);
+    const isOut = await writeOut(outer.stdout, line);
+    if (!isOut) say(ctx, S.notOut);
+    else if (line === whole) await moveOn(ctx, report);
+    else say(ctx, S.unsaid);
+    return SEND_ENTRIES_EXIT[isOut && line === whole ? state : 'stopped'];
   } finally {
     await report.lock?.release();
   }
-  return SEND_ENTRIES_EXIT[line === whole ? state : 'stopped'];
+}
+
+/**
+ * Moves the file of each entry whose end was just written out. After the first such line it is among the proved ones
+ * too, and after the second it leaves the open ones: a stop of this command, or of the one that reads its line, leaves
+ * a pass that says the end again. So does a disk that refuses the move.
+ */
+async function moveOn(ctx: Context, { folder, done }: Report): Promise<void> {
+  for (const { sending, ended } of done) {
+    try {
+      await (ended ? leaveOpen(folder, sending) : saveEnded(folder, sending));
+    } catch {
+      say(ctx, S.notMoved(sending.name, SEND_SETTINGS.state));
+    }
+  }
 }
 
 function readSettings(ctx: Context): Settings {
@@ -276,6 +302,7 @@ async function pass(ctx: Context, args: SendEntriesArgs, report: Report): Promis
   if (recorder === null) throw new Refused('NO_RECORDER', S.noRecorder);
   if (!(await exists(settings.folder))) throw new Refused('STATE_FOLDER', S.folder(SEND_SETTINGS.state));
   report.lock = await takeLock(ctx, settings.folder);
+  report.folder = settings.folder;
   await makeSendFolders(settings.folder);
   await gather(ctx, settings.folder, recorder, args.files, report);
   const opened = await keepNew(ctx, args, settings, report);
@@ -291,28 +318,33 @@ async function pass(ctx: Context, args: SendEntriesArgs, report: Report): Promis
   const all = [...report.items.values()];
   await prove(run, all);
   const work: Item[] = [];
-  for (const item of all) if (!item.unread && (isOpen(item) || !(await isSettled(node, item)))) work.push(item);
+  for (const item of all.filter((of) => !of.unread)) {
+    if (await isDone(node, item)) report.done.push(item);
+    else if (item.isSaid) item.reason = END_NOT_SHOWN;
+    else {
+      if (item.ended) await reopenSending(settings.folder, item.sending);
+      item.ended = false;
+      work.push(item);
+    }
+  }
   if (work.some(({ sending: { signed, sent } }) => signed !== null || sent.length > 0)) {
     await sendAll(run, opened ?? (await openSender(ctx, args, settings.passwordFile, report)), work);
     await proveSent(run, all.filter(isOpen));
   } else for (const item of work) item.reason = NOT_SIGNED;
-  for (const item of all.filter((of) => !of.unread)) {
-    const settled = !isOpen(item) && (await isSettled(node, item));
-    if (settled && !item.ended) await endSending(settings.folder, item.sending);
-    if (!settled && item.ended) await saveSending(settings.folder, item.sending);
-  }
+  for (const item of work) if (await isDone(node, item)) report.done.push(item);
 }
 
-/** Whether every nonce that an entry has used is taken at a final block: until then one of its transactions can still hold back the wallet's others. */
-async function isSettled(node: Node, { sending }: Item): Promise<boolean> {
-  for (const { fixed } of sending.sent) if (BigInt(fixed.nonce) >= (await node.nonce(fixed.from, 'finalized'))) return false;
+/** Whether an entry's end is proved and every nonce that it has used is taken at a final block: until then one of its transactions can still hold back the wallet's others. */
+async function isDone(node: Node, item: Item): Promise<boolean> {
+  if (isOpen(item)) return false;
+  for (const { fixed } of item.sending.sent) if (BigInt(fixed.nonce) >= (await node.nonce(fixed.from, 'finalized'))) return false;
   return true;
 }
 
 const isOpen = ({ ending }: Item): boolean => ending === null;
 
 /** Whether an entry can have a new transaction. */
-const canGo = (item: Item): boolean => isOpen(item) && !item.unread && !item.holdsSecret && !item.out;
+const canGo = (item: Item): boolean => isOpen(item) && !item.unread && !item.isSaid && !item.holdsSecret && !item.out;
 
 /** The lock of the wallet's folder: another pass that holds it is not waited for. */
 async function takeLock(ctx: Context, folder: string): Promise<HeldLock> {
@@ -332,7 +364,9 @@ async function gather(ctx: Context, folder: string, recorder: Address, files: re
   report.unread = kept.unread;
   for (const sending of kept.sendings) {
     const id = entryId(sending.entry);
-    report.items.set(id, { ...itemOf(sending), unread: report.isHeld(id) });
+    const ended = await endedSending(folder, id, recorder);
+    const isSaid = ended !== null && !isUnread(ended);
+    report.items.set(id, { ...itemOf(sending), unread: report.isHeld(id), ended: isSaid, isSaid });
   }
   report.complete = true;
   report.hideNames();
@@ -367,6 +401,7 @@ const itemOf = (sending: Sending): Item => ({
   unread: false,
   holdsSecret: false,
   ended: false,
+  isSaid: false,
   unsaved: null,
   ending: null,
   over: null,
@@ -388,6 +423,7 @@ async function givenItem(folder: string, recorder: Address, name: string, { entr
     item = { ...itemOf(ended === null || isUnread(ended) ? { name, entry, signed: null, sent: [] } : ended), unread, ended: ended !== null };
     if (ended === null && !unread) item.unsaved = 'entry';
   }
+  item.isSaid = false;
   if (signed !== null && signed.expiry > (item.sending.signed?.expiry ?? 0n)) {
     item.sending = { ...item.sending, signed };
     if (!item.unread && !item.ended) item.unsaved ??= 'signature';
@@ -642,7 +678,6 @@ async function signAndSave(run: Run, key: Unlocked, item: Item, fixed: Fixed, ca
   const next: Sending = { ...item.sending, sent: [...item.sending.sent, sent] };
   await saveSending(settings.folder, next);
   item.sending = next;
-  item.ended = false;
   item.out = true;
   run.nextNonce = Math.max(run.nextNonce, fixed.nonce + 1);
   return sent;
