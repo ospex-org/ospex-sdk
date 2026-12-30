@@ -255,13 +255,14 @@ export async function sendEntries(outer: Context, args: SendEntriesArgs): Promis
   const whole = sendEntriesLine({ state, refusal, sender: report.sender, complete: report.complete, entries });
   const line = report.writable(whole, sendEntriesLine(sendEntriesUnnamed(RESULT_HOLDS_SECRET, args.files.length)));
   try {
-    await writeOut(outer.stdout, line);
-    if (line === whole) await moveOn(ctx, report);
+    const isOut = await writeOut(outer.stdout, line);
+    if (!isOut) say(ctx, S.notOut);
+    else if (line === whole) await moveOn(ctx, report);
     else say(ctx, S.unsaid);
+    return SEND_ENTRIES_EXIT[isOut && line === whole ? state : 'stopped'];
   } finally {
     await report.lock?.release();
   }
-  return SEND_ENTRIES_EXIT[line === whole ? state : 'stopped'];
 }
 
 /**

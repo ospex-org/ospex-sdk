@@ -10,7 +10,7 @@ import { parseTransaction, serializeTransaction, type Hex } from 'viem';
 import { SIGN_ENTRY_EXIT } from '../src/entry-result.js';
 import { FINAL_WAIT } from '../src/headless.js';
 import { command, world } from './world.js';
-import { SEND_ENTRIES_EXIT, sendEntriesRefused, unread } from '../src/send-result.js';
+import { SEND_ENTRIES_EXIT, sendEntriesRefused, unread, type SendEntriesResult } from '../src/send-result.js';
 import { SEND_SETTINGS, STUCK_AFTER } from '../src/send-entries.js';
 import * as W from '../src/words.js';
 import { ENTRANT } from './entry-world.js';
@@ -21,7 +21,7 @@ import { accountIn, type SentTransaction } from './fake-chain.js';
 import { stepsOf, withNoRenameTo, writesOf } from './file-door.js';
 import { AUTHOR, AUTHOR_KEY, openForIn, RECORD_STATE, RECORDER } from './fake-recorder.js';
 import { keystoreText } from './keystore-maker.js';
-import { GAME, named, SENDER, START, states, withSender, type Kept, type SendOptions, type SendWorld, type Written } from './send-world.js';
+import { GAME, named, PART, SENDER, START, states, withSender, type Kept, type SendOptions, type SendWorld, type Written } from './send-world.js';
 
 /** The built command. */
 const MAIN = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -295,6 +295,30 @@ describe('the end of an entry', () => {
         assert.deepEqual([isIn(w, pick), w.locks.size], [was, 0]);
         assert.deepEqual([await saysAlone(w), isIn(w, pick), w.sent.length], [[['pick', recorded, null]], is, 1]);
       }));
+
+    it(`counts as said where its line goes to a file that takes it in parts, and the file has all of it: ${name}`, () =>
+      withSender(async (w) => {
+        const pick = await w.entry('pick');
+        await before(w, pick);
+        const { code, text, stderr } = await w.intoFile([pick]);
+        assert.match(text, /^\{[^\n]*\}\n$/);
+        assert.deepEqual([code, states(JSON.parse(text) as SendEntriesResult), isIn(w, pick)], [SEND_ENTRIES_EXIT.done, [['pick', recorded, null]], is], stderr);
+      }));
+
+    for (const { full, isSilent } of [
+      { full: 'fails when it is full', isSilent: false },
+      { full: 'then takes nothing', isSilent: true },
+    ]) {
+      it(`does not count as said where its line goes to a file that has room for a part of it and ${full}, and the next pass says it: ${name}`, () =>
+        withSender(async (w) => {
+          const pick = await w.entry('pick');
+          await before(w, pick);
+          const { code, text, stderr } = await w.intoFile([pick], PART, isSilent);
+          assert.deepEqual([code, text.length, isIn(w, pick), w.locks.size], [SEND_ENTRIES_EXIT.stopped, PART, was, 0]);
+          assert.ok(stderr.endsWith(`${W.SEND_ENTRIES.notOut}\n`), stderr);
+          assert.deepEqual([await saysAlone(w), isIn(w, pick), w.sent.length], [[['pick', recorded, null]], is, 1]);
+        }));
+    }
   }
 
   it('is said twice where the first proof of a pass is the first to find it, after a pass that had no final block by its deadline', () =>

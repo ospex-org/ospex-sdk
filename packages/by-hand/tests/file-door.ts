@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import files from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 
@@ -61,6 +62,30 @@ export async function cutShort<T>(path: string, length: number, body: () => Prom
     return handle;
   };
   return withDoors({ open }, body);
+}
+
+/**
+ * Runs a body in which each write to one open file takes at most `most` bytes of what it is given, as a disk may that
+ * runs full. Once `room` bytes are there a write fails, or, where the file is silent, takes nothing.
+ */
+export async function withRoom<T>(fd: number, { most, room, isSilent }: { most: number; room: number; isSilent: boolean }, body: () => Promise<T>): Promise<T> {
+  const inner = fs.writeSync;
+  let left = room;
+  const writeSync = (to: number, bytes: Uint8Array): number => {
+    if (to !== fd) return inner(to, bytes);
+    if (left === 0 && !isSilent) throw new Error('the disk is full');
+    const taken = inner(to, bytes.subarray(0, Math.min(most, left)));
+    left -= taken;
+    return taken;
+  };
+  Object.assign(fs, { writeSync });
+  syncBuiltinESMExports();
+  try {
+    return await body();
+  } finally {
+    Object.assign(fs, { writeSync: inner });
+    syncBuiltinESMExports();
+  }
 }
 
 /** Runs a body in which no rename can put a file at this path. */

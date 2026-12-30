@@ -947,8 +947,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "b7e4569918abd26b1ef7f9990b0c63cc67938a8e429d760e48e68b49d5a3c25a",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "d9a2ae09d847fbb12143ecaaa912d8d4125a154b52294346f10af1ec046a7221",
      "spanBeforeSha256": "21ce53f7166dc45bad43b60bf888433e6672cd74d777e0595e15991735dc483c",
      "spanAfterSha256": "ecd686118ad4ea0cfc1e4bdfca6e19f6da2e9ecd4911f8fa51da92581d9ccaaf"
     }
@@ -974,8 +974,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "c82bf27a290a7a27f0ab301a449eeeed0a0bb1d160d3b1e6b8223d4a38c80bea",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "30156b5efa4831cb745d13d0e27ca46acfe374c8262ad10e618025d5f5830409",
      "spanBeforeSha256": "88800f3a121d63d30b1dcacee0428abd440107866f09209d49d82b085156e8e8",
      "spanAfterSha256": "011e81e46bfee8ce894e4fa2696de429e905c43b3c3452cef24ba36a0529e7e9"
     }
@@ -984,7 +984,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "what the chain says of an entry > is not recorded while only a block after the final one has it",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:683"
+    "frame": "tests/send-entries.test.ts:707"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1001,8 +1001,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "6b63b3813a719a24549e3a388aa986c738de3a7a8fd933b1ffdbe349e3f5fe6e",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "63f7d89b5f53c560cc86ef430d11807cec347236f9c8cdaa06e7710cf8233d85",
      "spanBeforeSha256": "c8e2ebe15c7d4e30463eeaec656a600e275197226bb7bd0d2ffeea9fba1115ba",
      "spanAfterSha256": "dd5fa164fc30f7bbe6e821ba5036cd21c53af74d98cd85b7fabc6e00e9a0163e"
     }
@@ -1011,7 +1011,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "what an entry may cost > leaves an entry that is over the cap and goes on with the others",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:574"
+    "frame": "tests/send-entries.test.ts:598"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1028,8 +1028,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "26897b7f0a987353e747580e4a977b229a2322cf381133de46f997d75b15d212",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "0dd785027b744dbde8a65ca8b36a1aafc4cd08fad79006d1afd2a166278b81ea",
      "spanBeforeSha256": "40b940ef357ac5224d304cbe84260e39251845cd2986da8c9cc818fd9d97a9da",
      "spanAfterSha256": "c9b69dc94ac40d9f157ec0ade4fa67eb07eee5bfb5bc830dbeb890620a1c7097"
     }
@@ -1038,7 +1038,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "an entry that waits > has a line in each later pass that is not given its file, and goes out when nothing holds it any more",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:977"
+    "frame": "tests/send-entries.test.ts:1001"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1065,7 +1065,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the pass's own files > signs nothing for an entry whose file is under a name that is no hash, leaves that file as it is, sends the others, and goes on when it is put right",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:859"
+    "frame": "tests/send-entries.test.ts:883"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1082,8 +1082,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "954a0c894db4445b03a7ee5f63aed2057f336427e262f4d7501b612a07d5ba3f",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "55a1d6a164c0cf4173e2ecc1bdec9a26a2a94fd636ae159289ef785661aa8cdc",
      "spanBeforeSha256": "c91b71e6429d9420085b2a4fe100fff81c4988fda6fd94a4eac89a7a8f5f3635",
      "spanAfterSha256": "5acd4ecde3c2e5983c99b819ee183d30a9d4a2a0832b26f7ca6dc67e1f3d0282"
     }
@@ -1109,10 +1109,10 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "5e4d515434b567f37ba5fe98b74219592f975c774f68223340a79a81d74777d3",
-     "spanBeforeSha256": "dc42ad77373ba3382a82ba31dbede48d1cbc0e20e3a90ac6ec5c9bca7edef198",
-     "spanAfterSha256": "10db48e443d2a9e82cde9fbcbd12f81f57e81d5c5ed846d5eda74781d9ed7dac"
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "60adfcb650f601e7b9c6055660095ebbe14c8070ca92b2c3bd1e2e3ed3b2813f",
+     "spanBeforeSha256": "efb02a16ed8ab4c6de45a4dc8b8974d51cd576702fc5c4445b0d9762971a584c",
+     "spanAfterSha256": "5802458100b515aea2229dd4969e03bc0bfe76a1f5ddb20febfc96fbd3ff53cb"
     }
    ],
    "witness": {
@@ -1136,8 +1136,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "7c9cfff39a10bacbf47c1303a2f137f18f97a0968fba9c118bd3de1716338de6",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "cb34fb49464499229b83ef183856e7ad6da713fc2d0eb9fedaa0d3d4899ec9b3",
      "spanBeforeSha256": "7dfba62712c616542c7aa0d0ff0408b4a0ef6e2b9454699e88d3f1bee0c4e945",
      "spanAfterSha256": "1cbd467094433d9f3b68ebfe01278df7f760fa99ce2575b873565537a4dcda8b"
     }
@@ -1146,7 +1146,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the end of an entry > has nothing sent or signed after it was said, also where a node that is behind does not show it: a recorded one",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:394"
+    "frame": "tests/send-entries.test.ts:418"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1163,8 +1163,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "5fdeac987dd568303193a71333c34dcb7cf9372ade46ea95cabd7cba6be0847e",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "7d83a53d73207d1a88152ef221931a026188941963b67f6f1b8db5192a96150f",
      "spanBeforeSha256": "3793a90d818390f56d1147b86eff8ac4fb53323c017c93c469b03c9afc1dcb27",
      "spanAfterSha256": "80b9337b2ebd6c3d2d830a5d34dccdaa8a6c916d52aed2e3fc40273349f00e7c"
     }
@@ -1190,8 +1190,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "e9f634e2b26fefcb3f46d4cf9f3e64c66317e2696d4f9f6624941150b8e39417",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "7f5279094492985256281e54b51542d025cedf5fea94e5b6200545531b5148c8",
      "spanBeforeSha256": "c91b71e6429d9420085b2a4fe100fff81c4988fda6fd94a4eac89a7a8f5f3635",
      "spanAfterSha256": "72bf4bfef102a90ed9e4af80fc21690dd110d6d76184be5b901991154dbfa04c"
     }
@@ -1217,10 +1217,10 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "0397f28b3276dca5344c27f4af044220de00f58261f5c5f0c3cba51ced905ba0",
-     "afterSha256": "f737aac394fe80aabccc164a8193e7e80aad8a01121dc6fd82bc9fa214cbf009",
-     "spanBeforeSha256": "27cb08e2e65cbeaed960905f9c23584236f76d1c0f4d1161ce632126724b1af8",
-     "spanAfterSha256": "bf1451a0bcdfa7de9a721607bcc63b44fee3b1df6ac73b66fcf67e854f081529"
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "b8fecd2d7f7dc90fc6489e873ebb92b5398cd8c13da37277de5c47e739bb5b88",
+     "spanBeforeSha256": "4b4a59f14dac8f3423718f10b6a710fe5a00bdfa1b3dc8b8a4f6a9f13cb25cc9",
+     "spanAfterSha256": "dd1fa1633f2c50ed62836eba7c416a63b2b0f82511860b653b7aab0cb05b5c55"
     }
    ],
    "witness": {

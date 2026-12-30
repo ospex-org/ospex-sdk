@@ -1,1 +1,1 @@
-    await writeOut(outer.stdout, line);
+    const isOut = await writeOut(outer.stdout, line);

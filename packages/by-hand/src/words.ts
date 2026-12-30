@@ -602,6 +602,8 @@ export const SEND_ENTRIES = {
   withheld: "A line is left out here: it would hold the wallet's password or key, or a part of the node's address.",
   unsaid:
     "The result is left out: it would hold the wallet's password or key, or a part of the node's address. No end counts as said, and the entries stay in the pass's folder. Give the wallet another password, or use another address for the node, and run the command again.",
+  notOut:
+    'The result could not be written out whole. No end counts as said by it. See that there is room where it goes, or that the program that reads it still runs, and run the command again.',
   notMoved: (entry: string, setting: string): string =>
     `The pass's own file on ${entry} could not be moved. The next pass says its end again. Look at the folder of ${setting}: this command must be able to write there, and its disk must have room.`,
   unread: (file: string): string =>

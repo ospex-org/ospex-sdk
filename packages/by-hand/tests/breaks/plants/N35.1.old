@@ -1,3 +1,4 @@
-    await writeOut(outer.stdout, line);
-    if (line === whole) await moveOn(ctx, report);
+    const isOut = await writeOut(outer.stdout, line);
+    if (!isOut) say(ctx, S.notOut);
+    else if (line === whole) await moveOn(ctx, report);
     else say(ctx, S.unsaid);

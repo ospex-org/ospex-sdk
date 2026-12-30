@@ -1,1 +1,2 @@
+    const isOut = true;
     outer.stdout.write(line);
