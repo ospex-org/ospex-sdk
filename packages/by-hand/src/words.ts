@@ -560,18 +560,18 @@ export const READ_ENTRIES = {
   incomplete: (through: string | null): string => (through === null ? 'The first range could not be read whole.' : `Nothing after block ${through} could be read whole. Start the next read there.`),
 } as const;
 
-// ── send-entries ────────────────────────────────────────────────────────
-
 /** `send-entries`' own usage line. */
-export const SEND_ENTRIES_USAGE = 'send-entries <label> <entry file>... [--keystores <folder>]';
+export const SEND_ENTRIES_USAGE = 'send-entries <label> [<entry file>...] [--keystores <folder>]';
 
 /** Why an entry is not further, by the name in its line: a name that is not here is the recorder's own, and is printed as it is. */
 const WHY_NOT_FURTHER: Record<string, string> = {
+  ENTRY_NAME: "its file's name is not an entrant, a game's number and a market, or it holds the wallet's password or the node's address",
   ENTRY_FILE: 'its file could not be read',
   ENTRY_SIZE: 'its file is not an entry',
   ENTRY_TEXT: 'its file is not an entry',
   ENTRY_FORM: 'its file is not an entry',
   UNKNOWN_FORMAT: 'its format is not one that this version knows',
+  ENTRY_HOLDS_SECRET: "its text holds the wallet's password or key, or the node's address",
   NOT_SIGNED: "its author's signature is not beside it: run sign-entry on it",
   SignatureExpired: "its author's signature has expired",
   AlreadyRecorded: 'the recorder has it, and no final block shows it yet',
@@ -579,6 +579,10 @@ const WHY_NOT_FURTHER: Record<string, string> = {
   SHORT_OF_POL: 'the wallet holds too little POL',
   BEHIND: 'it waits behind another entry',
   NOT_NEXT: 'another transaction of the wallet must go first',
+  NONCE_NOT_FINAL: "the network counts its transaction's nonce as taken, and no final block shows by what yet",
+  ATTEMPT_OVER: "every signature that it was sent with expired before the recorder had it, so that attempt is over: it goes again only with a new signature of its author's",
+  KEPT_FILE: "the pass's own file on it could not be read, so nothing is signed for it",
+  OTHER_WALLET: 'its saved transaction is of another wallet, so nothing is sent or signed for it',
   FAILED: 'its transaction failed, and the next pass looks at it again',
   NONCE_TAKEN: "another transaction of the wallet took its transaction's place, and the next pass sends it again",
 };
@@ -592,7 +596,15 @@ export const SEND_ENTRIES = {
   folder: (name: string): string => `${name} must name a folder that is already there. Nothing was sent.`,
   noLock: 'This system gave no lock, so nothing was sent.',
   busy: 'Another pass is sending from this folder. Nothing was sent.',
-  unread: (file: string): string => `${file} in the folder of open entries could not be read, and this pass goes on without it.`,
+  place: (at: number): string => `entry ${at}`,
+  filePlace: (at: number): string => `file ${at}`,
+  withheld: "A line is left out here: it would hold the wallet's password or key, or a part of the node's address.",
+  unread: (file: string): string =>
+    `The folder of open entries has a file that could not be read: ${file}. It is left as it is, and nothing is signed for its entry. The other entries go on. Put back a good copy of it, or move it out of that folder once you have settled what became of its transactions.`,
+  otherWallet: (entry: string, wallet: string, setting: string): string =>
+    `${entry} has a saved transaction of a wallet that is not ${wallet}, so nothing is sent or signed for it. The other entries go on. Keep one folder of ${setting} for one wallet.`,
+  holdsPlace: (entry: string, file: string, behind: readonly string[]): string =>
+    `${entry} has a signed transaction that is in no block yet, and its text now holds the wallet's password or key, or a part of the node's address, so nothing of it is sent again.${andBehind(behind)} To free its place, take the entry's file away, and ${file} out of the pass's folder: the next pass uses that place.`,
   deadline: 'The 10 minutes that a pass has are over. The next pass goes on from here.',
   differs: 'The transaction that was signed is not the one that was prepared, so it was not sent. Report it.',
   overCap: (entry: string, most: string, cap: string, setting: string, behind: readonly string[]): string =>

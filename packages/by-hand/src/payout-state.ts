@@ -21,6 +21,7 @@ export const PRIVATE_FOLDER = 0o700;
 export const READ_ONLY_FILE = 0o400;
 /** The random bytes that name a file's temporary copy. */
 const TEMPORARY_BYTES = 6;
+const TEMPORARY_NAME = new RegExp(`\\.[0-9a-f]{${2 * TEMPORARY_BYTES}}\\.tmp$`);
 
 export const DECIMAL = z.string().regex(/^(0|[1-9][0-9]*)$/);
 export const ADDRESS = z
@@ -149,7 +150,8 @@ export function newState(key: string): PayoutState {
   };
 }
 
-async function syncFolder(folder: string): Promise<void> {
+/** Flushes a folder's own names to the disk, where the system can. */
+export async function syncFolder(folder: string): Promise<void> {
   if (process.platform === 'win32') return;
   const handle = await open(folder, 'r');
   try {
@@ -169,6 +171,9 @@ async function writeNew(path: string, text: string, mode: number): Promise<void>
     await handle.close();
   }
 }
+
+/** The name that a new file of `writeDurable` is to have, by the one that it has until then: a stop can leave it there. Null for a name of another form. */
+export const placeOf = (name: string): string | null => (TEMPORARY_NAME.test(name) ? name.replace(TEMPORARY_NAME, '') : null);
 
 /** Writes a file whole, durably: a new file beside it, flushed, renamed over it, and its folder flushed. */
 export async function writeDurable(path: string, text: string, mode = PRIVATE_FILE): Promise<void> {

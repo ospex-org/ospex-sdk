@@ -1,0 +1,1 @@
+  if (next.sent.length === 0) await saveSending(settings.folder, next);

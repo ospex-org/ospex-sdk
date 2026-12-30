@@ -9,7 +9,7 @@ import { NodeSilent, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type RunState } from './context.js';
 import { Courier, CourierSilent, CourierUnreadable } from './courier.js';
 import { SIGN_ENTRY_EXIT, signEntryLine, signEntryRefused, type SignEntryArgs } from './entry-result.js';
-import { SEND_ENTRIES_EXIT, sendEntriesLine, type SendEntriesArgs } from './send-result.js';
+import { SEND_ENTRIES_EXIT, sendEntriesLine, sendEntriesUnnamed, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
 import { READ_ENTRIES_EXIT, readEntriesLine, readEntriesRefused, type ReadEntriesArgs } from './read-result.js';
 import { readKeystore, unlock, unlockFromFile, keystoresFolder, LABEL, PASSWORD_FLAG, type Unlocked } from './keystore.js';
 import { openChain, sameSet } from './open.js';
@@ -507,12 +507,18 @@ export function processContext(signal: AbortSignal): Context {
   };
 }
 
+/** The result of a `send-entries` that an uncaught error ends. */
+function uncaughtSend(argv: readonly string[]): SendEntriesResult {
+  const parsed = parseArgs(argv);
+  return sendEntriesUnnamed(UNEXPECTED, parsed.ok && parsed.args.command === 'send-entries' ? parsed.args.files.length : 0);
+}
+
 /** The result's line and the exit code of a command with nobody there that an uncaught error ends; null for any other command. */
 function uncaughtResult(argv: readonly string[]): { line: string; code: number } | null {
   if (asksInit(argv)) return { line: resultLine(initRefused(UNEXPECTED)), code: TAKE_INIT_EXIT.refused };
   if (argv[0] === 'take') return { line: resultLine(bareResult('not known', UNEXPECTED)), code: TAKE_EXIT['not known'] };
   if (argv[0] === 'sign-entry') return { line: signEntryLine(signEntryRefused(UNEXPECTED)), code: SIGN_ENTRY_EXIT.refused };
-  if (argv[0] === 'send-entries') return { line: sendEntriesLine({ state: 'stopped', refusal: UNEXPECTED, sender: null, entries: [] }), code: SEND_ENTRIES_EXIT.stopped };
+  if (argv[0] === 'send-entries') return { line: sendEntriesLine(uncaughtSend(argv)), code: SEND_ENTRIES_EXIT.stopped };
   if (argv[0] === 'read-entries') return { line: readEntriesLine(readEntriesRefused(UNEXPECTED)), code: READ_ENTRIES_EXIT.refused };
   return null;
 }

@@ -1,101 +1,150 @@
 import { readdir, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { keccak256, type Address, type Hex } from 'viem';
+import { basename, join } from 'node:path';
+import { keccak256, stringToBytes, type Address, type Hex } from 'viem';
 import { z } from 'zod';
-import { FORMATS, type FormatName } from './entry.js';
-import { ADDRESS, DECIMAL, HASH, makeFolder, readText, writeDurable } from './payout-state.js';
+import { readEntry, type Entry } from './entry.js';
+import { AUTHORIZATION, authorizationOver, readSent, type Authorization, type Sent } from './open-for.js';
+import { HASH, makeFolder, placeOf, readText, syncFolder, writeDurable } from './payout-state.js';
 
 /** The two folders of `send-entries`' own files: the entries that it still has work with, and the ones that are proved. */
 export const SEND_FOLDERS = { open: 'open', ended: 'ended' } as const;
 /** The file whose lock lets one pass at a time send from the wallet. */
 export const SEND_LOCK = 'send-entries.lock';
+/** The one form of an entry's name: its entrant, its game's number and its market. */
+export const ENTRY_NAME = /^[a-z0-9-]{1,64}\.[1-9][0-9]{0,77}\.(?:moneyline|spread|total)$/;
 const ENDING = '.json';
+const VERSION = 1;
 
-const COUNT = z.number().int().nonnegative();
-const RAW = z.string().regex(/^0x([0-9a-f]{2})+$/);
-const TRANSACTION = z
-  .object({
-    sender: ADDRESS,
-    hash: HASH,
-    raw: RAW,
-    nonce: COUNT,
-    gas: DECIMAL,
-    maxFeePerGas: DECIMAL,
-    maxPriorityFeePerGas: DECIMAL,
-    /** When it was signed, on this machine's clock, in milliseconds. */
-    time: COUNT,
-  })
-  .strict()
-  .refine((t) => keccak256(t.raw as Hex) === t.hash);
-const BLOCK = z.object({ number: DECIMAL, hash: HASH, time: DECIMAL }).strict();
 const SENDING = z
   .object({
-    version: z.literal(1),
-    entry: z.string(),
-    author: ADDRESS,
-    game: DECIMAL,
-    format: z.enum(FORMATS),
-    commitment: HASH,
-    transactions: z.array(TRANSACTION),
-    ending: z.object({ state: z.enum(['recorded', 'not recorded']), block: BLOCK }).strict().nullable(),
+    version: z.literal(VERSION),
+    name: z.string().regex(ENTRY_NAME).nullable(),
+    answer: z.string(),
+    signed: AUTHORIZATION.strict().nullable(),
+    transactions: z.array(z.string().regex(/^0x([0-9a-f]{2})+$/)),
   })
   .strict();
 
-/** One transaction that was signed for an entry: its signed bytes, so that the same ones can be sent again, and its fee. */
-export type SentTransaction = z.infer<typeof TRANSACTION>;
+/** The one thing that says whose a file is, whatever else is in it. */
+const BYTES = SENDING.pick({ answer: true }).strip();
 
-/** What `send-entries` keeps of one entry, in a file of its own that its commitment names. */
-export type Sending = z.infer<typeof SENDING>;
-
-/** An entry with nothing signed for it yet. */
-export function newSending(entry: string, of: { author: Address; game: bigint; format: FormatName; commitment: Hex }): Sending {
-  return { version: 1, entry, author: of.author, game: of.game.toString(), format: of.format, commitment: of.commitment, transactions: [], ending: null };
+/**
+ * What `send-entries` keeps of one entry, in a file of its own that the hash of the entry's bytes names. The file holds
+ * those bytes, the author's signature and each signed transaction: whatever else is known of them is read from them.
+ */
+export interface Sending {
+  /** The name of the entry's file when it was first given, without its folder and its ending, or what stands for a name that is not shown: that is not saved. */
+  name: string;
+  entry: Entry;
+  /** The author's signature that the entry's next transaction carries, or null where none was given. */
+  signed: Authorization | null;
+  /** Each transaction that was signed for it, the first one first. */
+  sent: readonly Sent[];
 }
 
-const pathOf = (state: string, folder: keyof typeof SEND_FOLDERS, commitment: string): string => join(state, SEND_FOLDERS[folder], `${commitment}${ENDING}`);
+/** One of these files that cannot be used. */
+export interface Unread {
+  /** Its name, without the ending where it has the one of these files. */
+  file: string;
+  /** The hashes of the entries that it holds back: the one that it is named by, and the one whose bytes can be read in it. */
+  holds: readonly string[];
+}
 
-async function readSending(path: string): Promise<Sending | 'unread' | null> {
-  const text = await readText(path);
-  if (text === null) return null;
+/** The hash of an entry's bytes, which names its file. */
+export const entryId = ({ answer }: Pick<Entry, 'answer'>): Hex => keccak256(stringToBytes(answer));
+
+const pathOf = (state: string, folder: keyof typeof SEND_FOLDERS, id: string): string => join(state, SEND_FOLDERS[folder], `${id}${ENDING}`);
+
+/** Where the file on an entry that there is still work with is, from the pass's folder on. */
+export const openFile = (entry: Entry): string => `${SEND_FOLDERS.open}/${entryId(entry)}${ENDING}`;
+
+function fileText({ name, entry, signed, sent }: Sending): string {
+  const held: z.infer<typeof SENDING> = {
+    version: VERSION,
+    name: ENTRY_NAME.test(name) ? name : null,
+    answer: entry.answer,
+    signed: signed === null ? null : { expiry: signed.expiry.toString(), signature: signed.signature },
+    transactions: sent.map(({ serialized }) => serialized),
+  };
+  return JSON.stringify(held);
+}
+
+/**
+ * One of the files, or null where there is none. It cannot be used unless its bytes are the entry that its name is the
+ * hash of, its signature is that entry's author's, and each of its transactions is the `openFor` of that entry.
+ */
+async function readSending(path: string, recorder: Address): Promise<Sending | Unread | null> {
+  const file = basename(path);
+  const named = file.endsWith(ENDING) ? file.slice(0, -ENDING.length) : null;
+  let unread: Unread = { file: named ?? file, holds: named === null ? [] : [named] };
   try {
-    const read = SENDING.safeParse(JSON.parse(text));
-    return read.success ? read.data : 'unread';
+    const text = await readText(path);
+    if (text === null) return null;
+    const json: unknown = JSON.parse(text);
+    const entry = readEntry(Buffer.from(BYTES.parse(json).answer, 'utf8'));
+    if (typeof entry === 'string') return unread;
+    const id = entryId(entry);
+    unread = { ...unread, holds: [...unread.holds, id] };
+    const { name, signed: held, transactions } = SENDING.parse(json);
+    if (id !== named) return unread;
+    const signed = held === null ? null : await authorizationOver(recorder, entry, held);
+    if (held !== null && signed === null) return unread;
+    const sent: Sent[] = [];
+    for (const raw of transactions) {
+      const read = await readSent(raw as Hex, recorder, entry);
+      if (read === null) return unread;
+      sent.push(read);
+    }
+    return { name: name ?? '', entry, signed, sent };
   } catch {
-    return 'unread';
+    return unread;
   }
 }
 
-/** Makes the two folders where they are not there. */
-export async function makeSendFolders(state: string): Promise<void> {
-  for (const folder of Object.values(SEND_FOLDERS)) await makeFolder(join(state, folder));
+/** Whether a name is the one that a new file on an entry has until it is in its place. */
+function isTemporary(name: string): boolean {
+  const place = placeOf(name);
+  return place !== null && place.endsWith(ENDING) && HASH.safeParse(place.slice(0, -ENDING.length)).success;
 }
 
-/** The entries that there is still work with, and the names of the files that cannot be read. */
-export async function openSendings(state: string): Promise<{ sendings: Sending[]; unread: string[] }> {
+/** Whether what was read of a file is that it cannot be used. */
+export const isUnread = (read: Sending | Unread): read is Unread => 'holds' in read;
+
+/** Makes the two folders where they are not there, and flushes their names to the disk. */
+export async function makeSendFolders(state: string): Promise<void> {
+  for (const folder of Object.values(SEND_FOLDERS)) await makeFolder(join(state, folder));
+  await syncFolder(state);
+}
+
+/**
+ * The entries that there is still work with, and the files among theirs that cannot be used. A file with another ending
+ * counts only where it holds an entry's bytes, and one that a stop left before it was in its place does not count.
+ */
+export async function openSendings(state: string, recorder: Address): Promise<{ sendings: Sending[]; unread: Unread[] }> {
   const sendings: Sending[] = [];
-  const unread: string[] = [];
-  for (const name of (await readdir(join(state, SEND_FOLDERS.open))).filter((file) => file.endsWith(ENDING)).sort()) {
-    const read = await readSending(join(state, SEND_FOLDERS.open, name));
+  const unread: Unread[] = [];
+  for (const file of (await readdir(join(state, SEND_FOLDERS.open))).filter((name) => !isTemporary(name)).sort()) {
+    const read = await readSending(join(state, SEND_FOLDERS.open, file), recorder);
     if (read === null) continue;
-    if (read === 'unread' || `${read.commitment}${ENDING}` !== name) unread.push(name);
-    else sendings.push(read);
+    if (!isUnread(read)) sendings.push(read);
+    else if (read.holds.length > 0) unread.push(read);
   }
   return { sendings, unread };
 }
 
-/** An entry whose state is proved and whose transactions are out of the way, or null. */
-export async function endedSending(state: string, commitment: Hex): Promise<Sending | null> {
-  const read = await readSending(pathOf(state, 'ended', commitment));
-  return read === 'unread' || read?.commitment !== commitment || read.ending === null ? null : read;
+/** The file on an entry that an earlier pass proved, or null where there is none. */
+export function endedSending(state: string, id: Hex, recorder: Address): Promise<Sending | Unread | null> {
+  return readSending(pathOf(state, 'ended', id), recorder);
 }
 
 /** Saves an entry that there is still work with, flushed to the disk. */
 export async function saveSending(state: string, sending: Sending): Promise<void> {
-  await writeDurable(pathOf(state, 'open', sending.commitment), JSON.stringify(sending));
+  await writeDurable(pathOf(state, 'open', entryId(sending.entry)), fileText(sending));
 }
 
 /** Moves an entry that there is no more work with: it is saved as ended before it leaves the open ones. */
 export async function endSending(state: string, sending: Sending): Promise<void> {
-  await writeDurable(pathOf(state, 'ended', sending.commitment), JSON.stringify(sending));
-  await rm(pathOf(state, 'open', sending.commitment), { force: true });
+  const id = entryId(sending.entry);
+  await writeDurable(pathOf(state, 'ended', id), fileText(sending));
+  await rm(pathOf(state, 'open', id), { force: true });
 }
