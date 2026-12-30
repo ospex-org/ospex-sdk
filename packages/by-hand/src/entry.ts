@@ -17,7 +17,8 @@ export interface Entry extends OpenEntry {
 /** Why bytes are not an entry that can be signed. */
 export type EntryFault = 'ENTRY_SIZE' | 'ENTRY_TEXT' | 'ENTRY_FORM' | 'UNKNOWN_FORMAT';
 
-const LOWER_CASE_ADDRESS = /^0x[0-9a-f]{40}$/;
+/** An address in lower case, as an entry and the list of entrants write one. */
+export const LOWER_CASE_ADDRESS = /^0x[0-9a-f]{40}$/;
 const ENVELOPE = z.object({
   format: z.string(),
   game: z.object({ id: z.number().int().positive().safe() }),

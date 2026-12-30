@@ -547,6 +547,19 @@ export const SIGN_ENTRY = {
   signed: (label: string, format: string, game: string): string => `${label} signed a ${format} entry on game ${game}. Nothing was sent.`,
 } as const;
 
+/** `read-entries`' own usage line. */
+export const READ_ENTRIES_USAGE = 'read-entries <entrants file> --from <block>';
+
+/** `read-entries`' own lines: each is written to stderr, beside the result's one line on stdout. */
+export const READ_ENTRIES = {
+  noRecorder: 'This version holds no address for the recorder yet. Nothing was read.',
+  noCode: "There is no contract at the recorder's address on this chain.",
+  entrants: 'The entrants file must be a JSON list, with an entrant, an address in lower case, a first block and a last block or null in each row. Nothing was read.',
+  notFinal: (from: bigint, final: bigint): string => `Block ${from} is not final yet: the last final block is ${final}. Nothing was read.`,
+  read: (entries: number, faulty: number): string => `Entries read: ${entries}. With something wrong: ${faulty}.`,
+  incomplete: (through: string | null): string => (through === null ? 'The first range could not be read whole.' : `Nothing after block ${through} could be read whole. Start the next read there.`),
+} as const;
+
 /** `send-entries`' own usage line. */
 export const SEND_ENTRIES_USAGE = 'send-entries <label> [<entry file>...] [--keystores <folder>]';
 

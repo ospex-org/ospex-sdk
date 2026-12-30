@@ -22,8 +22,9 @@ export const RECORDER_ABI = parseAbi([
   'error TooLate(uint256 gameId, uint64 start)',
 ]);
 
-/** The state that `getRecord` gives for an open entry. */
-export const OPEN_STATE = 1;
+/** The states that `getRecord` gives, by the contract's numbers. */
+export const RECORD_STATES = ['absent', 'open', 'sealed', 'opened'] as const;
+export type RecordState = (typeof RECORD_STATES)[number];
 
 /** The most bytes that the recorder takes as one answer. */
 export const MAX_ANSWER_BYTES = 4096;
@@ -31,7 +32,7 @@ export const MAX_ANSWER_BYTES = 4096;
 /** The first of the nine words of every commitment. */
 const COMMITMENT_DOMAIN = keccak256(stringToBytes('OspexRecorder.answer.v1'));
 /** The salt of every open entry. */
-const OPEN_SALT = zeroHash;
+export const OPEN_SALT = zeroHash;
 /** The nine words that a commitment is the hash of, by their kinds. */
 const COMMITMENT_WORDS = [
   { name: 'domain', type: 'bytes32' },
@@ -77,8 +78,12 @@ export function openTypedData(recorder: Address, entry: OpenEntry, expiry: bigin
 
 /** What the recorder keeps an open entry under, beside its author, its game and its format. The expiry is no part of it. */
 export function openCommitment(recorder: Address, games: Address, entry: OpenEntry): Hex {
-  const { author, gameId, format, answer } = entry;
-  return keccak256(encodeAbiParameters(COMMITMENT_WORDS, [COMMITMENT_DOMAIN, BigInt(CHAIN_ID), recorder, games, author, gameId, format, keccak256(stringToBytes(answer)), OPEN_SALT]));
+  return commitmentOf(recorder, games, entry, keccak256(stringToBytes(entry.answer)), OPEN_SALT);
+}
+
+/** The commitment of any entry: its envelope, the Keccak-256 of its answer's bytes, and its salt. */
+export function commitmentOf(recorder: Address, games: Address, { author, gameId, format }: Omit<OpenEntry, 'answer'>, answerHash: Hex, salt: Hex): Hex {
+  return keccak256(encodeAbiParameters(COMMITMENT_WORDS, [COMMITMENT_DOMAIN, BigInt(CHAIN_ID), recorder, games, author, gameId, format, answerHash, salt]));
 }
 
 /** Signs one open entry and nothing else: the typed data is built here, and no caller hands any in. */

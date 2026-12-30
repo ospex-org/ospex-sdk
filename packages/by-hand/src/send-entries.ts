@@ -14,7 +14,7 @@ import { AUTHORIZATION, authorizationOver, openForCall, type Authorization, type
 import { parsePol } from './payout.js';
 import { HASH } from './payout-state.js';
 import type { BlockNamed } from './pick.js';
-import { OPEN_STATE, openCommitment, RECORDER, RECORDER_ABI } from './recorder.js';
+import { openCommitment, RECORD_STATES, RECORDER, RECORDER_ABI } from './recorder.js';
 import { checkText, pol, Protected, say } from './render.js';
 import { SEND_ENTRIES_EXIT, sendEntriesLine, sendEntriesRefused, sendEntriesUnnamed, unread, type EntryLine, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
 import { endedSending, endSending, ENTRY_NAME, entryId, isUnread, makeSendFolders, openFile, openSendings, saveSending, SEND_LOCK, type Sending, type Unread } from './send-state.js';
@@ -443,7 +443,7 @@ async function prove(run: Run, items: readonly Item[]): Promise<void> {
       const { entry } = item.sending;
       const [, state] = await node.view<readonly [bigint, number]>(RECORDER_ABI, recorder, 'getRecord', [entry.author, entry.gameId, entry.format, openCommitment(recorder, games, entry)], at);
       const start = await node.call<bigint>(GAMES_ABI, games, 'getGameStart', [entry.gameId], at);
-      found.push({ item, open: state === OPEN_STATE, start: isRevert(start) ? null : start });
+      found.push({ item, open: RECORD_STATES[state] === 'open', start: isRevert(start) ? null : start });
     }
     return found;
   });

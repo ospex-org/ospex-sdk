@@ -12,7 +12,9 @@ import {
   recoverTypedDataAddress,
   stringToBytes,
   toBytes,
+  toEventSelector,
   toFunctionSelector,
+  toHex,
   zeroHash,
   type Address,
   type Hex,
@@ -34,6 +36,11 @@ const GAMES = parseAbi(['function getGameStart(uint256 gameId) view returns (uin
 const VERIFIED = 2;
 /** The states of a record, by the contract's numbers. */
 export const RECORD_STATE = { absent: 0, open: 1, sealed: 2, opened: 3 } as const;
+/** What a call to the recorder did, by the contract's numbers. */
+export const ACTION = { open: 0, seal: 1, reveal: 2 } as const;
+const RECORDED = parseAbi([
+  'event Recorded(address indexed author, uint256 indexed gameId, bytes32 indexed format, bytes32 commitment, uint8 action, uint64 start, string answer, bytes32 salt)',
+]);
 
 /** The worked example of the recorder's README: every value in it was worked out with other tools. */
 export const README_EXAMPLE = {
@@ -81,10 +88,33 @@ export interface OpenForArgs {
 
 const reverted = (data: Hex): Answer => ({ error: { code: 3, message: 'execution reverted', data } });
 
-/** The contract's commitment of an open entry on the fake chain, by the nine words of its source. */
-export function commitmentOf(author: Address, gameId: bigint, format: Hex, answer: string): Hex {
+/** An answer as a text or as bytes that need not be one. */
+export type Answered = string | Uint8Array;
+const bytesOf = (answer: Answered): Uint8Array => (typeof answer === 'string' ? stringToBytes(answer) : answer);
+
+/** The contract's commitment of an entry on the fake chain, by the nine words of its source: an open one's salt is zero. */
+export function commitmentOf(author: Address, gameId: bigint, format: Hex, answer: Answered, salt: Hex = zeroHash): Hex {
   const words = ['bytes32', 'uint256', 'address', 'address', 'address', 'uint256', 'bytes32', 'bytes32', 'bytes32'].map((type) => ({ type }));
-  return keccak256(encodeAbiParameters(words, [keccak256(stringToBytes('OspexRecorder.answer.v1')), 137n, RECORDER, SET.games, author, gameId, format, keccak256(stringToBytes(answer)), zeroHash]));
+  return keccak256(encodeAbiParameters(words, [keccak256(stringToBytes('OspexRecorder.answer.v1')), 137n, RECORDER, SET.games, author, gameId, format, keccak256(bytesOf(answer)), salt]));
+}
+
+/** What the recorder's one event says, by the contract's names. */
+export interface RecordedEvent {
+  author: Address;
+  gameId: bigint;
+  format: Hex;
+  commitment: Hex;
+  action: number;
+  start: bigint;
+  answer: Answered;
+  salt: Hex;
+}
+
+/** That event's topics and data, as the contract writes them. */
+export function recordedLog({ author, gameId, format, commitment, action, start, answer, salt }: RecordedEvent): { topics: Hex[]; data: Hex } {
+  const indexed = [encodeAbiParameters([{ type: 'address' }], [author]), encodeAbiParameters([{ type: 'uint256' }], [gameId]), format];
+  const data = ['bytes32', 'uint8', 'uint64', 'bytes', 'bytes32'].map((type) => ({ type }));
+  return { topics: [toEventSelector(RECORDED[0]), ...indexed], data: encodeAbiParameters(data, [commitment, action, start, toHex(bytesOf(answer)), salt]) };
 }
 
 /** The arguments of an `openFor`'s calldata, or null when it is another call. */
