@@ -6,12 +6,19 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import type { Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import type { Context, RunState } from './context.js';
+import type { Context, Output, RunState } from './context.js';
 import { X10 } from './words.js';
 
 /** One line to stdout. */
 export function say(ctx: Context, line: string): void {
   ctx.stdout.write(`${line}\n`);
+}
+
+/** Writes a text and waits until all of it is out: a write to a pipe can come back before that. It throws where the write fails. */
+export function writeOut(out: Output, text: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    out.write(text, (err) => (err ? reject(err) : resolve()));
+  });
 }
 
 /** X10, once per command, when an answer carried prose the tool does not display. */

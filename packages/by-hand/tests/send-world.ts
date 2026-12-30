@@ -7,7 +7,7 @@ import { basename, join } from 'node:path';
 import { keccak256, stringToBytes, type Hex } from 'viem';
 import type { Locker, Seams } from '../src/context.js';
 import { run } from '../src/main.js';
-import { sendEntriesRefused, unread, type EntryLine, type SendEntriesResult } from '../src/send-result.js';
+import { SEND_ENTRIES_EXIT, sendEntriesRefused, unread, type EntryLine, type SendEntriesResult } from '../src/send-result.js';
 import { SEND_SETTINGS } from '../src/send-entries.js';
 import { entryText } from './entry-world.js';
 import { BETTOR, BETTOR_LABEL, example, GAME, PASSWORD, START, type Example } from './example.js';
@@ -66,6 +66,8 @@ export interface SendOptions {
   onSleep?: (w: World) => void;
   /** Called on each step that the run traces, before it is made. */
   onTrace?: (event: string, w: World) => void;
+  /** Called as the result's line goes out, which is out once this ends. */
+  onLine?: () => void | Promise<void>;
 }
 
 export interface SendRun {
@@ -180,7 +182,7 @@ export class SendWorld {
   }
 
   /** What one pass runs in: its clock goes on from where the one before left it. */
-  private worldOf(options: SendOptions, onStdout: () => void = () => undefined): World {
+  private worldOf(options: SendOptions): World {
     const { seams, settings } = options;
     const w: World = world({
       env: {
@@ -200,7 +202,7 @@ export class SendWorld {
         else options.onSleep(w);
       },
       onTrace: (event) => options.onTrace?.(event, w),
-      onStdout,
+      onStdout: () => options.onLine?.(),
     });
     return w;
   }
@@ -209,12 +211,10 @@ export class SendWorld {
     return ['send-entries', label, ...files, '--keystores', this.e.keystores.path];
   }
 
-  /** One pass over these entries that is stopped as its line goes out: nobody has that line, and nothing that would come after it is done. */
+  /** One pass over these entries whose line fails on its way out: nobody has that line, and nothing that would come after it is done. */
   async cutOff(entries: readonly Written[]): Promise<void> {
-    const w = this.worldOf({}, () => {
-      throw new Error(CUT_OFF);
-    });
-    await assert.rejects(run(this.argv(entries.map(({ file }) => file), BETTOR_LABEL), { ...w.ctx, lock: memoryLocker(this.locks) }), { message: CUT_OFF });
+    const w = this.worldOf({ onLine: () => Promise.reject(new Error(CUT_OFF)) });
+    assert.equal(await run(this.argv(entries.map(({ file }) => file), BETTOR_LABEL), { ...w.ctx, lock: memoryLocker(this.locks) }), SEND_ENTRIES_EXIT.stopped, 'the pass ends with its line');
     this.ms = w.clock.ms;
   }
 

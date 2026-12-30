@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFile, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
+import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseTransaction, serializeTransaction, type Hex } from 'viem';
 import { SIGN_ENTRY_EXIT } from '../src/entry-result.js';
@@ -41,6 +42,8 @@ const NO_LABEL = 'not-there';
 const TEMPORARY_ENDING = `.${'a'.repeat(12)}.tmp`;
 /** More steps than the final block is behind the latest one. */
 const PAST_FINAL = 4;
+/** How long a line waits on its way out, in milliseconds: longer than a pass takes to move its files. */
+const LINE_WAITS = 200;
 /** Stops a pass at its first wait, which comes after its first send. */
 const STOPPED: SendOptions = { onSleep: ({ controller }) => controller.abort() };
 const [recorded, notRecorded] = ['recorded', 'not recorded'] as const;
@@ -264,6 +267,34 @@ describe('the end of an entry', () => {
           assert.deepEqual([await saysAlone(w, given), w.sent.length], [isGiven ? [['pick', recorded, null]] : [], 1]);
         }));
     }
+  }
+
+  const outs: Array<{ name: string; before: (w: SendWorld, pick: Written) => Promise<unknown>; was: [boolean, boolean]; is: [boolean, boolean] }> = [
+    { name: 'the first line that has it', before: async () => undefined, was: [true, false], is: [true, true] },
+    { name: 'the second one', before: (w, pick) => w.send([pick]), was: [true, true], is: [false, true] },
+  ];
+  for (const { name, before, was, is } of outs) {
+    it(`does not count as said until the whole line is out, and the lock is held until then: ${name}`, () =>
+      withSender(async (w) => {
+        const pick = await w.entry('pick');
+        await before(w, pick);
+        const whileItWaits: unknown[] = [];
+        const onLine = async (): Promise<void> => {
+          await pause(LINE_WAITS);
+          whileItWaits.push(isIn(w, pick), w.locks.size);
+        };
+        const r = await w.send([pick], { onLine });
+        assert.deepEqual([whileItWaits, states(r.result), isIn(w, pick), w.locks.size], [[was, 1], [['pick', recorded, null]], is, 0]);
+      }));
+
+    it(`does not count as said where its line fails on its way out, and the next pass says it: ${name}`, () =>
+      withSender(async (w) => {
+        const pick = await w.entry('pick');
+        await before(w, pick);
+        await w.cutOff([pick]);
+        assert.deepEqual([isIn(w, pick), w.locks.size], [was, 0]);
+        assert.deepEqual([await saysAlone(w), isIn(w, pick), w.sent.length], [[['pick', recorded, null]], is, 1]);
+      }));
   }
 
   it('is said twice where the first proof of a pass is the first to find it, after a pass that had no final block by its deadline', () =>

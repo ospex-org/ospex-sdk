@@ -15,7 +15,7 @@ import { parsePol } from './payout.js';
 import { HASH } from './payout-state.js';
 import type { BlockNamed } from './pick.js';
 import { openCommitment, RECORD_STATES, RECORDER, RECORDER_ABI } from './recorder.js';
-import { checkText, pol, Protected, say } from './render.js';
+import { checkText, pol, Protected, say, writeOut } from './render.js';
 import { SEND_ENTRIES_EXIT, sendEntriesLine, sendEntriesRefused, sendEntriesUnnamed, unread, type EntryLine, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
 import { endedSending, ENTRY_NAME, entryId, isUnread, leaveOpen, makeSendFolders, openFile, openSendings, reopenSending, saveEnded, saveSending, SEND_LOCK, type Sending, type Unread } from './send-state.js';
 import { GAMES_ABI } from './set.js';
@@ -255,7 +255,7 @@ export async function sendEntries(outer: Context, args: SendEntriesArgs): Promis
   const whole = sendEntriesLine({ state, refusal, sender: report.sender, complete: report.complete, entries });
   const line = report.writable(whole, sendEntriesLine(sendEntriesUnnamed(RESULT_HOLDS_SECRET, args.files.length)));
   try {
-    outer.stdout.write(line);
+    await writeOut(outer.stdout, line);
     if (line === whole) await moveOn(ctx, report);
     else say(ctx, S.unsaid);
   } finally {

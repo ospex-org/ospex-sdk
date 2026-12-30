@@ -1,5 +1,5 @@
 {
- "observedIn": "GitHub Actions run 52696762042, attempt 1, at d8219d9d5e0c8cf353c6100ccf27dc48d80360b7",
+ "observedIn": null,
  "rows": [
   {
    "id": "N1-1",
@@ -175,6 +175,10 @@
   },
   {
    "id": "N38",
+   "class": "red"
+  },
+  {
+   "id": "N39",
    "class": "red"
   }
  ]

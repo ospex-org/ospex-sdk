@@ -21,7 +21,8 @@ export interface Input {
 /** An output stream. */
 export interface Output {
   readonly isTTY?: boolean;
-  write(text: string): unknown;
+  /** `done` is called once the whole text is out, or with the error that kept it back. */
+  write(text: string, done?: (err?: Error | null) => void): unknown;
 }
 
 /**
