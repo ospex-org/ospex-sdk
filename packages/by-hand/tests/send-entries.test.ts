@@ -1,7 +1,7 @@
 import './guard.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -69,6 +69,16 @@ function stepOnly(w: SendWorld, ...mined: ReadonlyArray<SentTransaction | undefi
 /** How many transactions were signed: each one that was sent, once however often it went. */
 const signedIn = (w: SendWorld): number => new Set(w.sent.map(({ raw }) => raw)).size;
 
+/** Runs a pass that is given these entries and can open no wallet, and gives the states in its line. */
+async function saysAlone(w: SendWorld, entries: readonly Written[] = []): Promise<ReturnType<typeof states>> {
+  const r = await w.send(entries, { label: NO_LABEL });
+  assert.deepEqual([r.code, r.result.refusal, r.result.sender], [SEND_ENTRIES_EXIT.done, null, null], r.stderr);
+  return states(r.result);
+}
+
+/** Whether the pass has a file of its own on an entry among the open ones, and whether it has one among the proved ones. */
+const isIn = (w: SendWorld, { id }: Written): [boolean, boolean] => [w.names('open').includes(`${id}.json`), w.names('ended').includes(`${id}.json`)];
+
 const feeOf = (raw: Hex): { most: bigint; tip: bigint } => {
   const { maxFeePerGas = 0n, maxPriorityFeePerGas = 0n } = parseTransaction(raw);
   return { most: maxFeePerGas, tip: maxPriorityFeePerGas };
@@ -111,9 +121,10 @@ describe('send-entries', () => {
       const first = w.recorder.records.get(sooner.commitment);
       assert.ok(first !== undefined && (finalAtSend[1] ?? 0n) < first.from, 'the second goes before the first is final');
       assert.deepEqual(r.result.entries.map(({ transactions }) => transactions), [[w.sent[1]?.hash], [w.sent[0]?.hash]]);
-      assert.deepEqual([w.names('open'), w.names('ended').length], [[], 2]);
+      assert.deepEqual([w.names('open').length, w.names('ended').length], [2, 2]);
 
       const again = await w.send([later, sooner]);
+      assert.deepEqual([w.names('open'), w.names('ended').length], [[], 2]);
       assert.deepEqual([again.code, again.result.sender, again.result.entries], [0, null, r.result.entries], 'a second pass opens no key and gives the same lines');
       assert.equal(w.sent.length, 2);
     }));
@@ -228,15 +239,6 @@ describe('send-entries after a stop', () => {
 });
 
 describe('the end of an entry', () => {
-  /** Runs a pass that is given these entries and can open no wallet, and gives the states in its line. */
-  const saysAlone = async (w: SendWorld, entries: readonly Written[] = []): Promise<ReturnType<typeof states>> => {
-    const r = await w.send(entries, { label: NO_LABEL });
-    assert.deepEqual([r.code, r.result.refusal, r.result.sender], [SEND_ENTRIES_EXIT.done, null, null], r.stderr);
-    return states(r.result);
-  };
-  /** Whether the pass has a file of its own on an entry among the open ones, and whether it has one among the proved ones. */
-  const isIn = (w: SendWorld, { id }: Written): [boolean, boolean] => [w.names('open').includes(`${id}.json`), w.names('ended').includes(`${id}.json`)];
-
   const stops: Array<{ name: string; lose: (w: SendWorld, pick: Written) => Promise<unknown>; more: number }> = [
     { name: 'the pass that proved it was stopped as its line went out', lose: (w, pick) => w.cutOff([pick]), more: 2 },
     { name: 'the caller was stopped before it kept the line', lose: (w, pick) => w.send([pick]), more: 1 },
@@ -306,6 +308,7 @@ describe('the end of an entry', () => {
       await writeFile(w.passwordFile, SENDER.address);
       const r = await w.send([pick], { names: ['entry 1'] });
       assert.deepEqual([r.result.refusal, w.recorder.records.size, isIn(w, pick)], ['RESULT_HOLDS_SECRET', 1, [true, false]]);
+      assert.ok(r.stderr.includes(`${W.SEND_ENTRIES.unsaid}\n`), r.stderr);
       await writeFile(w.passwordFile, PASSWORD);
       assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [true, true]]);
       assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [false, true]]);
@@ -316,7 +319,7 @@ describe('the end of an entry', () => {
       const pick = await w.entry('pick');
       const r = await withNoRenameTo(w.pathOf('ended', pick.id), () => w.send([pick]));
       assert.deepEqual([r.code, r.result.state, states(r.result), isIn(w, pick)], [SEND_ENTRIES_EXIT.done, 'done', [['pick', recorded, null]], [true, false]]);
-      assert.ok(r.stderr.includes('The next pass says its end again.'), r.stderr);
+      assert.ok(r.stderr.includes(`${W.SEND_ENTRIES.notMoved(pick.name, SEND_SETTINGS.state)}\n`), r.stderr);
       assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [true, true]]);
       assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [false, true]]);
     }));
@@ -358,23 +361,48 @@ describe('the end of an entry', () => {
         Object.assign(chain, early);
         const r = await w.send([]);
         assert.deepEqual([r.code, r.result.sender, states(r.result), w.sent.length], [SEND_ENTRIES_EXIT.done, null, [['pick', line, 'END_NOT_SHOWN']], sent], r.stderr);
+        assert.ok(r.stderr.includes(`${pick.name}: ${line}, an earlier pass proved its end, and the final block that the node gives now does not show it.`), r.stderr);
         assert.deepEqual(isIn(w, pick), [true, true]);
         Object.assign(chain, late);
         assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', proved, null]], [false, true]]);
       }));
   }
 
-  it('no longer counts once the entry is given again and goes out again, so that a stop then leaves a transaction that the next pass follows', () =>
+  it('is not named among the entries that wait behind another one while the node does not show it', () =>
     withSender(async (w) => {
-      const pick = await w.entry('pick');
+      const { chain } = w.e;
+      const [pick, next] = [await w.entry('pick'), await w.entry('next', { side: 'away' })];
       await w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_ONE_SEND } });
-      await rename(w.pathOf('open', pick.id), w.pathOf('ended', pick.id));
-      assert.deepEqual(states((await w.send([pick], STOPPED)).result), [['pick', 'sent', 'INTERRUPTED']]);
-      assert.deepEqual(isIn(w, pick), [true, false]);
-      w.e.chain.sends.length = 0;
-      assert.deepEqual(states((await w.send([])).result), [['pick', recorded, null]]);
-      assert.deepEqual([signedIn(w), w.sent.length], [1, 2]);
+      const early = { latest: chain.latest, finalized: chain.finalized };
+      w.ms = Number(START) * 1000;
+      makeFinal(w);
+      assert.deepEqual(await saysAlone(w), [['pick', notRecorded, null]]);
+      Object.assign(chain, early);
+      chain.account(SENDER.address, { pol: 10n ** 15n });
+      const r = await w.send([next]);
+      assert.deepEqual(states(r.result), [['next', 'waiting', 'SHORT_OF_POL'], ['pick', 'waiting', 'END_NOT_SHOWN']]);
+      assert.ok(r.stderr.includes(`the wallet holds 0.001 POL. Send POL to ${SENDER.address}.`), r.stderr);
     }));
+
+  for (const { name, move } of [
+    { name: 'after one line', move: copyFile },
+    { name: 'after both', move: rename },
+  ]) {
+    it(`no longer counts once the entry is given again and goes out again, so that a stop then leaves a transaction that the next pass follows: ${name}`, () =>
+      withSender(async (w) => {
+        const pick = await w.entry('pick');
+        await w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_ONE_SEND } });
+        await move(w.pathOf('open', pick.id), w.pathOf('ended', pick.id));
+        const { result: r, steps } = await stepsOf(() => w.send([pick], STOPPED));
+        assert.deepEqual([states(r.result), isIn(w, pick)], [[['pick', 'sent', 'INTERRUPTED']], [true, false]]);
+        const proved = dirname(w.pathOf('ended', pick.id));
+        const order = steps.flatMap(({ path, did }) => (did === 'rename' || (did === 'flush' && path === proved) ? [did] : []));
+        assert.deepEqual(order, process.platform === 'win32' ? ['rename', 'rename'] : ['rename', 'flush', 'rename'], 'it is open again, then no longer proved, and then its transaction is saved');
+        w.e.chain.sends.length = 0;
+        assert.deepEqual(states((await w.send([])).result), [['pick', recorded, null]]);
+        assert.deepEqual([signedIn(w), w.sent.length], [1, 2]);
+      }));
+  }
 
   it('asks the node the same few things for each entry when it is only said again, however many were proved before', () =>
     withSender(async (w) => {
@@ -446,7 +474,8 @@ describe('a stuck transaction', () => {
       assert.deepEqual([w.names('open'), w.names('ended')], [[`${pick.id}.json`], []], 'it stays open while its transaction can take the nonce');
       const r = await w.send([next]);
       assert.deepEqual([states(r.result), w.sent.at(-1)?.nonce], [[['next', recorded, null], ['pick', recorded, null]], 1n], r.stderr);
-      assert.deepEqual([w.names('open'), w.names('ended').length, w.recorder.records.size], [[], 2, 2]);
+      assert.deepEqual([w.names('open').length, w.names('ended').length, w.recorder.records.size], [2, 2, 2]);
+      assert.deepEqual([states((await w.send([next])).result), w.names('open')], [[['next', recorded, null], ['pick', recorded, null]], []]);
     }));
 
   it('is named with an entry that is recorded and whose transaction still waits behind it', () =>
@@ -524,7 +553,7 @@ describe('what an entry may cost', () => {
       assert.deepEqual(states(failed.result), [['pick', 'waiting', 'FAILED']], 'a failed transaction says nothing of the entry');
       const r = await w.send([pick, other], { settings });
       assert.deepEqual(states(r.result), [['pick', 'waiting', 'OVER_CAP'], ['other', recorded, null]]);
-      assert.deepEqual(states((await w.send([pick])).result), [['pick', recorded, null]]);
+      assert.deepEqual(states((await w.send([pick])).result), [['pick', recorded, null], ['other', recorded, null]]);
     }));
 
   it('counts a failed transaction at the most that it can cost until its receipt is in a final block', () =>
@@ -764,7 +793,7 @@ describe("the pass's own files", () => {
         const r = await w.send([pick, next]);
         assert.deepEqual([r.code, r.result.complete, states(r.result)], [SEND_ENTRIES_EXIT.done, true, [['pick', 'not known', 'KEPT_FILE'], ['next', recorded, null]]], r.stderr);
         assert.ok(r.stderr.includes(`could not be read: ${pick.id}. It is left as it is, and nothing is signed for its entry. The other entries go on.`), r.stderr);
-        assert.deepEqual(states((await w.send([])).result), [[pick.id, 'not known', 'KEPT_FILE']], 'it has a line in a pass that is not given its entry');
+        assert.deepEqual(states((await w.send([])).result), [['next', recorded, null], [pick.id, 'not known', 'KEPT_FILE']], 'it has a line in a pass that is not given its entry');
         assert.deepEqual([w.sent.slice(2).map((tx) => openForIn(tx.input)?.answer), await readFile(path, 'utf8')], [[next.text], damaged]);
 
         await writeFile(path, whole);
@@ -801,7 +830,7 @@ describe("the pass's own files", () => {
 
         await rm(moved);
         await writeFile(own, whole);
-        assert.deepEqual(states((await w.send([pick, another])).result), [['pick', recorded, null], ['another', recorded, null]]);
+        assert.deepEqual(states((await w.send([pick, another])).result), [['pick', recorded, null], ['another', recorded, null], ['next', recorded, null]]);
       }));
   }
 
@@ -829,7 +858,7 @@ describe("the pass's own files", () => {
       assert.deepEqual(states((await w.send([pick, next])).result), [['pick', 'not known', 'KEPT_FILE'], ['next', recorded, null]]);
       await writeFile(path, whole);
       const r = await w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_TWO_SENDS } });
-      assert.deepEqual([states(r.result), w.sent.map(({ nonce }) => nonce), w.recorder.records.size], [[['pick', recorded, null]], [0n, 0n, 1n], 2], r.stderr);
+      assert.deepEqual([states(r.result), w.sent.map(({ nonce }) => nonce), w.recorder.records.size], [[['pick', recorded, null], ['next', recorded, null]], [0n, 0n, 1n], 2], r.stderr);
     }));
 
   it('goes on with every entry, and raises their fees, while the folder has a file that is no entry\'s', () =>
@@ -898,7 +927,7 @@ describe("the pass's own files", () => {
       assert.deepEqual(states((await w.send([pick, next])).result), [['pick', 'not known', 'KEPT_FILE'], ['next', recorded, null]]);
       assert.deepEqual([w.sent.map((tx) => openForIn(tx.input)?.answer), await readFile(path, 'utf8')], [[next.text], '{']);
       w.recorder.record(pick.commitment, w.e.chain.finalized, START);
-      assert.deepEqual([states((await w.send([pick])).result), await readFile(path, 'utf8')], [[['pick', recorded, null]], '{']);
+      assert.deepEqual([states((await w.send([pick])).result), await readFile(path, 'utf8')], [[['pick', recorded, null], ['next', recorded, null]], '{']);
     }));
 });
 
@@ -919,8 +948,9 @@ describe('an entry that waits', () => {
       assert.deepEqual(w.sent.map((tx) => openForIn(tx.input)?.answer), [stuck.text, stuck.text, stuck.text, behind.text]);
       w.ms = Number(START) * 1000;
       makeFinal(w);
+      assert.deepEqual(lines((await w.send([])).result), [['behind', recorded, null], ['stuck', recorded, null], ['unsigned', notRecorded, null]]);
       assert.deepEqual(lines((await w.send([])).result), [['unsigned', notRecorded, null]]);
-      assert.deepEqual(lines((await w.send([])).result), [], 'what is proved is told once');
+      assert.deepEqual(lines((await w.send([])).result), [], 'what is proved is told twice');
     }));
 
   it('is kept, beside what earlier passes left, before anything is asked of the node', () =>
@@ -999,10 +1029,10 @@ describe('what a line shows of a name and what an entry may hold', () => {
       const places = refused.map((_, at) => `entry ${at + 1}`);
       const r = await w.send([...refused, longest], { names: [...places, longest.name] });
       assert.deepEqual(states(r.result), [...places.map((place) => [place, 'waiting', 'ENTRY_NAME']), ['n'.repeat(64), recorded, null]]);
-      assert.deepEqual([w.names('open'), w.names('ended')], [[], [`${longest.id}.json`]]);
+      assert.deepEqual([w.names('open'), w.names('ended')], [[`${longest.id}.json`], [`${longest.id}.json`]]);
       assert.deepEqual(found(r.stderr, ['\u001b', '\u202e', '"recorded"', 'n'.repeat(65), 'Pick', 'moon']), []);
       const good = [await w.entry('one'), await w.entry('two', { side: 'away' }), await w.entry('three', addEarlierGame(w))];
-      assert.deepEqual(states((await w.send(good)).result), ['one', 'two', 'three'].map((name) => [name, recorded, null]), 'the same entries go out under names of their own');
+      assert.deepEqual(states((await w.send(good)).result), ['one', 'two', 'three', 'n'.repeat(64)].map((name) => [name, recorded, null]), 'the same entries go out under names of their own');
     }));
 
   it('gives an entry by its place where the name in its saved file may not be shown', () =>
@@ -1035,11 +1065,12 @@ describe('what a line shows of a name and what an entry may hold', () => {
       const files = [...held, escaped, ...good];
       const names = [...files.slice(0, -1).map(({ name }) => name), `entry ${files.length}`];
       const lines = [...['password', 'node', 'key', 'escaped'].map((name) => [name, 'waiting', 'ENTRY_HOLDS_SECRET']), ['plain', recorded, null], ['entry 6', recorded, null]];
-      for (const pass of ['the first pass', 'the next one']) {
+      const kept = good.map(({ id }) => `${id}.json`).sort();
+      for (const [pass, open] of [['the first pass', kept], ['the next one', []]] as const) {
         const { result: r, written } = await writesOf(null, () => w.send(files, { names }));
         assert.deepEqual(states(r.result), lines, pass);
         assert.deepEqual(found([...written.values()].join('\n').toLowerCase(), [PASSWORD, BETTOR_KEY.slice(2), host]), [], pass);
-        assert.deepEqual([w.names('open'), w.names('ended').sort()], [[], good.map(({ id }) => `${id}.json`).sort()], pass);
+        assert.deepEqual([w.names('open').sort(), w.names('ended').sort()], [open, kept], pass);
       }
       assert.deepEqual(w.sent.map((tx) => openForIn(tx.input)?.answer), good.map(({ text }) => text));
       w.ms = Number(START) * 1000;
@@ -1091,7 +1122,7 @@ describe('what a line shows of a name and what an entry may hold', () => {
         assert.deepEqual([signedIn(w), w.kept('open', pick.id)], [1, before]);
 
         await setPassword(w, PASSWORD);
-        assert.deepEqual([states((await w.send([])).result), signedIn(w)], [[['pick', recorded, null]], 2]);
+        assert.deepEqual([states((await w.send([])).result).sort(), signedIn(w)], [[['next', recorded, null], ['pick', recorded, null]], 2]);
       }));
 
     it('is told as one that holds a secret also when its signature has expired, so that it is not signed again', () =>

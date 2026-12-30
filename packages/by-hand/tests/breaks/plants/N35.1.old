@@ -1,0 +1,3 @@
+    outer.stdout.write(line);
+    if (line === whole) await moveOn(ctx, report);
+    else say(ctx, S.unsaid);

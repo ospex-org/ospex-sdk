@@ -6,7 +6,10 @@ import { readEntry, type Entry } from './entry.js';
 import { AUTHORIZATION, authorizationOver, readSent, type Authorization, type Sent } from './open-for.js';
 import { HASH, makeFolder, placeOf, readText, syncFolder, writeDurable } from './payout-state.js';
 
-/** The two folders of `send-entries`' own files: the entries that it still has work with, and the ones that are proved. */
+/**
+ * The two folders of `send-entries`' own files: the entries that it still has work with, and the ones that are proved.
+ * One whose end went out in one line so far is in both.
+ */
 export const SEND_FOLDERS = { open: 'open', ended: 'ended' } as const;
 /** The file whose lock lets one pass at a time send from the wallet. */
 export const SEND_LOCK = 'send-entries.lock';
@@ -142,9 +145,19 @@ export async function saveSending(state: string, sending: Sending): Promise<void
   await writeDurable(pathOf(state, 'open', entryId(sending.entry)), fileText(sending));
 }
 
-/** Moves an entry that there is no more work with: it is saved as ended before it leaves the open ones. */
-export async function endSending(state: string, sending: Sending): Promise<void> {
-  const id = entryId(sending.entry);
-  await writeDurable(pathOf(state, 'ended', id), fileText(sending));
-  await rm(pathOf(state, 'open', id), { force: true });
+/** Saves an entry among the proved ones, flushed to the disk. Its file among the open ones stays. */
+export async function saveEnded(state: string, sending: Sending): Promise<void> {
+  await writeDurable(pathOf(state, 'ended', entryId(sending.entry)), fileText(sending));
+}
+
+/** Takes an entry out of the open ones. */
+export async function leaveOpen(state: string, { entry }: Sending): Promise<void> {
+  await rm(pathOf(state, 'open', entryId(entry)), { force: true });
+}
+
+/** Puts an entry back among the open ones alone, flushed to the disk: it is saved there before it leaves the proved ones. */
+export async function reopenSending(state: string, sending: Sending): Promise<void> {
+  await saveSending(state, sending);
+  await rm(pathOf(state, 'ended', entryId(sending.entry)), { force: true });
+  await syncFolder(join(state, SEND_FOLDERS.ended));
 }

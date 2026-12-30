@@ -573,6 +573,7 @@ const WHY_NOT_FURTHER: Record<string, string> = {
   UNKNOWN_FORMAT: 'its format is not one that this version knows',
   ENTRY_HOLDS_SECRET: "its text holds the wallet's password or key, or the node's address",
   NOT_SIGNED: "its author's signature is not beside it: run sign-entry on it",
+  END_NOT_SHOWN: 'an earlier pass proved its end, and the final block that the node gives now does not show it. Nothing is sent for it, and the next pass looks again',
   SignatureExpired: "its author's signature has expired",
   AlreadyRecorded: 'the recorder has it, and no final block shows it yet',
   OVER_CAP: 'it would cost more than the cap',
@@ -599,6 +600,10 @@ export const SEND_ENTRIES = {
   place: (at: number): string => `entry ${at}`,
   filePlace: (at: number): string => `file ${at}`,
   withheld: "A line is left out here: it would hold the wallet's password or key, or a part of the node's address.",
+  unsaid:
+    "The result is left out: it would hold the wallet's password or key, or a part of the node's address. No end counts as said, and the entries stay in the pass's folder. Give the wallet another password, or use another address for the node, and run the command again.",
+  notMoved: (entry: string, setting: string): string =>
+    `The pass's own file on ${entry} could not be moved. The next pass says its end again. Look at the folder of ${setting}: this command must be able to write there, and its disk must have room.`,
   unread: (file: string): string =>
     `The folder of open entries has a file that could not be read: ${file}. It is left as it is, and nothing is signed for its entry. The other entries go on. Put back a good copy of it, or move it out of that folder once you have settled what became of its transactions.`,
   otherWallet: (entry: string, wallet: string, setting: string): string =>

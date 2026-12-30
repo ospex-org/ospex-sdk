@@ -947,8 +947,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "a08deec35d1eae3d580b5713a5d98d19af903866928a464e23ada021c4df785a",
-     "afterSha256": "6a60dc9aed160fa8ddf5b66b97bbdbf524975303dca05eaaa1ae380f1177c4dd",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "af009f8da97377d994338126153c08ad8e582eadfc3ff3ce2f388a098dd2b532",
      "spanBeforeSha256": "21ce53f7166dc45bad43b60bf888433e6672cd74d777e0595e15991735dc483c",
      "spanAfterSha256": "ecd686118ad4ea0cfc1e4bdfca6e19f6da2e9ecd4911f8fa51da92581d9ccaaf"
     }
@@ -957,7 +957,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "send-entries after a stop > sends the saved transaction where the stop came between its save and its send",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:166"
+    "frame": "tests/send-entries.test.ts:177"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -974,8 +974,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "a08deec35d1eae3d580b5713a5d98d19af903866928a464e23ada021c4df785a",
-     "afterSha256": "9136837a603d6ad637defc70177aba8c5472d0b648afcbea4d8e2bd091f2bf0c",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "3863c76fd6ba43db785aa7c064943874ca9cae6c423df28f9c91e15e086d8358",
      "spanBeforeSha256": "88800f3a121d63d30b1dcacee0428abd440107866f09209d49d82b085156e8e8",
      "spanAfterSha256": "011e81e46bfee8ce894e4fa2696de429e905c43b3c3452cef24ba36a0529e7e9"
     }
@@ -984,7 +984,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "what the chain says of an entry > is not recorded while only a block after the final one has it",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:459"
+    "frame": "tests/send-entries.test.ts:652"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1001,8 +1001,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "a08deec35d1eae3d580b5713a5d98d19af903866928a464e23ada021c4df785a",
-     "afterSha256": "75ce8ecadeebe37eef96f07652b6def1dc233c8c11e8b31d33505d31da71c46c",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "34aa7c5aebb272897ebfc57ee7b99f14e49f6b1972043ff2d981ba2b5dd0e96c",
      "spanBeforeSha256": "c8e2ebe15c7d4e30463eeaec656a600e275197226bb7bd0d2ffeea9fba1115ba",
      "spanAfterSha256": "dd5fa164fc30f7bbe6e821ba5036cd21c53af74d98cd85b7fabc6e00e9a0163e"
     }
@@ -1011,7 +1011,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "what an entry may cost > leaves an entry that is over the cap and goes on with the others",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:350"
+    "frame": "tests/send-entries.test.ts:543"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1028,8 +1028,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "a08deec35d1eae3d580b5713a5d98d19af903866928a464e23ada021c4df785a",
-     "afterSha256": "8fbfe5aa1f45443a882dcbf8227f396ce7c10436da1e94414a12ee51a92246a0",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "54396e05c0f9801b0a135203e7f9c3cad33df7971852d268ee1c4c57139aac48",
      "spanBeforeSha256": "40b940ef357ac5224d304cbe84260e39251845cd2986da8c9cc818fd9d97a9da",
      "spanAfterSha256": "c9b69dc94ac40d9f157ec0ade4fa67eb07eee5bfb5bc830dbeb890620a1c7097"
     }
@@ -1038,7 +1038,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "an entry that waits > has a line in each later pass that is not given its file, and goes out when nothing holds it any more",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:753"
+    "frame": "tests/send-entries.test.ts:946"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1055,8 +1055,8 @@
    "sites": [
     {
      "target": "src/send-state.ts",
-     "beforeSha256": "4af4efbe687452aa1ea7f1a4fbf9fb1e79f4cfefa0623e5bc8d8a28cd0b30674",
-     "afterSha256": "e770731779871c384663c1695befbcafe74b76e925ec0dead49151fb496f2269",
+     "beforeSha256": "590ea1eab51656fa26bc59520855828250e6302dbe77ee03f70826c6f1d22758",
+     "afterSha256": "8605f914f897fa34d5c62dbd51542ba328ef587ae222c142a79bb2a28413ff68",
      "spanBeforeSha256": "bea430541f35fa39a7a3ef68c262714c9f2d114a7937e947a0f8f68d2920b99b",
      "spanAfterSha256": "ca81cec13768aa8049eef2fe72215983c3eeaae82680826a04f925c569bb907b"
     }
@@ -1065,11 +1065,146 @@
     "file": "tests/send-entries.test.ts",
     "test": "the pass's own files > signs nothing for an entry whose file is under a name that is no hash, leaves that file as it is, sends the others, and goes on when it is put right",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:635"
+    "frame": "tests/send-entries.test.ts:828"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
     "test": "the pass's own files > goes on with every entry, and raises their fees, while the folder has a file that is no entry's"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N34",
+   "guard": "An end is said by two passes: after the first line that has it, its entry stays open.",
+   "tests": [
+    "tests/send-entries.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "2667e76e0f9f7c98a575e5eb9c0a2336f7a4a2b59f19f6dfbae80e6d1dbe7379",
+     "spanBeforeSha256": "c91b71e6429d9420085b2a4fe100fff81c4988fda6fd94a4eac89a7a8f5f3635",
+     "spanAfterSha256": "5acd4ecde3c2e5983c99b819ee183d30a9d4a2a0832b26f7ca6dc67e1f3d0282"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-entries.test.ts",
+    "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the caller was stopped before it kept the line, and its caller holds the entry back",
+    "error": "AssertionError",
+    "frame": "tests/send-entries.test.ts:261"
+   },
+   "acceptance": {
+    "file": "tests/send-entries.test.ts",
+    "test": "send-entries after a stop > finishes an entry that an earlier pass left and that this one is not given"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N35",
+   "guard": "No entry moves before its end is written out: a pass that is stopped as its line goes out leaves all as it was.",
+   "tests": [
+    "tests/send-entries.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "aca123459d4eb183997f6379685f64eb6d508cb59e1423fc9a9a6580f2e97a9d",
+     "spanBeforeSha256": "8e029896c7eff2c1bc5a246f90ccdb1ae4e8790d95d0ca436a12f32be3de7813",
+     "spanAfterSha256": "a6ec0fb64356ef3fb54c57761357b48c2514b2de07e0e9bf2a9830f626f3c10e"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-entries.test.ts",
+    "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the pass that proved it was stopped as its line went out, and its caller holds the entry back",
+    "error": "AssertionError",
+    "frame": "tests/send-entries.test.ts:261"
+   },
+   "acceptance": {
+    "file": "tests/send-entries.test.ts",
+    "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the caller was stopped before it kept the line, and its caller holds the entry back"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N36",
+   "guard": "Nothing is sent or signed for an entry whose end was said and that is not given, also where the node does not show that end.",
+   "tests": [
+    "tests/send-entries.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "7b04453c292adf3b162c283cf6ac7cc91ad3ded7ea642cb0735cfec30b34f862",
+     "spanBeforeSha256": "7dfba62712c616542c7aa0d0ff0408b4a0ef6e2b9454699e88d3f1bee0c4e945",
+     "spanAfterSha256": "1cbd467094433d9f3b68ebfe01278df7f760fa99ce2575b873565537a4dcda8b"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-entries.test.ts",
+    "test": "the end of an entry > has nothing sent or signed after it was said, also where a node that is behind does not show it: a recorded one",
+    "error": "AssertionError",
+    "frame": "tests/send-entries.test.ts:363"
+   },
+   "acceptance": {
+    "file": "tests/send-entries.test.ts",
+    "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the caller was stopped before it kept the line, and its caller holds the entry back"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N37",
+   "guard": "The wallet is not opened to say an end again.",
+   "tests": [
+    "tests/send-entries.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "18cafb69948ec204e7b44498c05599404876528c47151744b452d5e9cb5c83b3",
+     "spanBeforeSha256": "3793a90d818390f56d1147b86eff8ac4fb53323c017c93c469b03c9afc1dcb27",
+     "spanAfterSha256": "80b9337b2ebd6c3d2d830a5d34dccdaa8a6c916d52aed2e3fc40273349f00e7c"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-entries.test.ts",
+    "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the caller was stopped before it kept the line, and its caller holds the entry back",
+    "error": "AssertionError",
+    "frame": "tests/send-entries.test.ts:75"
+   },
+   "acceptance": {
+    "file": "tests/send-entries.test.ts",
+    "test": "send-entries after a stop > finishes an entry that an earlier pass left and that this one is not given"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N38",
+   "guard": "An entry leaves the open ones after the second line that has its end, so no pass runs for it without end.",
+   "tests": [
+    "tests/send-entries.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "5cdfbba47d38d0adb609ffb5dbf3920e2b9a3dd3e415028072ee6b2f02478fd2",
+     "afterSha256": "d486f0bb7900d7f6f41018efec3d5b9da447cc619994f9c784f3845c73ba968c",
+     "spanBeforeSha256": "c91b71e6429d9420085b2a4fe100fff81c4988fda6fd94a4eac89a7a8f5f3635",
+     "spanAfterSha256": "72bf4bfef102a90ed9e4af80fc21690dd110d6d76184be5b901991154dbfa04c"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-entries.test.ts",
+    "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the caller was stopped before it kept the line, and its caller holds the entry back",
+    "error": "AssertionError",
+    "frame": "tests/send-entries.test.ts:263"
+   },
+   "acceptance": {
+    "file": "tests/send-entries.test.ts",
+    "test": "send-entries after a stop > finishes an entry that an earlier pass left and that this one is not given"
    },
    "hooks": []
   }
