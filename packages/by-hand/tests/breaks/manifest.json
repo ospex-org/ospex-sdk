@@ -1218,9 +1218,9 @@
     {
      "target": "src/send-entries.ts",
      "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "b8fecd2d7f7dc90fc6489e873ebb92b5398cd8c13da37277de5c47e739bb5b88",
+     "afterSha256": "e14a3db93d817ba695be2f11e0690123191b0ee3d302f71cbd0752b1306833b7",
      "spanBeforeSha256": "4b4a59f14dac8f3423718f10b6a710fe5a00bdfa1b3dc8b8a4f6a9f13cb25cc9",
-     "spanAfterSha256": "dd1fa1633f2c50ed62836eba7c416a63b2b0f82511860b653b7aab0cb05b5c55"
+     "spanAfterSha256": "50a6bbe1f7d54fd8d8e61e4b2db3a3fcc50c6520bddaa81af6432476b9d5b1ab"
     }
    ],
    "witness": {
