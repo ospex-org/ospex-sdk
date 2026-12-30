@@ -24,6 +24,8 @@ import { world, type World } from './world.js';
 export const SENDER = BETTOR;
 /** How many blocks the final one is behind the latest. */
 export const FINAL_LAG = 3n;
+/** What stops a run whose line nobody gets. */
+const CUT_OFF = 'the run was stopped as its line went out';
 /** The settings that let an entry cost 0.05 POL, more than ten times what one send can cost on the fake chain. */
 const WIDE_CAP = '0.05';
 
@@ -177,10 +179,9 @@ export class SendWorld {
     for (const tx of mined) if (tx !== undefined) this.recorder.mine(tx, block);
   }
 
-  /** One pass over these entries, held to what every pass keeps to. */
-  async send(entries: readonly (Written | string)[], options: SendOptions = {}): Promise<SendRun> {
-    const { seams, settings, label = BETTOR_LABEL, lock = memoryLocker(this.locks) } = options;
-    const files = entries.map((of) => (typeof of === 'string' ? of : of.file));
+  /** What one pass runs in: its clock goes on from where the one before left it. */
+  private worldOf(options: SendOptions, onStdout: () => void = () => undefined): World {
+    const { seams, settings } = options;
     const w: World = world({
       env: {
         POLYGON_RPC_URL: this.e.env.POLYGON_RPC_URL,
@@ -199,10 +200,32 @@ export class SendWorld {
         else options.onSleep(w);
       },
       onTrace: (event) => options.onTrace?.(event, w),
+      onStdout,
     });
+    return w;
+  }
+
+  private argv(files: readonly string[], label: string): string[] {
+    return ['send-entries', label, ...files, '--keystores', this.e.keystores.path];
+  }
+
+  /** One pass over these entries that is stopped as its line goes out: nobody has that line, and nothing that would come after it is done. */
+  async cutOff(entries: readonly Written[]): Promise<void> {
+    const w = this.worldOf({}, () => {
+      throw new Error(CUT_OFF);
+    });
+    await assert.rejects(run(this.argv(entries.map(({ file }) => file), BETTOR_LABEL), { ...w.ctx, lock: memoryLocker(this.locks) }), { message: CUT_OFF });
+    this.ms = w.clock.ms;
+  }
+
+  /** One pass over these entries, held to what every pass keeps to. */
+  async send(entries: readonly (Written | string)[], options: SendOptions = {}): Promise<SendRun> {
+    const { label = BETTOR_LABEL, lock = memoryLocker(this.locks) } = options;
+    const files = entries.map((of) => (typeof of === 'string' ? of : of.file));
+    const w = this.worldOf(options);
     const before = this.sent.length;
     const watch = { typedData: () => assert.fail('no typed data is signed') };
-    const code = await watchingSigner(watch, () => run(['send-entries', label, ...files, '--keystores', this.e.keystores.path], { ...w.ctx, lock }));
+    const code = await watchingSigner(watch, () => run(this.argv(files, label), { ...w.ctx, lock }));
     this.ms = w.clock.ms;
     const [stdout, stderr] = [w.stdout(), w.stderr()];
     assert.match(stdout, /^\{[^\n]*\}\n$/, 'stdout is one line of JSON');

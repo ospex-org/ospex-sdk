@@ -227,6 +227,170 @@ describe('send-entries after a stop', () => {
     }));
 });
 
+describe('the end of an entry', () => {
+  /** Runs a pass that is given these entries and can open no wallet, and gives the states in its line. */
+  const saysAlone = async (w: SendWorld, entries: readonly Written[] = []): Promise<ReturnType<typeof states>> => {
+    const r = await w.send(entries, { label: NO_LABEL });
+    assert.deepEqual([r.code, r.result.refusal, r.result.sender], [SEND_ENTRIES_EXIT.done, null, null], r.stderr);
+    return states(r.result);
+  };
+  /** Whether the pass has a file of its own on an entry among the open ones, and whether it has one among the proved ones. */
+  const isIn = (w: SendWorld, { id }: Written): [boolean, boolean] => [w.names('open').includes(`${id}.json`), w.names('ended').includes(`${id}.json`)];
+
+  const stops: Array<{ name: string; lose: (w: SendWorld, pick: Written) => Promise<unknown>; more: number }> = [
+    { name: 'the pass that proved it was stopped as its line went out', lose: (w, pick) => w.cutOff([pick]), more: 2 },
+    { name: 'the caller was stopped before it kept the line', lose: (w, pick) => w.send([pick]), more: 1 },
+  ];
+  const ways: Array<{ name: string; isGiven?: true; change?: (pick: Written) => Promise<void> }> = [
+    { name: 'the entry is given again', isGiven: true },
+    { name: 'its caller holds the entry back' },
+    { name: "the entry's file is gone", change: ({ file }) => rm(file) },
+  ];
+  for (const { name: stop, lose, more } of stops) {
+    for (const { name, isGiven = false, change } of ways) {
+      it(`is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: ${stop}, and ${name}`, () =>
+        withSender(async (w) => {
+          const pick = await w.entry('pick');
+          const given = isGiven ? [pick] : [];
+          await lose(w, pick);
+          await change?.(pick);
+          for (let pass = 0; pass < more; pass++) {
+            const [hasWork] = isIn(w, pick);
+            assert.deepEqual([await saysAlone(w, given), hasWork], [[['pick', recorded, null]], true]);
+          }
+          assert.deepEqual(isIn(w, pick), [false, true]);
+          assert.deepEqual([await saysAlone(w, given), w.sent.length], [isGiven ? [['pick', recorded, null]] : [], 1]);
+        }));
+    }
+  }
+
+  it('is said twice where the first proof of a pass is the first to find it, after a pass that had no final block by its deadline', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      assert.deepEqual(states((await w.send([pick], { onSleep: () => stepOnly(w, w.due()) })).result), [['pick', 'sent', 'DEADLINE']]);
+      makeFinal(w);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [true, true]]);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [false, true]]);
+      assert.deepEqual([await saysAlone(w), w.sent.length], [[], 1]);
+    }));
+
+  it('is said twice where the entry is not recorded and nothing was ever sent for it', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      await w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_ONE_SEND } });
+      w.ms = Number(START) * 1000;
+      makeFinal(w);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', notRecorded, null]], [true, true]]);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', notRecorded, null]], [false, true]]);
+      assert.deepEqual([await saysAlone(w), w.sent.length], [[], 0]);
+    }));
+
+  it('counts as said in the line of a pass that was stopped by another entry later', () =>
+    withSender(async (w) => {
+      const [pick, next] = [await w.entry('pick'), await w.entry('next', { side: 'away' })];
+      await w.send([pick], STOPPED);
+      w.step(w.due());
+      makeFinal(w);
+      for (const [given, open] of [[[next], true], [[], false]] as const) {
+        const r = await w.send(given, STOPPED);
+        assert.deepEqual([r.result.refusal, states(r.result).sort()], ['INTERRUPTED', [['next', 'sent', 'INTERRUPTED'], ['pick', recorded, null]]]);
+        assert.deepEqual([isIn(w, pick), isIn(w, next)], [[open, true], [true, false]]);
+        w.e.chain.sends.length = 0;
+      }
+    }));
+
+  it('does not count as said where a fixed line went out in place of the one that has it', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      await w.e.keystores.write(BETTOR_LABEL, keystoreText(BETTOR_KEY, SENDER.address));
+      await writeFile(w.passwordFile, SENDER.address);
+      const r = await w.send([pick], { names: ['entry 1'] });
+      assert.deepEqual([r.result.refusal, w.recorder.records.size, isIn(w, pick)], ['RESULT_HOLDS_SECRET', 1, [true, false]]);
+      await writeFile(w.passwordFile, PASSWORD);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [true, true]]);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [false, true]]);
+    }));
+
+  it('is in the line, with words on stderr, where the disk does not take its file, and is said again until it does', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      const r = await withNoRenameTo(w.pathOf('ended', pick.id), () => w.send([pick]));
+      assert.deepEqual([r.code, r.result.state, states(r.result), isIn(w, pick)], [SEND_ENTRIES_EXIT.done, 'done', [['pick', recorded, null]], [true, false]]);
+      assert.ok(r.stderr.includes('The next pass says its end again.'), r.stderr);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [true, true]]);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [false, true]]);
+    }));
+
+  it('does not count as said where the file among the proved ones cannot be read, and that file is written anew', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      await w.send([pick]);
+      const whole = w.kept('open', pick.id);
+      await writeFile(w.pathOf('ended', pick.id), '{');
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [true, true]]);
+      assert.deepEqual(w.kept('ended', pick.id), whole);
+      assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', recorded, null]], [false, true]]);
+    }));
+
+  const behind: Array<{ name: string; proved: 'recorded' | 'not recorded'; line: string; before: (w: SendWorld, pick: Written) => Promise<unknown>; prove: (w: SendWorld, pick: Written) => Promise<unknown> }> = [
+    { name: 'a recorded one', proved: recorded, line: 'sent', before: async () => undefined, prove: (w, pick) => w.send([pick]) },
+    {
+      name: 'one that is not recorded and was never sent',
+      proved: notRecorded,
+      line: 'waiting',
+      before: (w, pick) => w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_ONE_SEND } }),
+      prove: async (w) => {
+        w.ms = Number(START) * 1000;
+        makeFinal(w);
+        await saysAlone(w);
+      },
+    },
+  ];
+  for (const { name, proved, line, before, prove } of behind) {
+    it(`has nothing sent or signed after it was said, also where a node that is behind does not show it: ${name}`, () =>
+      withSender(async (w) => {
+        const { chain } = w.e;
+        const pick = await w.entry('pick');
+        await before(w, pick);
+        const early = { latest: chain.latest, finalized: chain.finalized };
+        await prove(w, pick);
+        const [late, sent] = [{ latest: chain.latest, finalized: chain.finalized }, w.sent.length];
+        Object.assign(chain, early);
+        const r = await w.send([]);
+        assert.deepEqual([r.code, r.result.sender, states(r.result), w.sent.length], [SEND_ENTRIES_EXIT.done, null, [['pick', line, 'END_NOT_SHOWN']], sent], r.stderr);
+        assert.deepEqual(isIn(w, pick), [true, true]);
+        Object.assign(chain, late);
+        assert.deepEqual([await saysAlone(w), isIn(w, pick)], [[['pick', proved, null]], [false, true]]);
+      }));
+  }
+
+  it('no longer counts once the entry is given again and goes out again, so that a stop then leaves a transaction that the next pass follows', () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      await w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_ONE_SEND } });
+      await rename(w.pathOf('open', pick.id), w.pathOf('ended', pick.id));
+      assert.deepEqual(states((await w.send([pick], STOPPED)).result), [['pick', 'sent', 'INTERRUPTED']]);
+      assert.deepEqual(isIn(w, pick), [true, false]);
+      w.e.chain.sends.length = 0;
+      assert.deepEqual(states((await w.send([])).result), [['pick', recorded, null]]);
+      assert.deepEqual([signedIn(w), w.sent.length], [1, 2]);
+    }));
+
+  it('asks the node the same few things for each entry when it is only said again, however many were proved before', () =>
+    withSender(async (w) => {
+      const { chain } = w.e;
+      const older = [await w.entry('one'), await w.entry('two', { side: 'away' })];
+      await w.send(older);
+      await saysAlone(w);
+      await w.send([await w.entry('three', { note: 'three' }), await w.entry('four', { note: 'four' })]);
+      const before = chain.requests.length;
+      assert.deepEqual((await saysAlone(w)).sort(), [['four', recorded, null], ['three', recorded, null]]);
+      const asked = new Map<string, number>();
+      for (const { method } of chain.requests.slice(before)) asked.set(method, (asked.get(method) ?? 0) + 1);
+      assert.deepEqual(Object.fromEntries(asked), { eth_chainId: 1, eth_getBlockByNumber: 3, eth_getCode: 2, eth_call: 5, eth_getTransactionCount: 2 });
+    }));
+});
+
 describe('a stuck transaction', () => {
   /** Lets the clock run with new blocks that leave the wallet's transactions out until the last sent is number `count`. */
   const minedFrom = (w: SendWorld, count: number, which: 'first' | 'last') => () => w.step(w.sent.length < count ? undefined : w.sent.at(which === 'first' ? 0 : -1));
