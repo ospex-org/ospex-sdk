@@ -172,8 +172,8 @@ async function writeNew(path: string, text: string, mode: number): Promise<void>
   }
 }
 
-/** Whether a name is one that `writeDurable` gives to the new file: a stop can leave that file there, before it is in its place. */
-export const isTemporary = (name: string): boolean => TEMPORARY_NAME.test(name);
+/** The name that a new file of `writeDurable` is to have, by the one that it has until then: a stop can leave it there. Null for a name of another form. */
+export const placeOf = (name: string): string | null => (TEMPORARY_NAME.test(name) ? name.replace(TEMPORARY_NAME, '') : null);
 
 /** Writes a file whole, durably: a new file beside it, flushed, renamed over it, and its folder flushed. */
 export async function writeDurable(path: string, text: string, mode = PRIVATE_FILE): Promise<void> {

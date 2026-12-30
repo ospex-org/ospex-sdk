@@ -4,7 +4,7 @@ import { keccak256, stringToBytes, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { readEntry, type Entry } from './entry.js';
 import { AUTHORIZATION, authorizationOver, readSent, type Authorization, type Sent } from './open-for.js';
-import { isTemporary, makeFolder, readText, syncFolder, writeDurable } from './payout-state.js';
+import { HASH, makeFolder, placeOf, readText, syncFolder, writeDurable } from './payout-state.js';
 
 /** The two folders of `send-entries`' own files: the entries that it still has work with, and the ones that are proved. */
 export const SEND_FOLDERS = { open: 'open', ended: 'ended' } as const;
@@ -99,6 +99,12 @@ async function readSending(path: string, recorder: Address): Promise<Sending | U
   } catch {
     return unread;
   }
+}
+
+/** Whether a name is the one that a new file on an entry has until it is in its place. */
+function isTemporary(name: string): boolean {
+  const place = placeOf(name);
+  return place !== null && place.endsWith(ENDING) && HASH.safeParse(place.slice(0, -ENDING.length)).success;
 }
 
 /** Whether what was read of a file is that it cannot be used. */

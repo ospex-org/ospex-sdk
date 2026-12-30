@@ -37,6 +37,8 @@ const [UNDER_ONE_SEND, UNDER_A_RISE, UNDER_TWO_SENDS, UNDER_TWICE_THE_MOST, UNDE
 const NO_HASH: Hex = `0x${'1'.repeat(64)}`;
 /** A label that no keystore has. */
 const NO_LABEL = 'not-there';
+/** How the name of a new file ends until the file is in its place. */
+const TEMPORARY_ENDING = `.${'a'.repeat(12)}.tmp`;
 /** More steps than the final block is behind the latest one. */
 const PAST_FINAL = 4;
 /** Stops a pass at its first wait, which comes after its first send. */
@@ -613,6 +615,7 @@ describe("the pass's own files", () => {
     { name: 'under its own name without the ending', to: (own) => join(dirname(own), basename(own, '.json')) },
     { name: 'under another name and of another version', to: (own) => `${own}.bak`, text: (whole) => JSON.stringify({ ...(JSON.parse(whole) as Kept), version: 2 }) },
     { name: 'there twice, once under another name', to: (own) => `${own}.bak`, isCopy: true },
+    { name: 'under a name that only ends like a temporary file', to: (own) => join(dirname(own), `a-copy.json${TEMPORARY_ENDING}`) },
   ];
 
   for (const { name, to, text = (whole: string) => whole, isCopy = false, holdsAnother = false } of misplaced) {

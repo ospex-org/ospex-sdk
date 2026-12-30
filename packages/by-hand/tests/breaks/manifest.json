@@ -812,8 +812,8 @@
    "sites": [
     {
      "target": "src/payout-state.ts",
-     "beforeSha256": "6713bc728ef9e58ec50d88cd853d75ea9daa584a4798573eb6b802f65d0ed66e",
-     "afterSha256": "2e85279a0e71162b7cbc9dea132664a9a4794e36fb7e0a424f944faf041959e5",
+     "beforeSha256": "4e94a737071dddb6a926ebdfa29f45179138618c45de4bf249b5a77963942d0c",
+     "afterSha256": "105559beb0b7d4e445fa4c64ba2c3cd26e921239b90d3bf419fb24e85262d52c",
      "spanBeforeSha256": "2f400c3ae341dcc03e9504003bfa4ff556cd4e59596b9680915fe3e6f58ffc6c",
      "spanAfterSha256": "f40951af5de9d74fa4983a8dd8c4d9d783e5e7d7040f7aabf4400c225c51ae4b"
     }
@@ -957,7 +957,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "send-entries after a stop > sends the saved transaction where the stop came between its save and its send",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:164"
+    "frame": "tests/send-entries.test.ts:166"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -984,7 +984,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "what the chain says of an entry > is not recorded while only a block after the final one has it",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:457"
+    "frame": "tests/send-entries.test.ts:459"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1011,7 +1011,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "what an entry may cost > leaves an entry that is over the cap and goes on with the others",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:348"
+    "frame": "tests/send-entries.test.ts:350"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1038,7 +1038,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "an entry that waits > has a line in each later pass that is not given its file, and goes out when nothing holds it any more",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:750"
+    "frame": "tests/send-entries.test.ts:753"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1055,8 +1055,8 @@
    "sites": [
     {
      "target": "src/send-state.ts",
-     "beforeSha256": "787e233b02dc064861efd4ece9f546fcea74631c947577b581f38b1d104d8f9d",
-     "afterSha256": "277e320981de4b455be4f3babb985abe5f7a85eb974f4a974808a6432805fd8a",
+     "beforeSha256": "4af4efbe687452aa1ea7f1a4fbf9fb1e79f4cfefa0623e5bc8d8a28cd0b30674",
+     "afterSha256": "e770731779871c384663c1695befbcafe74b76e925ec0dead49151fb496f2269",
      "spanBeforeSha256": "bea430541f35fa39a7a3ef68c262714c9f2d114a7937e947a0f8f68d2920b99b",
      "spanAfterSha256": "ca81cec13768aa8049eef2fe72215983c3eeaae82680826a04f925c569bb907b"
     }
@@ -1065,7 +1065,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the pass's own files > signs nothing for an entry whose file is under a name that is no hash, leaves that file as it is, sends the others, and goes on when it is put right",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:632"
+    "frame": "tests/send-entries.test.ts:635"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
