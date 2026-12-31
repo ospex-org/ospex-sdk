@@ -1,0 +1,2 @@
+  if (answer.kind === 'over' || (answer.kind === 'refusal' && isTransient(answer.status, answer.code))) {
+    if (answer.kind === 'refusal' && answer.prose) noteProse(ctx, run);

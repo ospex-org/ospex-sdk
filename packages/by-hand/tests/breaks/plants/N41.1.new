@@ -1,0 +1,2 @@
+      void reader.cancel().catch(() => undefined);
+      JSON.parse(new TextDecoder().decode(held.subarray(0, size)));

@@ -1,0 +1,1 @@
+Object.values(asRecord(asRecord(body)?.['sides']) ?? {}).some((page) => longer(page, 'quotes', PAGE_QUOTES))

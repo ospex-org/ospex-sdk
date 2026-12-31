@@ -1,0 +1,1 @@
+      const text = Number(res.headers.get('content-length')) > ANSWER_BYTES ? null : await res.text();
