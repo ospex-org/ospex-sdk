@@ -1,0 +1,1 @@
+  const words: Output = { write: (line) => held.writeFirst(outer.stderr, line, `${S.withheld}\n`) };

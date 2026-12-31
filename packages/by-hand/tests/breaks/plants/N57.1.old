@@ -1,0 +1,1 @@
+    if (item.sending.sent.every(({ fixed }) => fixed.from === key.address)) work.push(item);

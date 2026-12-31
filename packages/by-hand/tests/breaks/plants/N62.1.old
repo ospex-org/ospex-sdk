@@ -1,0 +1,2 @@
+  await saveSending(state, sending);
+  await rm(pathOf(state, 'ended', entryId(sending.entry)), { force: true });

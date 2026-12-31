@@ -1,0 +1,1 @@
+  const all = [...item.costs].reduce((sum, [of, cost]) => (of === nonce ? sum : sum + cost), most);

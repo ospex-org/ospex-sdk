@@ -1,0 +1,1 @@
+    const whole = (await signedMatches(serialized, fixed, (of) => call.isThisCall(of))) && (await isSignedByAuthor(recorder, entry, signed.expiry, signed.signature));

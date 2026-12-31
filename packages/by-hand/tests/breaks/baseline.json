@@ -1,5 +1,5 @@
 {
- "observedIn": "GitHub Actions run 52918581176, attempt 1, at 44408071c96a5c5d49b3eb921f5590820b151cd1",
+ "observedIn": null,
  "rows": [
   {
    "id": "N1-1",
@@ -216,6 +216,74 @@
   {
    "id": "N48",
    "class": "red"
+  },
+  {
+   "id": "N49",
+   "class": "survived"
+  },
+  {
+   "id": "N50",
+   "class": "survived"
+  },
+  {
+   "id": "N51",
+   "class": "survived"
+  },
+  {
+   "id": "N52",
+   "class": "survived"
+  },
+  {
+   "id": "N53",
+   "class": "survived"
+  },
+  {
+   "id": "N54",
+   "class": "survived"
+  },
+  {
+   "id": "N55",
+   "class": "survived"
+  },
+  {
+   "id": "N56",
+   "class": "survived"
+  },
+  {
+   "id": "N57",
+   "class": "survived"
+  },
+  {
+   "id": "N58",
+   "class": "survived"
+  },
+  {
+   "id": "N59",
+   "class": "survived"
+  },
+  {
+   "id": "N60",
+   "class": "survived"
+  },
+  {
+   "id": "N61",
+   "class": "survived"
+  },
+  {
+   "id": "N62",
+   "class": "survived"
+  },
+  {
+   "id": "N63",
+   "class": "survived"
+  },
+  {
+   "id": "N64",
+   "class": "survived"
+  },
+  {
+   "id": "N65",
+   "class": "survived"
   }
  ]
 }
