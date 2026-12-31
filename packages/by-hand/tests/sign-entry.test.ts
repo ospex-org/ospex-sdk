@@ -11,13 +11,14 @@ import { ENTRY_PASSWORD_SETTING } from '../src/sign-entry.js';
 import { openCommitment, openTypedData, signOpen } from '../src/recorder.js';
 import { Protected } from '../src/render.js';
 import { openSigner, typedSigner } from '../src/unlock.js';
-import { ENTRANT, entryFields, entryText, FITTING, GAME, PASSWORD, withEntry } from './entry-world.js';
+import * as W from '../src/words.js';
+import { ENTRANT, entryFields, entryText, FITTING, GAME, PASSWORD, withEntry, type EntryWorld, type PutOut, type SignOptions } from './entry-world.js';
 import { BETTOR_LABEL, SET, START } from './example.js';
-import { AUTHOR, AUTHOR_KEY, README_EXAMPLE, RECORDER } from './fake-recorder.js';
-import { STRANGER } from './keys.js';
+import { AUTHOR, AUTHOR_KEY, README_EXAMPLE, RECORDER, RECORDER_FORMATS, type RecorderFormat } from './fake-recorder.js';
+import { STRANGER, STRANGER_KEY } from './keys.js';
 import { keystoreText } from './keystore-maker.js';
 import { DIST, reachedBy, TEXTS } from './reach.js';
-import { found, shapes } from './scanner.js';
+import { found, leaks, shapes } from './scanner.js';
 import type { World } from './world.js';
 
 /** The recorder's typed data for an open entry, this test's own copy of its README's. */
@@ -48,6 +49,11 @@ function commitmentByHand(bytes: Uint8Array, format: string, games: Address): He
 const turned = (signature: Hex): Hex => `${signature.slice(0, -2)}${signature.endsWith('1b') ? '1c' : '1b'}` as Hex;
 
 const BYTE_ORDER_MARK = [0xef, 0xbb, 0xbf];
+const POSIX = process.platform !== 'win32';
+/** The most bytes that a password file has. */
+const PASSWORD_BYTES = 1_024;
+/** The formats that the commands are held to: the recorder's own, by name and id. */
+const NAMED = Object.entries(RECORDER_FORMATS) as Array<[RecorderFormat, Hex]>;
 const utf8 = (text: string): Buffer => Buffer.from(text, 'utf8');
 
 /** A right entry of exactly this many bytes. */
@@ -73,14 +79,14 @@ describe("the recorder's worked example", () => {
 });
 
 describe('an entry that is signed', () => {
-  for (const name of FORMATS) {
+  for (const [name, id] of NAMED) {
     it(`${name}: one Open, for the recorder on chain 137, with the file's own bytes, by its author, until the game's start`, async () => {
       await withEntry(async (w) => {
         const text = FITTING[name];
         await w.write(text);
         const { result, stderr } = await w.signsOnce();
 
-        const message = { author: AUTHOR.address, gameId: GAME, format: idOf(name), answer: text, expiry: START };
+        const message = { author: AUTHOR.address, gameId: GAME, format: id, answer: text, expiry: START };
         assert.deepEqual(w.signings, [{ ...TYPED, message }]);
         const latest = w.e.chain.blocks.get(w.e.chain.latest)!;
         assert.deepEqual(result, {
@@ -153,7 +159,7 @@ describe('nothing but an Open for the recorder, on chain 137, by its own author'
 
   it('a format that is not one of the three names is refused, and each of the three signs', async () => {
     await withEntry(async (w) => {
-      for (const format of FORMATS) {
+      for (const [format] of NAMED) {
         await w.write(entryText({ format }));
         await w.signsOnce();
       }
@@ -310,6 +316,132 @@ describe('an entry that holds a secret', () => {
   });
 });
 
+describe('what a run puts out', () => {
+  const REFUSED = 'RESULT_HOLDS_SECRET';
+  /** The one line of a result that is held back, its fields in order. */
+  const HELD_BACK = `{"state":"refused","refusal":"${REFUSED}","author":null,"game":null,"format":null,"commitment":null,"expiry":null,"signature":null,"block":null}\n`;
+  /** A part of an address that is long enough to be a credential, made up. */
+  const NODE_PART = 'made-up-node-part';
+  const DIGITS = AUTHOR_KEY.slice(2);
+
+  /** The whole line of the signed entry in the world's file, made here field by field and with the author's own signature. */
+  async function wholeLine(w: EntryWorld): Promise<string> {
+    const { number, hash, timestamp } = w.e.chain.blocks.get(w.e.chain.latest)!;
+    const [format, id] = NAMED[1]!;
+    const text = entryText();
+    const signature = await AUTHOR.signTypedData({ ...TYPED, message: { author: AUTHOR.address, gameId: GAME, format: id, answer: text, expiry: START } });
+    const commitment = commitmentByHand(utf8(text), format, SET.games);
+    return `{"state":"signed","refusal":null,"author":"${AUTHOR.address}","game":"${GAME}","format":"${format}","commitment":"${commitment}","expiry":"${START}","signature":"${signature}","block":{"number":"${number}","hash":"${hash}","time":"${timestamp}"}}\n`;
+  }
+
+  /** One run that makes one signature, whatever it then puts out. */
+  async function signing(w: EntryWorld, options: SignOptions = {}): Promise<PutOut> {
+    const before = w.signings.length;
+    const r = await w.putOut(options);
+    assert.equal(w.signings.length - before, 1, 'one signature is made');
+    return r;
+  }
+
+  /** Where a run put out any of these values, each one clipped. */
+  const leftIn = ({ stdout, stderr }: PutOut, values: readonly string[]): string[] => leaks([{ name: 'stdout', text: stdout }, { name: 'stderr', text: stderr }], values);
+
+  const nodeWith = (w: EntryWorld, part: string): SignOptions => ({ settings: { POLYGON_RPC_URL: `${w.e.env.POLYGON_RPC_URL}/${part}` } });
+
+  /** A value that no line may hold, how a run comes to know it, and the same run with another one. */
+  interface Held {
+    name: string;
+    value: string;
+    set: (w: EntryWorld, value: string) => Promise<SignOptions>;
+    other: string;
+  }
+
+  const inResult: Held[] = [
+    { name: 'the password', value: START.toString(), set: (w, value) => w.setPassword(value).then(() => ({})), other: (START + 1n).toString() },
+    { name: "a part of the node's address", value: START.toString(), set: async (w, value) => nodeWith(w, `?made-up=${value}`), other: (START + 1n).toString() },
+    {
+      name: 'the key',
+      value: AUTHOR_KEY,
+      set: async (w, value) => {
+        w.e.chain.blocks.get(w.e.chain.latest)!.hash = value as Hex;
+        return {};
+      },
+      other: idOf('the hash of a made-up block'),
+    },
+  ];
+  for (const { name, value, set, other } of inResult) {
+    it(`a result that would hold ${name} is held back whole and ends refused, and with another value the same result goes out byte for byte`, async () => {
+      await withEntry(async (w) => {
+        const held = await signing(w, await set(w, value));
+        assert.deepEqual([held.code, held.stdout], [1, HELD_BACK]);
+        assert.deepEqual([leftIn(held, shapes(value)), /nothing was signed/i.test(held.stderr)], [[], false], 'the value is nowhere, and a signature that was made is not denied');
+
+        const { code, stdout } = await signing(w, await set(w, other));
+        assert.deepEqual([code, stdout], [0, await wholeLine(w)]);
+      });
+    });
+  }
+
+  const inWords: Held[] = [
+    { name: 'the password', value: `a-${PASSWORD}`, set: (w, value) => w.setPassword(PASSWORD, value).then(() => ({ label: value })), other: 'a-label' },
+    { name: 'the key', value: DIGITS, set: (w, value) => w.setPassword(PASSWORD, value).then(() => ({ label: value })), other: 'a-label' },
+    { name: "a part of the node's address", value: NODE_PART, set: (w, value) => w.setPassword(PASSWORD, value).then(() => ({ ...nodeWith(w, NODE_PART), label: value })), other: 'a-label' },
+  ];
+  for (const { name, value, set, other } of inWords) {
+    it(`words that would hold ${name} are left out, with the same result beside them, and with another label they go out`, async () => {
+      await withEntry(async (w) => {
+        const held = await signing(w, await set(w, value));
+        assert.deepEqual([held.code, held.stdout], [0, await wholeLine(w)]);
+        assert.deepEqual(leftIn(held, [PASSWORD, ...shapes(value)]), []);
+        assert.match(held.stderr, /^[^\n]+\n$/, 'one line says that a line is left out');
+
+        const { stdout, stderr } = await signing(w, await set(w, other));
+        assert.deepEqual([stdout, stderr], [await wholeLine(w), `${W.SIGN_ENTRY.signed(other, NAMED[1]![0], GAME.toString())}\n`]);
+      });
+    });
+  }
+
+  const refusals: Array<{ name: string; keystore: string | null; refusal: string; line: (label: string) => string }> = [
+    { name: 'names no keystore', keystore: null, refusal: 'KEYSTORE', line: W.U5 },
+    { name: 'names a file that is no keystore', keystore: '{}', refusal: 'KEYSTORE', line: W.U6 },
+    { name: 'names a keystore of another password', keystore: keystoreText(AUTHOR_KEY, 'another-made-up-password'), refusal: 'WRONG_PASSWORD', line: (label) => W.TAKE.wrongPassword(ENTRY_PASSWORD_SETTING, label) },
+    { name: "names another author's keystore", keystore: keystoreText(STRANGER_KEY, PASSWORD), refusal: 'NOT_ITS_AUTHOR', line: (label) => W.SIGN_ENTRY.author(label, STRANGER.address) },
+  ];
+  for (const { name, keystore, refusal, line } of refusals) {
+    it(`a refusal keeps its name and leaves out the words with the label where the label holds the password and ${name}`, async () => {
+      await withEntry(async (w) => {
+        for (const label of [PASSWORD, `my-${PASSWORD}-1`, 'a-label']) {
+          if (keystore !== null) await w.e.keystores.write(label, keystore);
+          const { stderr } = await w.refuses(refusal, { label });
+          assert.equal(stderr === `${line(label)}\n`, label === 'a-label', `${refusal}: its words go out with a label that holds nothing, and with no other`);
+        }
+      });
+    });
+  }
+
+  it('where no line may go out in place of one that is held back, that stream stays empty', async () => {
+    await withEntry(async (w) => {
+      await w.setPassword('"refusal":');
+      const result = await signing(w);
+      assert.deepEqual([result.code, result.stdout], [1, '']);
+
+      const text = entryText({ game: { id: Number(GAME) }, note: 'no-space' });
+      assert.equal(text.includes(' '), false);
+      await w.write(text);
+      await w.setPassword(' ');
+      const words = await signing(w);
+      assert.deepEqual([words.code, (JSON.parse(words.stdout) as { state: string }).state, words.stderr], [0, 'signed', '']);
+    });
+  });
+
+  it("an entry that holds a part of the node's address is signed as before: what may go out is no limit on what is signed", async () => {
+    await withEntry(async (w) => {
+      await w.write(entryText({ note: NODE_PART }));
+      const { code, stdout } = await signing(w, nodeWith(w, NODE_PART));
+      assert.deepEqual([code, (JSON.parse(stdout) as { state: string }).state], [0, 'signed']);
+    });
+  });
+});
+
 describe('what stops a run', () => {
   it('a game with no start on the chain is refused by its number, and with a start it signs', async () => {
     await withEntry(async (w) => {
@@ -354,6 +486,26 @@ describe('what stops a run', () => {
       await writeFile(w.passwordFile, 'another-made-up-password');
       await w.refuses('WRONG_PASSWORD');
       await writeFile(w.passwordFile, PASSWORD);
+      await w.signsOnce();
+    });
+  });
+
+  it('a password file that its group can read is refused and nothing is signed, and one that its owner alone can read signs', { skip: !POSIX }, async () => {
+    await withEntry(async (w) => {
+      await chmod(w.passwordFile, 0o640);
+      const { stderr } = await w.refuses('PASSWORD_FILE');
+      assert.equal(stderr, `${W.TAKE.passwordFile(ENTRY_PASSWORD_SETTING)}\n`);
+      await chmod(w.passwordFile, 0o600);
+      await w.signsOnce();
+    });
+  });
+
+  it('a password file of one byte over 1 KiB is refused and nothing is signed, and one of 1 KiB signs', async () => {
+    await withEntry(async (w) => {
+      await w.setPassword('x'.repeat(PASSWORD_BYTES + 1));
+      const { stderr } = await w.refuses('PASSWORD_FILE');
+      assert.equal(stderr, `${W.TAKE.passwordFile(ENTRY_PASSWORD_SETTING)}\n`);
+      await w.setPassword('x'.repeat(PASSWORD_BYTES));
       await w.signsOnce();
     });
   });
@@ -421,6 +573,10 @@ describe('what it reaches', () => {
       assert.deepEqual([sends.test(other.get('transaction.js') ?? ''), asks.test(other.get('prompt.js') ?? '')], [true, true], 'the search finds both where they are');
     });
   }
+
+  it("the formats that it takes are the recorder's own list, each by its name and its id, and no other", () => {
+    assert.deepEqual(FORMATS.map((name) => [name, formatId(name)]), NAMED);
+  });
 
   it("a format's id is the Keccak-256 of its name", () => {
     assert.deepEqual(FORMATS.map(formatId), FORMATS.map(idOf));

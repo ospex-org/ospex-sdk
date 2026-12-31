@@ -5,6 +5,7 @@ import {
   decodeFunctionData,
   encodeAbiParameters,
   encodeErrorResult,
+  encodeFunctionData,
   encodeFunctionResult,
   getAddress,
   keccak256,
@@ -62,12 +63,32 @@ export const AUTHOR_KEY: Hex = keccak256(toBytes("a made-up author for the recor
 export const AUTHOR = privateKeyToAccount(AUTHOR_KEY);
 export const RECORDER: Address = README_EXAMPLE.recorder;
 
+/** The formats of the recorder's own list, each name with its id: `formats/names.json` of ospex-recorder at commit 5b0a193ba878558c3bb3516ec407c74004d51d7e. */
+export const RECORDER_FORMATS = {
+  'ospex.model-pick.v1': '0xd37a43bb0098318ce8a9e9953542f12204d92068ed297f4527e67d9f6424d3b0',
+  'ospex.rule-pick.v1': '0xc1541976500603c1638f0098dabe0ebb8cccfe159dda2e71a2da9ece64e2ca8c',
+  'ospex.person-pick.v1': '0x6aac2478405a25d7f23b01c1ea9854723c79af4ed1b1c48da76c6c86fefdd214',
+} as const satisfies Record<string, Hex>;
+export type RecorderFormat = keyof typeof RECORDER_FORMATS;
+
 interface Call {
   to?: string;
   data?: Hex;
 }
 
 type Answer = { result: Hex } | { error: { code: number; message: string; data?: Hex } };
+
+/** The four parts that the contract keeps a record under. */
+export interface RecordKey {
+  author: Address;
+  gameId: bigint;
+  format: Hex;
+  commitment: Hex;
+}
+
+/** The contract's key of a record: the hash of its four parts. */
+export const keyOf = ({ author, gameId, format, commitment }: RecordKey): Hex =>
+  keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'bytes32' }, { type: 'bytes32' }], [author, gameId, format, commitment]));
 
 /** One record: the block that it stands from, its game's start and its state. */
 interface FakeRecord {
@@ -124,6 +145,13 @@ export function openForIn(data: Hex): OpenForArgs | null {
   return { author, gameId, format, answer, expiry, signature };
 }
 
+/** The calldata of an `openFor` with these arguments. */
+export const openForData = ({ author, gameId, format, answer, expiry, signature }: OpenForArgs): Hex =>
+  encodeFunctionData({ abi: RECORDER_ABI, functionName: 'openFor', args: [author, gameId, format, answer, expiry, signature] });
+
+/** The key of the record that an `openFor` makes. */
+const keyIn = ({ author, gameId, format, answer }: OpenForArgs): RecordKey => ({ author, gameId, format, commitment: commitmentOf(author, gameId, format, answer) });
+
 /** Who signed an `openFor`'s entry, by the contract's typed data. */
 export function signerOf({ author, gameId, format, answer, expiry, signature }: OpenForArgs): Promise<Address> {
   return recoverTypedDataAddress({
@@ -147,16 +175,31 @@ export function signerOf({ author, gameId, format, answer, expiry, signature }: 
 export class FakeRecorder {
   /** The blocks that the recorder, the games set's starts and the records were each read at, in order. */
   readonly reads: Array<{ of: 'recorder' | 'start' | 'record'; at: unknown }> = [];
-  /** The records, by their commitments. */
+  /** What each `getRecord` was asked with, in order, as its calldata says. */
+  readonly asked: RecordKey[] = [];
+  /** The records, by their keys. */
   readonly records = new Map<Hex, FakeRecord>();
+  /** The records that a test gave one block, by that block's hash. */
+  private readonly staged = new Map<Hex, Map<Hex, FakeRecord>>();
 
   constructor(readonly chain: FakeChain) {
     chain.intercept = (method, params) => (method === 'eth_call' ? this.call(params[0] as Call, params[1]) : undefined);
   }
 
   /** A record from a block on, whoever sent it. */
-  record(commitment: Hex, from: bigint, start: bigint, state: number = RECORD_STATE.open): void {
-    this.records.set(commitment, { from, start, state });
+  record(key: RecordKey, from: bigint, start: bigint, state: number = RECORD_STATE.open): void {
+    this.records.set(keyOf(key), { from, start, state });
+  }
+
+  /** The record that a block has under a key: the one that a test gave that very block, else one that stands from it or from an earlier one. */
+  recordAt(key: RecordKey, block: FakeBlock): FakeRecord | undefined {
+    const found = (this.staged.get(block.hash) ?? this.records).get(keyOf(key));
+    return found !== undefined && found.from <= block.number ? found : undefined;
+  }
+
+  /** Gives one block a record that belongs to it by its hash: a block that takes its place does not have it. */
+  stage(key: RecordKey, block: FakeBlock, start: bigint, state: number = RECORD_STATE.open): void {
+    this.staged.set(block.hash, new Map([...this.records, [keyOf(key), { from: block.number, start, state }]]));
   }
 
   /** Puts a sent transaction in a block: it records its entry, or fails where the contract would refuse it there. */
@@ -164,16 +207,16 @@ export class FakeRecorder {
     const args = openForIn(tx.input);
     const refused = fails || args === null || this.refusal(args, at) !== null;
     this.chain.mine(tx, at, refused ? 0 : 1);
-    if (!refused && args !== null) this.record(commitmentOf(args.author, args.gameId, args.format, args.answer), at.number, this.chain.games.get(args.gameId)?.start ?? 0n);
+    if (!refused && args !== null) this.record(keyIn(args), at.number, this.chain.games.get(args.gameId)?.start ?? 0n);
   }
 
   /** The contract's refusal of an `openFor` in a block, in its order, or null. The signature is not looked at here: a test holds each send to it. */
-  private refusal({ author, gameId, format, answer, expiry }: OpenForArgs, at: FakeBlock): Hex | null {
+  private refusal(args: OpenForArgs, at: FakeBlock): Hex | null {
+    const { gameId, expiry } = args;
     const game = this.chain.stateAt(at).games.get(gameId);
-    const commitment = commitmentOf(author, gameId, format, answer);
-    const known = this.records.get(commitment);
+    const key = keyIn(args);
     if (at.timestamp >= expiry) return encodeErrorResult({ abi: RECORDER_ABI, errorName: 'SignatureExpired', args: [expiry] });
-    if (known !== undefined && known.from <= at.number) return encodeErrorResult({ abi: RECORDER_ABI, errorName: 'AlreadyRecorded', args: [commitment] });
+    if (this.recordAt(key, at) !== undefined) return encodeErrorResult({ abi: RECORDER_ABI, errorName: 'AlreadyRecorded', args: [keyOf(key)] });
     if (game?.status !== VERIFIED) return encodeErrorResult({ abi: RECORDER_ABI, errorName: 'GameNotVerified', args: [gameId, BigInt(game?.status ?? 0)] });
     if (at.timestamp >= game.start) return encodeErrorResult({ abi: RECORDER_ABI, errorName: 'TooLate', args: [gameId, game.start] });
     return null;
@@ -194,7 +237,8 @@ export class FakeRecorder {
     if (getAddress(to) !== SET.games || !data.startsWith(toFunctionSelector(GAMES[0]))) return undefined;
     this.reads.push({ of: 'start', at });
     const id = BigInt(`0x${data.slice(10)}`);
-    if (this.chain.games.get(id)?.start !== 0n) return undefined;
+    const block = this.blockAt(at);
+    if (block === undefined || this.chain.stateAt(block).games.get(id)?.start !== 0n) return undefined;
     return reverted(encodeErrorResult({ abi: GAMES, errorName: 'OspexGames__StartNotWritten', args: [id] }));
   }
 
@@ -213,10 +257,11 @@ export class FakeRecorder {
     }
     if (!data.startsWith(toFunctionSelector(RECORDER_ABI[1]))) return undefined;
     this.reads.push({ of: 'record', at });
-    const { args } = decodeFunctionData({ abi: RECORDER_ABI, data }) as { args: readonly [Address, bigint, Hex, Hex] };
-    const found = this.records.get(args[3]);
-    const stands = found !== undefined && found.from <= block.number;
-    return { result: encodeFunctionResult({ abi: RECORDER_ABI, functionName: 'getRecord', result: stands ? [found.start, found.state] : [0n, RECORD_STATE.absent] }) };
+    const [author, gameId, format, commitment] = decodeFunctionData({ abi: RECORDER_ABI, data }).args as readonly [Address, bigint, Hex, Hex];
+    const key: RecordKey = { author, gameId, format, commitment };
+    this.asked.push(key);
+    const found = this.recordAt(key, block);
+    return { result: encodeFunctionResult({ abi: RECORDER_ABI, functionName: 'getRecord', result: found === undefined ? [0n, RECORD_STATE.absent] : [found.start, found.state] }) };
   }
 }
 

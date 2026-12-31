@@ -2,12 +2,12 @@ import fs from 'node:fs';
 import files from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 
-type Doors = Pick<typeof files, 'open' | 'readFile' | 'rename'>;
+type Doors = Pick<typeof files, 'open' | 'readFile' | 'rename' | 'rm'>;
 type Open = typeof files.open;
 
 /** Runs a body with some of the functions the package opens and reads its files with replaced, and puts them back. */
 async function withDoors<T>(replaced: Partial<Doors>, body: () => Promise<T>): Promise<T> {
-  const kept: Doors = { open: files.open, readFile: files.readFile, rename: files.rename };
+  const kept: Doors = { open: files.open, readFile: files.readFile, rename: files.rename, rm: files.rm };
   Object.assign(files, replaced);
   syncBuiltinESMExports();
   try {
@@ -98,15 +98,25 @@ export async function withNoRenameTo<T>(path: string, body: () => Promise<T>): P
   return withDoors({ rename }, body);
 }
 
-/** One thing done to a file or a folder: by a handle that was opened on its path, or a rename that took its text to its path. */
-export interface Step {
-  path: string;
-  did: 'open' | 'write' | 'flush' | 'close' | 'rename';
+/** Runs a body in which nothing can take the file at this path away. */
+export async function withNoRemovalOf<T>(path: string, body: () => Promise<T>): Promise<T> {
+  const inner = files.rm;
+  const rm: typeof inner = async (asked, options) => {
+    if (asked === path) throw new Error('the file could not be taken away');
+    await inner(asked, options);
+  };
+  return withDoors({ rm }, body);
 }
 
-/** Runs a body and keeps what it does to each file and folder that it opens, in the order in which each thing was done. */
-export async function stepsOf<T>(body: () => Promise<T>): Promise<{ result: T; steps: Step[] }> {
-  const inner = { open: files.open, rename: files.rename };
+/** One thing done to a file or a folder: by a handle that was opened on its path, a rename that took its text to its path, or its removal. Or a send, which has no path. */
+export interface Step {
+  path: string;
+  did: 'open' | 'write' | 'flush' | 'close' | 'rename' | 'remove' | 'send';
+}
+
+/** Runs a body and keeps what it does to each file and folder that it opens or removes, in the order in which each thing was done. The body is given the call that puts a send among them. */
+export async function stepsOf<T>(body: (send: () => void) => Promise<T>): Promise<{ result: T; steps: Step[] }> {
+  const inner = { open: files.open, rename: files.rename, rm: files.rm };
   const steps: Step[] = [];
   const open = async (...asked: Parameters<Open>): ReturnType<Open> => {
     const handle = await inner.open(...asked);
@@ -128,7 +138,11 @@ export async function stepsOf<T>(body: () => Promise<T>): Promise<{ result: T; s
     await inner.rename(from, to);
     steps.push({ path: String(to), did: 'rename' });
   };
-  return { result: await withDoors({ open, rename }, body), steps };
+  const rm: typeof files.rm = async (path, options) => {
+    await inner.rm(path, options);
+    steps.push({ path: String(path), did: 'remove' });
+  };
+  return { result: await withDoors({ open, rename, rm }, () => body(() => void steps.push({ path: '', did: 'send' }))), steps };
 }
 
 /** Runs a body in which the first `count` opens of one file wait for each other, so that all of them come before any is done. */
