@@ -7,7 +7,9 @@ import { describe, it } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { formatEther, parseTransaction, toHex, type Hex, type TransactionSerializable } from 'viem';
 import type { Locker } from '../src/context.js';
+import { readEntry } from '../src/entry.js';
 import { flockLocker } from '../src/headless.js';
+import { readSent } from '../src/open-for.js';
 import { SEND_SETTINGS } from '../src/send-entries.js';
 import { SEND_ENTRIES_EXIT } from '../src/send-result.js';
 import * as W from '../src/words.js';
@@ -210,8 +212,12 @@ describe('the one call that is sent', () => {
       const path = w.pathOf('open', pick.id);
       const kept = JSON.parse(await readFile(path, 'utf8')) as Kept;
       const keep = (...transactions: Hex[]): Promise<void> => writeFile(path, JSON.stringify({ ...kept, transactions }));
+      const entry = readEntry(Buffer.from(pick.text));
+      assert.ok(typeof entry !== 'string');
       for (const { name, change } of never) {
-        await keep(await signedBy(SENDER, tx, change(tx, args)));
+        const raw = await signedBy(SENDER, tx, change(tx, args));
+        assert.equal(await readSent(raw, RECORDER, entry), null, name);
+        await keep(raw);
         const r = await w.send([pick]);
         assert.deepEqual([states(r.result), w.sent.length], [[['pick', 'not known', 'KEPT_FILE']], 0], name);
       }
@@ -222,6 +228,7 @@ describe('the one call that is sent', () => {
       const first = await signedBy(SENDER, tx);
       for (const { name, change } of later) {
         const second = await signedBy(SENDER, tx, change(tx, args));
+        assert.equal((await readSent(second, RECORDER, entry))?.serialized, second, name);
         await keep(first, second);
         const before = w.sent.length;
         const r = await w.send([pick], STOPPED);

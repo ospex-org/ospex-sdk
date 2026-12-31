@@ -412,8 +412,10 @@ describe('what a run puts out', () => {
       await withEntry(async (w) => {
         for (const label of [PASSWORD, `my-${PASSWORD}-1`, 'a-label']) {
           if (keystore !== null) await w.e.keystores.write(label, keystore);
-          const { stderr } = await w.refuses(refusal, { label });
-          assert.equal(stderr === `${line(label)}\n`, label === 'a-label', `${refusal}: its words go out with a label that holds nothing, and with no other`);
+          const r = await w.putOut({ label });
+          assert.deepEqual([r.code, r.stdout, w.signings.length], [1, signEntryLine(signEntryRefused(refusal)), 0]);
+          assert.equal(r.stderr === `${line(label)}\n`, label === 'a-label', `${refusal}: its words go out with a label that holds nothing, and with no other`);
+          assert.deepEqual(leftIn(r, shapes(PASSWORD)), []);
         }
       });
     });
