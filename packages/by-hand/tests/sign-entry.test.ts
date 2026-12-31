@@ -7,6 +7,7 @@ import { describe, it } from 'node:test';
 import { KeystoreSigner } from '@ospex/sdk/signers/keystore';
 import { concat, hashTypedData, keccak256, pad, recoverTypedDataAddress, toBytes, toHex, type Address, type Hex } from 'viem';
 import { formatId, FORMATS, readEntry } from '../src/entry.js';
+import { signEntryLine, signEntryRefused } from '../src/entry-result.js';
 import { ENTRY_PASSWORD_SETTING } from '../src/sign-entry.js';
 import { openCommitment, openTypedData, signOpen } from '../src/recorder.js';
 import { Protected } from '../src/render.js';
@@ -493,8 +494,8 @@ describe('what stops a run', () => {
   it('a password file that its group can read is refused and nothing is signed, and one that its owner alone can read signs', { skip: !POSIX }, async () => {
     await withEntry(async (w) => {
       await chmod(w.passwordFile, 0o640);
-      const { stderr } = await w.refuses('PASSWORD_FILE');
-      assert.equal(stderr, `${W.TAKE.passwordFile(ENTRY_PASSWORD_SETTING)}\n`);
+      const { code, stdout, stderr } = await w.putOut();
+      assert.deepEqual([code, w.signings.length, stderr, stdout], [1, 0, `${W.TAKE.passwordFile(ENTRY_PASSWORD_SETTING)}\n`, signEntryLine(signEntryRefused('PASSWORD_FILE'))]);
       await chmod(w.passwordFile, 0o600);
       await w.signsOnce();
     });

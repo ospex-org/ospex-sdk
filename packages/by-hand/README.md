@@ -86,6 +86,8 @@ Set two things: POLYGON_RPC_URL and OSPEX_ENTRY_PASSWORD_FILE, the full path of 
 
 It writes one line to stdout, a JSON object, and everything else to stderr. state is signed, with exit code 0, or refused, with exit code 1. refusal is a name, or null. The rest is null unless state is signed: author, game and format are the entry's own, commitment is the recorder's hash of the entry, expiry is the game's start in seconds, signature is the author's, and block is the one that the start was read at.
 
+Before a run writes a line to either stream, the line is checked against the node's address, and against the keystore's password and its key from the moment the run has read each. A line that holds any of them is left out. If the result is left out, the command prints a line with state refused and the refusal RESULT_HOLDS_SECRET, and a signature that was made is not given out.
+
 ## send-entries
 
     send-entries <label> [<entry file>...] [--keystores <folder>]

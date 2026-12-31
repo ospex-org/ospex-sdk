@@ -249,8 +249,8 @@ export class SendWorld {
   }
 
   /** One pass over these entries none of whose words can be written: its exit code, and what is on stdout. */
-  async unheard(entries: readonly Written[]): Promise<{ code: number; stdout: string }> {
-    const w = this.worldOf({});
+  async unheard(entries: readonly Written[], options: SendOptions = {}): Promise<{ code: number; stdout: string }> {
+    const w = this.worldOf(options);
     const stderr: Output = { write: () => assert.fail('the words could not be written') };
     const code = await run(this.argv(entries.map(({ file }) => file), BETTOR_LABEL), { ...w.ctx, stderr, lock: memoryLocker(this.locks) });
     this.ms = w.clock.ms;

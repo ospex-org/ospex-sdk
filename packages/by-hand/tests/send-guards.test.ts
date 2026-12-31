@@ -1,8 +1,10 @@
 import './guard.js';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { chmod, copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { formatEther, parseTransaction, toHex, type Hex, type TransactionSerializable } from 'viem';
 import type { Locker } from '../src/context.js';
 import { flockLocker } from '../src/headless.js';
@@ -16,6 +18,7 @@ import { stepsOf, withNoRemovalOf, withNoRenameTo } from './file-door.js';
 import { BETTOR_KEY, MAKER, STRANGER } from './keys.js';
 import { keystoreText } from './keystore-maker.js';
 import { memoryLocker } from './payout-world.js';
+import { DIST } from './reach.js';
 import { GAME, SENDER, START, states, withSender, type Kept, type SendOptions, type SendRun, type SendWorld, type Written } from './send-world.js';
 import type { Transaction } from './signer-door.js';
 
@@ -32,12 +35,21 @@ const [ONE_SEND, ONE_RISE, ONE_IN_A_BLOCK] = [GAS * FEE, GAS * ((FEE * 125n) / 1
 const PASSWORD_BYTES = 1_024;
 /** More steps than the final block is behind the latest one. */
 const PAST_FINAL = 4;
+/** The file in the pass's folder that its lock is on. */
+const LOCK = 'send-entries.lock';
+/** How long the system may take to let go of what an ended process held, in milliseconds. */
+const LETS_GO_MS = 10_000;
+/** A program that takes the lock on the path that it is given and ends without giving it back: with 0 where it had it. */
+const TAKES_AND_ENDS = `const { flockLocker } = await import(${JSON.stringify(pathToFileURL(join(DIST, 'headless.js')).href)}); process.exit((await flockLocker(process.argv[1], 0)) === null ? 1 : 0);`;
 /** Stops a pass at its first wait, which comes after its first send. */
 const STOPPED: SendOptions = { onSleep: ({ controller }) => controller.abort() };
 const recorded = 'recorded';
 
 /** The setting that lets an entry cost this many wei. */
 const capOf = (wei: bigint): SendOptions => ({ settings: { [SEND_SETTINGS.cap]: formatEther(wei) } });
+
+/** What the end of a pass's process does to a lock that the pass still holds. */
+const endProcess = (w: SendWorld): void => w.locks.clear();
 
 /** Puts new blocks on the chain until the latest one before them is final. */
 function makeFinal(w: SendWorld): void {
@@ -255,7 +267,7 @@ describe('two passes at one moment', () => {
         assert.deepEqual([code, result.refusal, states(result)], [SEND_ENTRIES_EXIT.refused, 'ANOTHER_PASS', [['other', 'not known', 'ANOTHER_PASS']]]);
         assert.deepEqual([states(first.result), w.sent.map(({ input }) => openForIn(input)?.answer)], [[['pick', recorded, null]], [pick.text]]);
 
-        const path = join(w.state, 'send-entries.lock');
+        const path = join(w.state, LOCK);
         if (lock !== null) assert.deepEqual([asked, w.locks.size], [[[path, 0], [path, 0]], 0]);
         else {
           const free = await flockLocker(path, 0);
@@ -275,15 +287,29 @@ describe('two passes at one moment', () => {
       assert.deepEqual(states((await w.send([pick])).result), [['pick', recorded, null]]);
     }));
 
-  it('a pass whose words cannot be written ends with no result: no other pass sends until its process is over, and the next one then goes on', () =>
+  for (const { name, options, sends } of [
+    { name: 'after its one send', options: {}, sends: 1 },
+    { name: 'with its entry over the cap, so that it sends nothing', options: capOf(ONE_SEND - 1n), sends: 0 },
+  ]) {
+    it(`a pass whose words cannot be written ends with no result, and once its process has ended the next pass takes the lock and nothing is sent twice: ${name}`, () =>
+      withSender(async (w) => {
+        const pick = await w.entry('pick');
+        const { code, stdout } = await w.unheard([pick], options);
+        assert.deepEqual([code, stdout.includes('{'), w.sent.length], [SEND_ENTRIES_EXIT.stopped, false, sends]);
+        endProcess(w);
+        const { result } = await w.send([pick]);
+        assert.deepEqual([result.refusal, states(result), w.sent.length], [null, [['pick', recorded, null]], 1]);
+      }));
+  }
+
+  it("the system's own lock is free once the process that held it has ended without giving it back", { skip: !POSIX }, () =>
     withSender(async (w) => {
-      const pick = await w.entry('pick');
-      const { code, stdout } = await w.unheard([pick]);
-      assert.deepEqual([code, stdout.includes('{'), w.sent.length], [SEND_ENTRIES_EXIT.stopped, false, 1]);
-      const meanwhile = await w.send([pick]);
-      assert.deepEqual([meanwhile.result.refusal, w.sent.length], ['ANOTHER_PASS', 1]);
-      w.locks.clear();
-      assert.deepEqual([states((await w.send([pick])).result), w.sent.length], [[['pick', recorded, null]], 1]);
+      const path = join(w.state, LOCK);
+      const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '--eval', TAKES_AND_ENDS, path], { env: {}, input: '', encoding: 'utf8' });
+      assert.equal(status, 0, stderr);
+      const next = await flockLocker(path, LETS_GO_MS);
+      assert.notEqual(next, null);
+      await next?.release();
     }));
 });
 

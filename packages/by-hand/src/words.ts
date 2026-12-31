@@ -559,6 +559,9 @@ export const SIGN_ENTRY = {
   author: (label: string, address: string): string => `The entry's author is not ${label}, which is ${address}. Nothing was signed.`,
   differs: "The signature that was made is not the author's over this entry, so it was dropped. Report it.",
   signed: (label: string, format: string, game: string): string => `${label} signed a ${format} entry on game ${game}. Nothing was sent.`,
+  withheld: "A line is left out here: it would hold the keystore's password or key, or a part of the node's address.",
+  unsaid:
+    "The result is left out: it would hold the keystore's password or key, or a part of the node's address. If a signature was made, it is not given out. Give the keystore another password, or use another address for the node, and run the command again.",
 } as const;
 
 /** `read-entries`' own usage line. */
