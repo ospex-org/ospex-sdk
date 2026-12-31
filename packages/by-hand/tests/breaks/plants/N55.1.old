@@ -1,0 +1,1 @@
+    if ((tx.value ?? 0n) !== 0n || tx.data === undefined || tx.data.toLowerCase() !== fixed.data.toLowerCase()) return false;

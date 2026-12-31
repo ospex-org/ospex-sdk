@@ -1,0 +1,1 @@
+  if (held === null) throw new Refused('ANOTHER_PASS', S.busy);

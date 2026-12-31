@@ -1,0 +1,1 @@
+    if (again.hash === f.hash) return { block: f, value };

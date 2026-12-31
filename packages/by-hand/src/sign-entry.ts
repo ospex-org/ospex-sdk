@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import type { TypedDataSigner } from '@ospex/rules';
 import { getAddress, type Address } from 'viem';
 import { isRevert, type Block, type Node } from './chain.js';
-import { checkInterrupt, type Context } from './context.js';
+import { checkInterrupt, type Context, type Output } from './context.js';
 import { readableTexts, readEntry, type Entry, type EntryFault } from './entry.js';
 import { Refused, refusalOf } from './entry-refusal.js';
 import { SIGN_ENTRY_EXIT, signEntryLine, signEntryRefused, type SignEntryArgs, type SignEntryResult } from './entry-result.js';
@@ -17,6 +17,8 @@ import * as W from './words.js';
 
 /** The setting that names the password file of the keystore that an entry is signed with. */
 export const ENTRY_PASSWORD_SETTING = 'OSPEX_ENTRY_PASSWORD_FILE';
+/** Why a result has no value in it: the whole one would hold a protected value. */
+const RESULT_HOLDS_SECRET = 'RESULT_HOLDS_SECRET';
 const S = W.SIGN_ENTRY;
 
 const FAULT_LINES: Record<EntryFault, string> = { ENTRY_SIZE: S.size(MAX_ANSWER_BYTES), ENTRY_TEXT: S.text, ENTRY_FORM: S.form, UNKNOWN_FORMAT: S.format };
@@ -28,31 +30,65 @@ export function refuseSignEntry(ctx: Context, line: string): number {
   return SIGN_ENTRY_EXIT.refused;
 }
 
-/** Signs one entry's bytes for the recorder. Its words go to stderr and its result, one line, to stdout. It sends nothing and writes no file. */
+/** What nothing that a run puts out may hold, for as long as the run lasts. */
+class Held {
+  /** The keystore's password and its key, each from when it is known. An entry's own text is held to these alone. */
+  readonly own = new Protected([]);
+  private readonly node: Protected;
+
+  constructor({ env }: Context) {
+    const read = readSetting(env, NODE_SETTING);
+    this.node = new Protected([env[NODE_SETTING] ?? '', read.ok ? read.url : ''].filter((url) => url !== ''));
+  }
+
+  /** Whether a text holds a protected value, as those stand now. */
+  isIn(text: string): boolean {
+    return this.node.heldIn(text) || this.own.heldIn(text);
+  }
+
+  /** Writes the first of these texts that holds no protected value, and nothing where each of them does. */
+  writeFirst(out: Output, ...texts: readonly string[]): void {
+    const safe = texts.find((text) => !this.isIn(text));
+    if (safe !== undefined) out.write(safe);
+  }
+}
+
+/**
+ * Signs one entry's bytes for the recorder. Its words go to stderr and its result, one line, to stdout. It sends
+ * nothing and writes no file. Each line of both is held to the protected values as they stand when it is written: a
+ * fixed one goes in place of words that hold any, and a refusal in place of such a result.
+ */
 export async function signEntry(outer: Context, args: SignEntryArgs): Promise<number> {
-  const ctx: Context = { ...outer, stdout: outer.stderr };
+  const held = new Held(outer);
+  const words: Output = { write: (line) => held.writeFirst(outer.stderr, line, `${S.withheld}\n`) };
+  const ctx: Context = { ...outer, stdout: words, stderr: words };
   let result: SignEntryResult;
   try {
-    result = await sign(ctx, args);
+    result = await sign(ctx, args, held);
   } catch (err) {
     const { name, line } = refusalOf(err);
     if (line !== null) say(ctx, line);
     result = signEntryRefused(name);
   }
-  outer.stdout.write(signEntryLine(result));
+  if (held.isIn(signEntryLine(result))) {
+    say(ctx, S.unsaid);
+    result = signEntryRefused(RESULT_HOLDS_SECRET);
+  }
+  held.writeFirst(outer.stdout, signEntryLine(result));
   return SIGN_ENTRY_EXIT[result.state];
 }
 
-async function sign(ctx: Context, args: SignEntryArgs): Promise<SignEntryResult> {
+async function sign(ctx: Context, args: SignEntryArgs, held: Held): Promise<SignEntryResult> {
   const { nodeUrl, passwordFile } = readSettings(ctx);
   const recorder = ctx.seams?.recorder ?? RECORDER;
   if (recorder === null) throw new Refused('NO_RECORDER', S.noRecorder);
+  held.own.password((await ownPassword(passwordFile)) ?? '');
   const entry = await entryIn(args.file);
 
   const node = await openPolygon(ctx, nodeUrl);
   const { games, start, block } = await readGame(node, recorder, entry.gameId);
 
-  const key = await openAuthor(ctx, args, passwordFile, entry);
+  const key = await openAuthor(ctx, args, passwordFile, entry, held.own);
   checkInterrupt(ctx);
   ctx.trace?.('sign');
   let signature = await signOpen(key, recorder, entry, start);
@@ -105,12 +141,11 @@ async function readGame(node: Node, recorder: Address, gameId: bigint): Promise<
 }
 
 /** The key, narrowed to typed data, once the entry holds neither it nor its password, and names its address as the author. */
-async function openAuthor(ctx: Context, args: SignEntryArgs, passwordFile: string, entry: Entry): Promise<TypedDataSigner> {
+async function openAuthor(ctx: Context, args: SignEntryArgs, passwordFile: string, entry: Entry, secrets: Protected): Promise<TypedDataSigner> {
   const { label } = args;
   const keystore = await readKeystore(ctx, keystoresFolder(ctx, args.keystores), label);
   const password = await ownPassword(passwordFile);
   if (password === null) throw new Refused('PASSWORD_FILE', W.TAKE.passwordFile(ENTRY_PASSWORD_SETTING));
-  const secrets = new Protected([]);
   const opened = await openSigner(keystore, password, secrets);
   if (!opened.ok) throw opened.wrongPassword ? new Refused('WRONG_PASSWORD', W.TAKE.wrongPassword(ENTRY_PASSWORD_SETTING, label)) : new Refused('KEYSTORE', W.U6(label));
   if (readableTexts(entry.answer).some((text) => secrets.heldIn(text))) throw new Refused('ENTRY_HOLDS_SECRET', S.secret(label));

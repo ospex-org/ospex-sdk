@@ -130,7 +130,7 @@ export class ReadWorld {
     const told = { answer: action === ACTION.seal ? '' : text, salt: action === ACTION.reveal ? SALT : zeroHash };
     const event: RecordedEvent = { author, gameId, format, commitment, action, start, ...told, ...says };
     const after = state === undefined ? [RECORD_STATE.open, RECORD_STATE.sealed, RECORD_STATE.opened][action] : state;
-    if (after !== null && after !== undefined) this.recorder.record(event.commitment, block, start, after);
+    if (after !== null && after !== undefined) this.recorder.record(event, block, start, after);
     const logIndex = this.logs.length;
     const log: KeptLog = { address: RECORDER, ...recordedLog(event), block, blockHash: null, transaction: idOf(`transaction ${logIndex}`), logIndex, removed: false };
     this.logs.push(log);

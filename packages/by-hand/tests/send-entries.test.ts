@@ -19,7 +19,7 @@ import { BETTOR_KEY } from './keys.js';
 import { found, shapes } from './scanner.js';
 import { accountIn, type SentTransaction } from './fake-chain.js';
 import { stepsOf, withNoRenameTo, writesOf } from './file-door.js';
-import { AUTHOR, AUTHOR_KEY, openForIn, RECORD_STATE, RECORDER } from './fake-recorder.js';
+import { AUTHOR, AUTHOR_KEY, keyOf, openForIn, RECORD_STATE, RECORDER } from './fake-recorder.js';
 import { keystoreText } from './keystore-maker.js';
 import { GAME, named, PART, SENDER, START, states, withSender, type Kept, type SendOptions, type SendWorld, type Written } from './send-world.js';
 
@@ -121,7 +121,7 @@ describe('send-entries', () => {
       assert.deepEqual(w.sent.map((tx) => [tx.nonce, openForIn(tx.input)?.gameId]), [[0n, EARLIER_GAME], [1n, GAME]]);
       assert.deepEqual(w.sent.map((tx) => openForIn(tx.input)?.answer), [sooner.text, later.text]);
       assert.deepEqual(receiptsAtSend, [0, 1]);
-      const first = w.recorder.records.get(sooner.commitment);
+      const first = w.recorder.records.get(keyOf(sooner));
       assert.ok(first !== undefined && (finalAtSend[1] ?? 0n) < first.from, 'the second goes before the first is final');
       assert.deepEqual(r.result.entries.map(({ transactions }) => transactions), [[w.sent[1]?.hash], [w.sent[0]?.hash]]);
       assert.deepEqual([w.names('open').length, w.names('ended').length], [2, 2]);
@@ -522,7 +522,7 @@ describe('a stuck transaction', () => {
     withSender(async (w) => {
       const [pick, next] = [await w.entry('pick'), await w.entry('next', { side: 'away' })];
       await w.send([pick], { onSleep: ({ controller }) => controller.abort() });
-      w.recorder.record(pick.commitment, w.e.chain.latest, START);
+      w.recorder.record(pick, w.e.chain.latest, START);
       for (let i = 0; i < 4; i++) w.step();
       const held = await w.send([pick], { settings: { [SEND_SETTINGS.cap]: UNDER_A_RISE }, onSleep: () => w.step() });
       assert.deepEqual(states(held.result), [['pick', recorded, null]]);
@@ -540,9 +540,9 @@ describe('a stuck transaction', () => {
       await w.send([stuck, pick], { onSleep: ({ controller }) => (w.sent.length === 1 ? stepOnly(w, w.due()) : controller.abort()) });
       chain.receipts.clear();
       chain.sends.length = 0;
-      w.recorder.records.delete(stuck.commitment);
+      w.recorder.records.delete(keyOf(stuck));
       chain.changeFrom(chain.finalized + 1n, (state) => void state.accounts.set(SENDER.address.toLowerCase(), { ...accountIn(state, SENDER.address), nonce: 0n }));
-      w.recorder.record(pick.commitment, chain.latest, START);
+      w.recorder.record(pick, chain.latest, START);
       makeFinal(w);
       const r = await w.send([stuck, pick], { settings: { [SEND_SETTINGS.cap]: UNDER_A_RISE }, onSleep: () => w.step() });
       assert.deepEqual(states(r.result), [['stuck', 'sent', 'OVER_CAP'], ['pick', recorded, null]], r.stderr);
@@ -694,7 +694,7 @@ describe('what the chain says of an entry', () => {
   it('is recorded when another sender sent it, with nothing sent here', () =>
     withSender(async (w) => {
       const pick = await w.entry('pick');
-      w.recorder.record(pick.commitment, w.e.chain.latest, START);
+      w.recorder.record(pick, w.e.chain.latest, START);
       const r = await w.send([pick]);
       assert.deepEqual([states(r.result), w.sent.length], [[['pick', recorded, null]], 0]);
     }));
@@ -702,7 +702,7 @@ describe('what the chain says of an entry', () => {
   it('is not recorded while only a block after the final one has it', () =>
     withSender(async (w) => {
       const pick = await w.entry('pick');
-      w.recorder.record(pick.commitment, w.e.chain.latest, START);
+      w.recorder.record(pick, w.e.chain.latest, START);
       const early = await w.send([pick], { ...STOPPED, isJudgedByTest: true });
       assert.deepEqual(states(early.result), [['pick', 'waiting', 'AlreadyRecorded']]);
       makeFinal(w);
@@ -713,7 +713,7 @@ describe('what the chain says of an entry', () => {
     it(`is ${state === RECORD_STATE.open ? '' : 'not '}recorded after the game's start when its record is ${name}`, () =>
       withSender(async (w) => {
         const pick = await w.entry('pick');
-        if (state !== RECORD_STATE.absent) w.recorder.record(pick.commitment, w.e.chain.latest, START, state);
+        if (state !== RECORD_STATE.absent) w.recorder.record(pick, w.e.chain.latest, START, state);
         w.ms = Number(START) * 1000;
         for (let i = 0; i < 4; i++) w.step();
         const r = await w.send([pick]);
@@ -981,7 +981,7 @@ describe("the pass's own files", () => {
       await writeFile(path, '{');
       assert.deepEqual(states((await w.send([pick, next])).result), [['pick', 'not known', 'KEPT_FILE'], ['next', recorded, null]]);
       assert.deepEqual([w.sent.map((tx) => openForIn(tx.input)?.answer), await readFile(path, 'utf8')], [[next.text], '{']);
-      w.recorder.record(pick.commitment, w.e.chain.finalized, START);
+      w.recorder.record(pick, w.e.chain.finalized, START);
       assert.deepEqual([states((await w.send([pick])).result), await readFile(path, 'utf8')], [[['pick', recorded, null], ['next', recorded, null]], '{']);
     }));
 });

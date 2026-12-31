@@ -4,11 +4,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Seams } from '../src/context.js';
-import type { FormatName } from '../src/entry.js';
 import { signEntryRefused, type SignEntryResult } from '../src/entry-result.js';
 import { run } from '../src/main.js';
 import { example, GAME, PASSWORD, type Example } from './example.js';
-import { AUTHOR, AUTHOR_KEY, FakeRecorder, RECORDER } from './fake-recorder.js';
+import { AUTHOR, AUTHOR_KEY, FakeRecorder, RECORDER, type RecorderFormat } from './fake-recorder.js';
 import { keystoreText } from './keystore-maker.js';
 import { leaks } from './scanner.js';
 import { watchingSigner, type TypedData } from './signer-door.js';
@@ -39,7 +38,7 @@ const [AUTHOR_TEXT, GAME_TEXT, NUMBER_TEXT] = [
 ];
 
 /** An entry for each format that fits it whole: the format's own good example, on the example's game. */
-export const FITTING: Readonly<Record<FormatName, string>> = {
+export const FITTING: Readonly<Record<RecorderFormat, string>> = {
   'ospex.model-pick.v1': `{"asked":{"prompt":"${'0123456789abcdef'.repeat(4)}","record":"${'fedcba9876543210'.repeat(4)}"},${AUTHOR_TEXT},"beatsClose":0.58,"closeLine":3.5,"consensus":2,"driver":"news","expects":"The home guard is listed as doubtful, and if he is ruled out the number falls from 4 to 3.5.","format":"ospex.model-pick.v1",${GAME_TEXT},"news":4,"players":[{"name":"Made-up Guard","note":"Doubtful with an ankle, and the offence runs through him.","plays":false,"team":"home"}],${NUMBER_TEXT},"reasons":"The number has not moved since the last report made him doubtful. If he plays, it stays where it is and little is lost.","side":"away","softness":2,"trend":1,"units":1,"valuation":2,"wins":0.53,"wouldPass":false}`,
   'ospex.rule-pick.v1': `{${AUTHOR_TEXT},"format":"ospex.rule-pick.v1",${GAME_TEXT},${NUMBER_TEXT},"rule":"baseline-underdog","rules":"baseline-rules-v1","side":"away","units":1}`,
   'ospex.person-pick.v1': `{${AUTHOR_TEXT},"format":"ospex.person-pick.v1",${GAME_TEXT},${NUMBER_TEXT},"side":"away","units":5,"words":"Both teams played last night, and the away team is deeper."}`,
@@ -53,6 +52,13 @@ export interface SignOptions {
   file?: string;
   /** Called with the run's own world before the run starts. */
   onStart?: (w: World) => void;
+}
+
+/** What one run put out, as it stands. */
+export interface PutOut {
+  code: number;
+  stdout: string;
+  stderr: string;
 }
 
 export interface SignRun {
@@ -86,8 +92,14 @@ export class EntryWorld {
     return writeFile(this.file, entry);
   }
 
-  /** One run with no terminal and its input closed: one line of JSON on stdout, and none of the world's secrets or paths on either stream. */
-  async sign(options: SignOptions = {}): Promise<SignRun> {
+  /** Gives the entrant's key this password, in a keystore under this label and in the password file. */
+  async setPassword(password: string, label = ENTRANT): Promise<void> {
+    await this.e.keystores.write(label, keystoreText(AUTHOR_KEY, password));
+    await writeFile(this.passwordFile, password);
+  }
+
+  /** One run with no terminal and its input closed, and what it puts out. */
+  async putOut(options: SignOptions = {}): Promise<PutOut> {
     const { seams, settings, label = ENTRANT, file = this.file, onStart } = options;
     const w: World = world({
       env: { POLYGON_RPC_URL: this.e.env.POLYGON_RPC_URL, OSPEX_ENTRY_PASSWORD_FILE: this.passwordFile, ...settings },
@@ -98,7 +110,12 @@ export class EntryWorld {
     onStart?.(w);
     const watch = { typedData: (data: TypedData) => void this.signings.push(data), transaction: () => assert.fail('no transaction is signed') };
     const code = await watchingSigner(watch, () => run(['sign-entry', label, file, '--keystores', this.e.keystores.path], w.ctx));
-    const [stdout, stderr] = [w.stdout(), w.stderr()];
+    return { code, stdout: w.stdout(), stderr: w.stderr() };
+  }
+
+  /** The same, held to one line of JSON on stdout, and none of the world's secrets or paths on either stream. */
+  async sign(options: SignOptions = {}): Promise<SignRun> {
+    const { code, stdout, stderr } = await this.putOut(options);
     assert.match(stdout, /^\{[^\n]*\}\n$/, 'stdout is one line of JSON');
     const result = JSON.parse(stdout) as SignEntryResult;
     assert.deepEqual(Object.keys(result), Object.keys(signEntryRefused('')));

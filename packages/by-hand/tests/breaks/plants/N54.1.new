@@ -1,0 +1,1 @@
+      const [, state] = await node.view<readonly [bigint, number]>(RECORDER_ABI, recorder, 'getRecord', [items[0]!.sending.entry.author, entry.gameId, entry.format, openCommitment(recorder, games, entry)], at);

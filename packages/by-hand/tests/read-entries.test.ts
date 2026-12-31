@@ -10,7 +10,7 @@ import { RECORD_STATES } from '../src/recorder.js';
 import * as W from '../src/words.js';
 import { ENTRANT, entryFields, entryText, FITTING } from './entry-world.js';
 import { PASSWORD } from './example.js';
-import { AUTHOR, ACTION, RECORD_STATE, RECORDER } from './fake-recorder.js';
+import { AUTHOR, ACTION, keyOf, RECORD_STATE, RECORDER } from './fake-recorder.js';
 import { STRANGER } from './keys.js';
 import { DIST, reachedBy, TEXTS } from './reach.js';
 import { faultsIn, FINAL, FIRST, GAME, idOf, MODEL, SALT, SECOND, SPAN, START, STARTED, THIRD, withReader, type KeptLog, type Put } from './read-world.js';
@@ -75,7 +75,7 @@ describe('the entries that are read', () => {
             ],
           },
         ]);
-        assert.ok(w.recorder.records.has(commitment as Hex));
+        assert.ok(w.recorder.records.has(keyOf({ author: AUTHOR.address, gameId: GAME, format: idOf(name), commitment: commitment as Hex })));
       });
     });
   }

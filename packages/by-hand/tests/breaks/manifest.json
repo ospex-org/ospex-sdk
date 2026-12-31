@@ -1477,6 +1477,472 @@
     "test": "what the bound leaves as it was > the time-out and Ctrl+C end a request also when the memory is collected while no headers come"
    },
    "hooks": []
+  },
+  {
+   "id": "N49",
+   "guard": "A result of sign-entry that would hold the keystore's password or key, or a part of the node's address, is held back whole, and the run ends refused.",
+   "tests": [
+    "tests/sign-entry.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/sign-entry.ts",
+     "beforeSha256": "cabd87bd5d6d44b0911224240ac2502734173d1b82f5da9e706dbd1f51381106",
+     "afterSha256": "cd83aa8ad332dc0347b4c090604f670a770ce4a32ce8e4b6bfe4243bb42e9886",
+     "spanBeforeSha256": "c7365e6cfe8854980521f346716d77c4ef292e801701c8196e2e39bf9d39187e",
+     "spanAfterSha256": "7a83bbf4e0a4d5febedf3fbfd054128fa30f46a1211e217a9eb9f9dcb8108afc"
+    },
+    {
+     "target": "src/sign-entry.ts",
+     "beforeSha256": "cd83aa8ad332dc0347b4c090604f670a770ce4a32ce8e4b6bfe4243bb42e9886",
+     "afterSha256": "90fc090625fe52a035958248fb57364629311d79d2e1cc54cef15ee62cb02d08",
+     "spanBeforeSha256": "a78c16ecdfaf8858f1e90b73f1988e808829217031bef07b1bd6987d90f7cc45",
+     "spanAfterSha256": "423d014ded819dda760ec81ecf47d066054f1c0ce4866cd3c4b11ae0e2fc3c05"
+    }
+   ],
+   "witness": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what a run puts out > a result that would hold the password is held back whole and ends refused, and with another value the same result goes out byte for byte",
+    "error": "AssertionError",
+    "frame": "tests/sign-entry.test.ts:376"
+   },
+   "acceptance": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what a run puts out > an entry that holds a part of the node's address is signed as before: what may go out is no limit on what is signed"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N50",
+   "guard": "A line of sign-entry's words that would hold a protected value is not written: a fixed line takes its place.",
+   "tests": [
+    "tests/sign-entry.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/sign-entry.ts",
+     "beforeSha256": "cabd87bd5d6d44b0911224240ac2502734173d1b82f5da9e706dbd1f51381106",
+     "afterSha256": "bd107602305762ab5b5e67eba7520e7e09eba6d5303d195d506f43dbf23ca9e4",
+     "spanBeforeSha256": "9be92c2572b9e2b5a3f9eea42a8a455c3b1fe6576bd39bde087a1bccfdc293ee",
+     "spanAfterSha256": "011779a0dbb2a31f43b1bd6912dd65547aacb29345202e3c90fd73a2db863161"
+    }
+   ],
+   "witness": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what a run puts out > words that would hold the password are left out, with the same result beside them, and with another label they go out",
+    "error": "AssertionError",
+    "frame": "tests/sign-entry.test.ts:395"
+   },
+   "acceptance": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what a run puts out > an entry that holds a part of the node's address is signed as before: what may go out is no limit on what is signed"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N51",
+   "guard": "What sign-entry writes is held to the password before the keystore is opened too, so a refusal that comes earlier leaves it out.",
+   "tests": [
+    "tests/sign-entry.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/sign-entry.ts",
+     "beforeSha256": "cabd87bd5d6d44b0911224240ac2502734173d1b82f5da9e706dbd1f51381106",
+     "afterSha256": "e1e207b9f454939a9bd56122e32e9810db6b82421bfc5243de556c72a093e118",
+     "spanBeforeSha256": "6f12dba99148c7242e08085aba9f329a050bb3f2962e9781f14761ab0aad32cf",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what a run puts out > a refusal keeps its name and leaves out the words with the label where the label holds the password and names no keystore",
+    "error": "AssertionError",
+    "frame": "tests/sign-entry.test.ts:417"
+   },
+   "acceptance": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what a run puts out > words that would hold the password are left out, with the same result beside them, and with another label they go out"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N52",
+   "guard": "The recorder is asked for an entry's record by the entry's author.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "5cca6299c69e0c37e15b039599c982a9035154ed9c829dade4a1929018252573",
+     "spanBeforeSha256": "13f71f5651943f186bd54c7a19f0fa1620faf2f1ec10ba6d6575a33cbc171fb9",
+     "spanAfterSha256": "68a7e7d5f6cb682f1ae525cdb6d95a3c527b658dd6e3f158cefbc2b948f08daf"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the key that an entry is proved by > a question with another author finds no record, and the exact one proves the entry",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:98"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "before a game's start > an entry whose record is absent at a final block is neither recorded nor not recorded"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N53",
+   "guard": "A format's id is the one that the recorder's own list has for its name.",
+   "tests": [
+    "tests/sign-entry.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/entry.ts",
+     "beforeSha256": "ffc781c587d0aeebeb66391e14b418f3bda6d266fe050fbd4f4bc2fcbef8d9cd",
+     "afterSha256": "3d295f2479bfab0c658b3c73fde0c528e760cee4769f94288f998fdee1423b1d",
+     "spanBeforeSha256": "23e354a67f9e468cd862eea1ab9e1dea028eca2c2bc68f6d3cd4804fa1effdde",
+     "spanAfterSha256": "f6879b4a48f43e9ab6b2f5dd79e47d400ffc6018481fd036c4bb2d4c0c0e4fd4"
+    }
+   ],
+   "witness": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what it reaches > the formats that it takes are the recorder's own list, each by its name and its id, and no other",
+    "error": "AssertionError",
+    "frame": "tests/sign-entry.test.ts:581"
+   },
+   "acceptance": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what it reaches > no code of this package that signs or sends a transaction, or that asks a person for anything, by the built files"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N54",
+   "guard": "Each entry of a pass is proved by its own author's record, and not by that of another entry in the same pass.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "2c7eb332d7fe938b47b7b6df448b74428ddb1852ee4c0f3c4b41a5b05111bc3e",
+     "spanBeforeSha256": "13f71f5651943f186bd54c7a19f0fa1620faf2f1ec10ba6d6575a33cbc171fb9",
+     "spanAfterSha256": "0a47a38116b375051628eac349d57ef687a4ca6b52925032745c8333337f0b45"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "a pass with many entries > each entry goes out with its own author's signature, is proved by its own key and has its own line, and two files with the same bytes share one transaction",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:125"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the key that an entry is proved by > a question with another author finds no record, and the exact one proves the entry"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N55",
+   "guard": "A transaction that sends POL with the call is neither kept nor sent.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/transaction.ts",
+     "beforeSha256": "552482813475c9f50e55d96193c93cbb24a60c2fa31e052f7cfd75c8fb7e4cd1",
+     "afterSha256": "455d1721e32b4d4a5f56517bbfbf7ddee00d8fd1a91f78312ac2a894f2074aa9",
+     "spanBeforeSha256": "4810c003e0c3e514737e944e4977042dede18bf9af740be2e5c9977c4d1a1204",
+     "spanAfterSha256": "400c1e63668b13739ffb5fcdce399a33b5676845ad630da6cbcfeb4c7996e177"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the one call that is sent > a signed transaction with one thing changed is neither kept nor sent, and the one that was prepared reaches the node as it was",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:194"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "what an entry may cost, to the last wei > a first send at the cap goes out, and one that is a wei over it does not"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N56",
+   "guard": "A kept transaction counts only with its author's own signature over the entry.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/open-for.ts",
+     "beforeSha256": "f9a40753d36313ed2624abb76498cf3c0dd5984891ab0bce77a4236fadbbfbd1",
+     "afterSha256": "50616fe2d3ee89c131086e1db096c6a1bcefa4c923a53b6e8f7bd9579431a128",
+     "spanBeforeSha256": "f1fed68d4f867c26e216bc38e0c4074f063c33072d8cbbd69c9bfe92a0708a9e",
+     "spanAfterSha256": "c54e3995c02782b7fc9326041fffe2d87f0f7518b176ef574688306a97cee9fb"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the one call that is sent > a kept transaction with one thing changed holds its entry back, another wallet's is left alone, and a lawful one and its replacement go on",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:219"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the one call that is sent > a signed transaction with one thing changed is neither kept nor sent, and the one that was prepared reaches the node as it was"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N57",
+   "guard": "An entry with a kept transaction of another wallet is left alone: nothing of it is sent.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "5908bbe1e85cf3e6f31bbc5830bef2d5cf858938c768b25869126bbd48d4e2a9",
+     "spanBeforeSha256": "89e5148200b50dc7a3321bb45740e373de3daf301942191d3bb9e117a996af8a",
+     "spanAfterSha256": "d856239dda0c27a250ca615e7f8e6691b2de1198617c3a6abddd302ffce3f9bb"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the one call that is sent > a kept transaction with one thing changed holds its entry back, another wallet's is left alone, and a lawful one and its replacement go on",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:226"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the one call that is sent > a signed transaction with one thing changed is neither kept nor sent, and the one that was prepared reaches the node as it was"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N58",
+   "guard": "A pass that does not get the lock is refused and sends nothing.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "6160b6ad96db5e8af66da2c4f565ff9f597f8a3860aef446644274b552765f90",
+     "spanBeforeSha256": "83992ede9c87650c95e74223c5413385432d302848b22bac97cec99e05350e0a",
+     "spanAfterSha256": "e4b562d57a1ee77773713c19ea3602b74ff8baf1cee4a4153ef96b853203edd3"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "two passes at one moment > the second is refused and sends nothing while the first is at work, and with nobody else there it sends: a lock in memory, asked for by its one path and with no wait",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:274"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "two passes at one moment > a pass that the disk stops gives the lock back itself, after its line"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N59",
+   "guard": "A pass that is stopped gives the lock back once its line is out.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "0b0cebd31566b4d32a4ffd1cc8008b36d747bf3cb55bcc305101d6dcb7ae46fb",
+     "spanBeforeSha256": "f934fe460433dd902ebd39bff397814a76f159ad7c34c496978de72065a17bb3",
+     "spanAfterSha256": "fd144af7b858b0a6fe8a6196d09fb0776e3d8607a37015d941361d0a6924b6d1"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "two passes at one moment > a pass that the disk stops gives the lock back itself, after its line",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:293"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "two passes at one moment > a pass whose words cannot be written ends with no result, and once its process has ended the next pass takes the lock and nothing is sent twice: after its one send"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N60",
+   "guard": "The cap counts what an entry's earlier transactions cost.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "c486eaa76cdc05768af0d4a3e58247280beffd8745712417cec884c8322a3050",
+     "spanBeforeSha256": "233f2fc37e76f19ea1c4adf172c57df8780d018f430fe2fbd2eb1eed7342406f",
+     "spanAfterSha256": "633d7cfba630a082b1be055958556807714f22678ebf9ae6dc226139dae2233e"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "what an entry may cost, to the last wei > a send after one that failed goes out where both are at the cap together, and not a wei over it",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:347"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "what an entry may cost, to the last wei > a first send at the cap goes out, and one that is a wei over it does not"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N61",
+   "guard": "What is read at a final block counts only while that block stands: the block is read again after it, and held to the same hash.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/transaction.ts",
+     "beforeSha256": "552482813475c9f50e55d96193c93cbb24a60c2fa31e052f7cfd75c8fb7e4cd1",
+     "afterSha256": "b36768a992333b176870865da3bf826dc3f9d916d745d1592965048e19b98163",
+     "spanBeforeSha256": "45fcb154eb03f0490ccf73f8c91ad7fabbbcf61fdd21f4a41dc37a90949228fc",
+     "spanAfterSha256": "ab94c2f5b470039279d00fe4e7f3417dd8eec3ee818e840b9e945f9d79ad3428"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "a final block that is taken back > proves nothing, and the block in its place is read: it had the record",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:407"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "a final block that is taken back > proves its entry where it stands: it had the record"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N62",
+   "guard": "An entry that goes out again is saved among the open ones before it leaves the proved ones.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-state.ts",
+     "beforeSha256": "590ea1eab51656fa26bc59520855828250e6302dbe77ee03f70826c6f1d22758",
+     "afterSha256": "9af23028a82bdbd8b1c550f4e73af8de657e1c21392d4003387d9b793f827279",
+     "spanBeforeSha256": "b8cd4a46ea2cf4efbd8285f9ed98fb821bb16db7d505fa93c3d566e4f263ec5d",
+     "spanAfterSha256": "70417775fbe96fd4974a43c5d14105f12b0a57c088d7de78ba6917a53226ae71"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the order of the steps on the disk > an entry that goes out again, its end said after both > stays among the proved ones where the stop comes at its save, and the next pass sends it",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:496"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the order of the steps on the disk > a transaction is flushed and in its place before it is sent, and an entry leaves the open ones only in the second pass that has its end"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N63",
+   "guard": "sign-entry signs nothing with a password file that its group or others can read.",
+   "tests": [
+    "tests/sign-entry.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/headless.ts",
+     "beforeSha256": "fb3f9e20632753a5f34a812c66041926f30e09c89b0ec36f5fd09a26da55ef0d",
+     "afterSha256": "f745848e3e1de610300bbacdc973b18038cc4a38f8710a1fa91d1397b30fef76",
+     "spanBeforeSha256": "21a7051fd9118da42f9ef0f9a68f5328a58ee873bbcdb59b32fa6d65e0c1086f",
+     "spanAfterSha256": "8067e57696ba358d2da0acd5a7967243d590c7f8576f904555065d0435a640b1"
+    }
+   ],
+   "witness": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what stops a run > a password file that its group can read is refused and nothing is signed, and one that its owner alone can read signs",
+    "error": "AssertionError",
+    "frame": "tests/sign-entry.test.ts:500"
+   },
+   "acceptance": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "what stops a run > a password file of one byte over 1 KiB is refused and nothing is signed, and one of 1 KiB signs"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N64",
+   "guard": "send-entries signs nothing with a password file that its group or others can read.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/headless.ts",
+     "beforeSha256": "fb3f9e20632753a5f34a812c66041926f30e09c89b0ec36f5fd09a26da55ef0d",
+     "afterSha256": "f745848e3e1de610300bbacdc973b18038cc4a38f8710a1fa91d1397b30fef76",
+     "spanBeforeSha256": "21a7051fd9118da42f9ef0f9a68f5328a58ee873bbcdb59b32fa6d65e0c1086f",
+     "spanAfterSha256": "8067e57696ba358d2da0acd5a7967243d590c7f8576f904555065d0435a640b1"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the wallet's password file > one that its group can read is refused and nothing is signed, and one that its owner alone can read sends",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:517"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "the wallet's password file > one of a byte over 1 KiB is refused and nothing is signed, and one of 1 KiB sends"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N65",
+   "guard": "A send whose answer is not clear still counts: the pass waits for its transaction, and nothing else takes its nonce.",
+   "tests": [
+    "tests/send-guards.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
+     "afterSha256": "7ee5be8729e3522bc9702741363603718e4b313f408f1a16c29496fd003a4a36",
+     "spanBeforeSha256": "caffeac0d452a906bcbdfea48b080ac46197e435f508ab3f4c30b35a492f52bd",
+     "spanAfterSha256": "05dd77c2d15f376b990d5424514b41d7eeab4986504048babe64d23e62b5335b"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-guards.test.ts",
+    "test": "a send whose answer says little > was saved before it, says nothing of the entry, and holds its nonce: another hash, and the transaction is in a block since",
+    "error": "AssertionError",
+    "frame": "tests/send-guards.test.ts:573"
+   },
+   "acceptance": {
+    "file": "tests/send-guards.test.ts",
+    "test": "a send whose answer says little > was saved before it, says nothing of the entry, and holds its nonce: the transaction's own hash, and the transaction is in a block since"
+   },
+   "hooks": []
   }
  ]
 }
