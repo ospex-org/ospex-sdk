@@ -6,7 +6,7 @@ import { packNonce, type OspexOrder } from '@ospex/rules';
 import type { Hex } from 'viem';
 import { pause, Unexpected } from './chain.js';
 import { Halt, type Context, type RunState } from './context.js';
-import type { Courier, OrderRecord } from './courier.js';
+import { ROUTES, type Courier, type OrderRecord } from './courier.js';
 import { precheck } from './game.js';
 import type { Args, Opened } from './main.js';
 import { openSigning } from './main.js';
@@ -191,6 +191,10 @@ async function post(ctx: Context, run: RunState, courier: Courier, body: string,
   switch (answer.kind) {
     case 'none':
       say(ctx, W.B17(hash));
+      return done(2);
+    case 'over':
+      say(ctx, W.X11(ROUTES.post, answer.over));
+      say(ctx, W.B22(hash));
       return done(2);
     case 'unreadable':
     case 'unknown code':

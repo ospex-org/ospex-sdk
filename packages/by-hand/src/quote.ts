@@ -2,6 +2,7 @@
 
 import { packNonce, type OspexOrder } from '@ospex/rules';
 import { Halt, type Context, type RunState } from './context.js';
+import { ROUTES } from './courier.js';
 import type { Args } from './main.js';
 import { openSigning } from './main.js';
 import { freezeOrder, hashOf, recordIsOurs, signAndCheck } from './order.js';
@@ -77,6 +78,10 @@ export async function quote(ctx: Context, run: RunState, args: QuoteArgs): Promi
   switch (answer.kind) {
     case 'none':
       say(ctx, W.Q20(hash));
+      return 2;
+    case 'over':
+      say(ctx, W.X11(ROUTES.post, answer.over));
+      say(ctx, W.Q21(hash));
       return 2;
     case 'unreadable':
     case 'unknown code':

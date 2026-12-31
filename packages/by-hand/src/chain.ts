@@ -114,7 +114,8 @@ const data = (v: unknown): Hex | undefined => (typeof v === 'string' && DATA.tes
 export { hash as parseHash };
 const address = (v: unknown): Address | undefined => (typeof v === 'string' && ADDRESS.test(v) ? getAddress(v) : undefined);
 
-function asRecord(v: unknown): Record<string, unknown> | undefined {
+/** A parsed value as an object by its names, or undefined where it is a list or no object. */
+export function asRecord(v: unknown): Record<string, unknown> | undefined {
   return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 }
 

@@ -50,6 +50,13 @@ export const X7 = "The signature failed this tool's format or account check. Not
 export const X8 = (theirs: string, ours: string): string => `The matching contract's hash, ${theirs}, is not this tool's, ${ours}. Nothing was posted in this attempt. Report it.`;
 export const X9 = 'The fields to post do not match the fields shown and signed. Nothing was posted in this attempt. Report it.';
 export const X10 = 'The courier returned text this tool will not display. Only its checked record fields are shown.';
+export const X11 = (route: string, over: string): string => `The courier's answer to ${route} was refused: it holds ${over}. Nothing of it was used, and this command signs nothing more.`;
+/** What an answer over a bound holds, for X11. */
+export const OVER = {
+  bytes: (most: string): string => `more than ${most} bytes`,
+  quotes: (most: number): string => `more than ${most} quotes on one side`,
+  results: (asked: number): string => `more results than the ${asked} ${asked === 1 ? 'order' : 'orders'} asked about`,
+} as const;
 export const E1 = 'This tool stopped on something it does not expect. Nothing more will be signed. Report it.';
 /** E1's order line, also appended to X3 once an order signature exists. */
 export const E1Order = (hash: string): string => `Read its record before signing again: ospex-by-hand record ${hash}`;
@@ -94,6 +101,8 @@ export const Q17 = (block: string, remaining: string, payable: string): string =
 export const Q18 = (hash: string): string => `To read it again: ospex-by-hand record ${hash}`;
 export const Q19 = (block: string, hash: string): string => `The quote is not on the book's page read at block ${block}. Read it again: ospex-by-hand record ${hash}`;
 export const Q20 = (hash: string): string => `The courier's answer did not arrive. The quote may be on record. Read its record: ospex-by-hand record ${hash}`;
+/** After X11, once a quote was posted. */
+export const Q21 = (hash: string): string => `The quote may be on record. Do not sign another quote. Read its record: ospex-by-hand record ${hash}`;
 
 // ── The bet ─────────────────────────────────────────────────────────────
 
@@ -122,9 +131,11 @@ export const B13Proof = 'This answer alone is not proof that nothing was sent. N
 export const B14 = (time: string): string => `Waiting for a final block at or past its end, ${time}, before a new bet.`;
 export const B15 = (block: string, time: string, filled: string): string => `Final block ${block}, at ${time}: the refused bet filled ${filled} USDC. It cannot fill now.`;
 export const B16 = 'Type yes to sign a new bet with the same team, price and stake, and a new 30 seconds. Anything else stops.';
-export const B17 = (hash: string): string => `The courier's answer did not arrive. The bet may be on record. Do not sign another bet. Read its record: ospex-by-hand record ${hash}`;
+export const B17 = (hash: string): string => `The courier's answer did not arrive. ${B22(hash)}`;
 export const B18 = (hash: string): string => `Stopped reading. The record still changes at the courier. Read it: ospex-by-hand record ${hash}`;
 export const B19 = (hash: string): string => `The courier cannot yet say what became of this bet. Do not sign another bet. Read its record: ospex-by-hand record ${hash}`;
+/** After X11, once a bet was posted. */
+export const B22 = (hash: string): string => `The bet may be on record. Do not sign another bet. Read its record: ospex-by-hand record ${hash}`;
 
 // ── Set-up ──────────────────────────────────────────────────────────────
 
@@ -231,9 +242,11 @@ export const T5Posted = (status: 'stopped' | 'already stopped'): string => `Post
 export const T5Refused = (code: string): string => `The courier refused the stop: ${code}.`;
 export const T5HandOff = 'A fill already handed to the chain may still land; this stop does not undo it.';
 export const T6 = (label: string): string => `This order is not a quote of ${label}. Nothing was signed.`;
-export const T7 = (hash: string): string =>
-  `The courier's answer did not arrive. Read the quote's record first: ospex-by-hand record ${hash}. Repeating this stop does not undo a fill already handed to the chain.`;
+const readQuoteFirst = (hash: string): string => `Read the quote's record first: ospex-by-hand record ${hash}. Repeating this stop does not undo a fill already handed to the chain.`;
+export const T7 = (hash: string): string => `The courier's answer did not arrive. ${readQuoteFirst(hash)}`;
 export const T8 = 'This quote is not a moneyline quote with a line of 0. This tool stops only those. Nothing was signed.';
+/** After X11, once a stop was posted. */
+export const T9 = (hash: string): string => `The stop may have happened. ${readQuoteFirst(hash)}`;
 
 // ── A record ────────────────────────────────────────────────────────────
 
@@ -522,6 +535,7 @@ export const TAKE = {
   filled: (filled: string, wins: string, block: string): string => `Final block ${block}: the bet is filled, ${filled} USDC to win ${wins} USDC.`,
   notFilled: (block: string, reason: string | null): string => `Final block ${block}: the bet filled nothing.${reason === null ? '' : ` The reason given: ${reason}.`}`,
   notKnown: 'What became of this bet is not known yet. Run the same decision again: it reads the chain before anything else.',
+  mayBeOnRecord: 'The bet may be on record. It is not posted again: what became of it is read from the chain.',
   interrupted: 'Stopped before its end.',
   deadline: 'The 15 minutes a run has are over.',
 } as const;

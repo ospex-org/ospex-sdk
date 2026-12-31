@@ -3,7 +3,7 @@ import { packNonce, type OspexOrder, type TypedDataSigner } from '@ospex/rules';
 import { decodeEventLog, encodeEventTopics, type Address, type Hex } from 'viem';
 import { DeadlinePassed, NodeSilent, pause, Unexpected, type Block, type Log, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type HeldLock, type Short } from './context.js';
-import { codeName, Courier, CourierSilent, CourierUnreadable } from './courier.js';
+import { codeName, Courier, CourierSilent, CourierUnreadable, ROUTES } from './courier.js';
 import { precheck, readStart, STARTED, startedBy } from './game.js';
 import { exists, flockLocker, isOwnFile, LOG_SPAN, MINUTE_MS, readPassword, readPaths } from './headless.js';
 import { openChain, sameSet } from './open.js';
@@ -195,7 +195,7 @@ function nameOf(err: unknown): { name: string; line: string | null } {
   if (err instanceof DeadlinePassed) return { name: 'DEADLINE', line: T.deadline };
   if (err instanceof NodeSilent) return { name: 'NODE_SILENT', line: W.X3(err.method) };
   if (err instanceof CourierSilent) return { name: 'COURIER_SILENT', line: W.X3b(err.route) };
-  if (err instanceof CourierUnreadable) return { name: 'COURIER_UNREADABLE', line: W.X6(err.route) };
+  if (err instanceof CourierUnreadable) return { name: 'COURIER_UNREADABLE', line: err.line };
   if (err instanceof SetRefused) return { name: 'SET_REFUSED', line: W.X1(err.check) };
   return { name: UNEXPECTED, line: W.E1 };
 }
@@ -501,6 +501,10 @@ async function post(ctx: Context, node: Node, courier: Courier, body: string): P
     await pause(ctx, node.within(LOOK_EVERY));
     ctx.trace?.('post');
     answer = await courier.postOrder(body);
+  }
+  if (answer.kind === 'over') {
+    say(ctx, W.X11(ROUTES.post, answer.over));
+    say(ctx, T.mayBeOnRecord);
   }
   return answer.kind === 'refusal' || answer.kind === 'unknown code' ? answer.code : null;
 }

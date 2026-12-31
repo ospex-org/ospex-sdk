@@ -114,10 +114,14 @@ export async function stop(ctx: Context, run: RunState, args: StopArgs): Promise
   }
 
   ctx.trace?.('post');
-  const answer = await courier.postStop(stopBody(key.address, orderHashes, signature));
+  const answer = await courier.postStop(stopBody(key.address, orderHashes, signature), orderHashes.length);
   switch (answer.kind) {
     case 'none':
       say(ctx, W.T7(hash));
+      return 2;
+    case 'over':
+      say(ctx, W.X11(ROUTES.stop, answer.over));
+      say(ctx, W.T9(hash));
       return 2;
     case 'unreadable':
     case 'unknown code':

@@ -1,62 +1,50 @@
-// The bounds on an answer of the courier: its bytes, counted as they come in, the quotes on a side of a book, and the
-// results of a stop. An answer over a bound is refused before it is parsed or walked, it is never cut short, and after
-// a post it is never a reason to post or to sign again. Every refusal sits beside the answer at the bound that passes.
-
 import './guard.js';
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { gzipSync } from 'node:zlib';
 import type { Hex } from 'viem';
 import { z } from 'zod';
+import { Courier } from '../src/courier.js';
 import { run } from '../src/main.js';
 import * as W from '../src/words.js';
-import { MAKER,MAKER_LABEL, PASSWORD, keystoresFlag, type Example } from './example.js';
+import { BOOK, MOST_BYTES, ORDERS, OVER_BYTES, padded, refusedLine, tooLong } from './bounds.js';
+import { keystoresFlag, MAKER, MAKER_LABEL, PASSWORD, type Example } from './example.js';
 import { record, wireQuote } from './fake-courier.js';
 import { betArgs, bookQuote, exampleQuoteHash, exampleQuoteOrder, lastPostedHash, quoteArgs, runWith, scriptBets, signatures, withExample } from './runs.js';
 import type { Reply } from './server.js';
-import { withTake } from './take-world.js';
+import { world } from './world.js';
 
-/** The test's own copy of the bounds. */
-const MOST_BYTES = 1_048_576;
 const MOST_QUOTES = 50;
 
 const STATUS = 'GET /v1/status';
-const BOOK = 'GET /v1/book';
 const RECORD = 'GET /v1/orders/{hash}';
-const ORDERS = 'POST /v1/orders';
 const STOPS = 'POST /v1/stops';
 
-/** The test's own copy of the words of a refusal: what was refused, then what to do. */
-const refused = (route: string, over: string): string => `The courier's answer to ${route} was refused: it holds ${over}. Nothing of it was used, and nothing more will be signed.`;
-const BYTES = 'more than 1,048,576 bytes';
 const QUOTES = 'more than 50 quotes on one side';
 const RESULTS = 'more results than the 1 order asked about';
 const quoteMay = (hash: Hex): string => `The quote may be on record. Do not sign another quote. Read its record: ospex-by-hand record ${hash}`;
 const betMay = (hash: Hex): string => `The bet may be on record. Do not sign another bet. Read its record: ospex-by-hand record ${hash}`;
 const stopMay = (hash: Hex): string =>
   `The stop may have happened. Read the quote's record first: ospex-by-hand record ${hash}. Repeating this stop does not undo a fill already handed to the chain.`;
-const TAKE_MAY = 'The bet may be on record. It is not posted again: what became of it is read from the chain.';
 
 const HASH = exampleQuoteHash();
-const QUOTE = exampleQuoteOrder() as unknown as Record<string, unknown>;
-const RESTING = record(HASH, 'rest', QUOTE, 'resting');
+const RESTING = record(HASH, 'rest', { ...exampleQuoteOrder() }, 'resting');
 const READ_WELL = `${W.R1(HASH, 'quote', '431', 'resting')}\n`;
 const TX = `0x${'77'.repeat(32)}`;
 const CONFIRMED = { state: 'confirmed', cross: { state: 'confirmed', handOffs: 1, txHash: TX } };
 
-/** A body as JSON with spaces after it, up to this many bytes: the same value to whatever parses it, at any size. */
-function padded(body: unknown, size: number): string {
-  const text = JSON.stringify(body);
-  return text + ' '.repeat(size - Buffer.byteLength(text));
-}
-
-/** An honest answer that spaces take one byte over the bound. */
-function tooLong(reply: Reply): Reply {
-  assert.ok('body' in reply);
-  return { status: reply.status, raw: padded(reply.body, MOST_BYTES + 1) };
-}
-
 const PIECE = 65_536;
+/** How long a case leaves the courier up after a command, to see that nothing more reaches it. */
+const AFTER_MS = 500;
+/** The time-outs of a request in the cases of a body that stands still, and the most that such a case waits for its command. */
+const READ_TIMEOUT_MS = 200;
+const POST_TIMEOUT_MS = 1000;
+const LONG_TIMEOUT_MS = 20_000;
+const MOST_WAIT_MS = 10_000;
+/** Lengths that an answer names and does not have. */
+const SHORT_LENGTH = '5';
+const LONG_LENGTH = '99999999999';
 
 /** A text cut into pieces of this many bytes. */
 function* cut(text: string, size: number): Generator<Uint8Array> {
@@ -92,6 +80,16 @@ function streamed(pieces: Iterator<Uint8Array>, options: { status?: number; head
   return { response: new Response(body, { status: options.status ?? 200, headers: options.headers ?? {} }), taken: () => taken, cancelled: () => cancelled };
 }
 
+/** What this gives, or a failed case once MOST_WAIT_MS are over. */
+function inTime<T>(work: Promise<T>): Promise<T> {
+  const over = new AbortController();
+  const late = sleep(MOST_WAIT_MS, undefined, { signal: over.signal }).then(() => assert.fail('the command did not end'));
+  return Promise.race([work, late]).finally(() => {
+    late.catch(() => undefined);
+    over.abort();
+  });
+}
+
 /** Runs `record` on the example's quote with a stand-in for the courier; `asked` is how many requests it made. */
 async function readFrom(answer: () => Response): Promise<{ code: number; out: string; asked: number }> {
   let result = { code: -1, out: '', asked: 0 };
@@ -110,7 +108,7 @@ async function readFrom(answer: () => Response): Promise<{ code: number; out: st
 }
 
 const READ = { code: 0, out: READ_WELL, asked: 1 };
-const REFUSED = { code: 2, out: `${refused(RECORD, BYTES)}\n${W.X6Read(HASH)}\n`, asked: 1 };
+const REFUSED = { code: 2, out: `${refusedLine(RECORD, OVER_BYTES)}\n${W.X6Read(HASH)}\n`, asked: 1 };
 
 /** How many lists the validation package walked while this ran. */
 async function listsWalked(body: () => Promise<void>): Promise<number> {
@@ -151,8 +149,8 @@ describe('the bytes of an answer', () => {
   });
 
   it('the length an answer names decides nothing: a small one does not pass a long answer, and a large one does not refuse a short one', async () => {
-    assert.deepEqual(await readFrom(() => streamed(cut(padded(RESTING, MOST_BYTES + 1), PIECE), { headers: { 'content-length': '5' } }).response), REFUSED);
-    for (const named of ['5', '99999999999']) {
+    assert.deepEqual(await readFrom(() => streamed(cut(padded(RESTING, MOST_BYTES + 1), PIECE), { headers: { 'content-length': SHORT_LENGTH } }).response), REFUSED);
+    for (const named of [SHORT_LENGTH, LONG_LENGTH]) {
       assert.deepEqual(await readFrom(() => streamed(cut(JSON.stringify(RESTING), PIECE), { headers: { 'content-length': named } }).response), READ);
     }
   });
@@ -178,6 +176,10 @@ describe('the bytes of an answer', () => {
     assert.equal(await longTextsParsed(async () => assert.deepEqual(await readFrom(() => streamed(cut(padded(RESTING, MOST_BYTES), PIECE)).response), READ)), 1);
   });
 
+  it('an answer with no body is one the tool cannot read, as before', async () => {
+    assert.deepEqual(await readFrom(() => new Response(null, { status: 200 })), { code: 2, out: `${W.X6(RECORD)}\n${W.X6Read(HASH)}\n`, asked: 1 });
+  });
+
   it('a 5xx over the bound is refused at once, and one under it is asked for again, as before', async () => {
     assert.deepEqual(await readFrom(() => streamed(cut(padded({ error: 'busy' }, MOST_BYTES + 1), PIECE), { status: 503 }).response), REFUSED);
     assert.deepEqual(await readFrom(() => streamed(cut(padded({ error: 'busy' }, MOST_BYTES), PIECE), { status: 503 }).response), {
@@ -192,12 +194,12 @@ describe('what the bound leaves as it was', () => {
   it('a body that stands still past the time-out is no answer, on a read and after a post', async () => {
     await withExample(async (e) => {
       e.courier.serveRecords(HASH, [{ status: 200, unended: '{"orderHash":' }]);
-      const { code, out } = await runWith(e, [], ['record', HASH], {}, { timeoutMs: 200 });
+      const { code, out } = await inTime(runWith(e, [], ['record', HASH], {}, { timeoutMs: READ_TIMEOUT_MS }));
       assert.deepEqual({ code, out, asked: e.courier.received.length }, { code: 2, out: `${W.X3b(RECORD)}\n${W.X3bRead(HASH)}\n`, asked: 2 });
     });
     await withExample(async (e) => {
       e.courier.postOrder = () => ({ status: 201, unended: '{"orderHash":' });
-      const { w, code, out } = await runWith(e, [PASSWORD, 'yes'], quoteArgs(e), {}, { timeoutMs: 1000 });
+      const { w, code, out } = await inTime(runWith(e, [PASSWORD, 'yes'], quoteArgs(e), {}, { timeoutMs: POST_TIMEOUT_MS }));
       assert.equal(code, 2, out);
       assert.ok(out.endsWith(`${W.Q20(HASH)}\n`), out);
       assert.deepEqual([e.courier.orderPosts.length, signatures(w)], [1, 1]);
@@ -206,10 +208,10 @@ describe('what the bound leaves as it was', () => {
 
   it('Ctrl+C while a body stands still ends the command, exit 130', async () => {
     await withExample(async (e) => {
-      const w = e.world([], { timeoutMs: 20_000 });
+      const w = e.world([], { timeoutMs: LONG_TIMEOUT_MS });
       e.courier.serveRecords(HASH, [{ status: 200, unended: '{"orderHash":' }]);
-      setTimeout(() => w.controller.abort(), 200);
-      assert.equal(await run(['record', HASH], w.ctx), 130, w.screen());
+      setTimeout(() => w.controller.abort(), READ_TIMEOUT_MS);
+      assert.equal(await inTime(run(['record', HASH], w.ctx)), 130, w.screen());
       assert.equal(e.courier.received.length, 1);
     });
   });
@@ -253,7 +255,7 @@ describe('the quotes on a side of a book', () => {
         const walked = await listsWalked(async () => {
           const { w, code, out } = await betOn(e, sides(MOST_QUOTES + 1));
           assert.equal(code, 2, out);
-          assert.ok(out.endsWith(`${refused(BOOK, QUOTES)}\n`), out);
+          assert.ok(out.endsWith(`${refusedLine(BOOK, QUOTES)}\n`), out);
           assert.deepEqual([signatures(w), e.courier.orderPosts.length], [0, 0]);
         });
         assert.equal(walked, 0);
@@ -274,8 +276,8 @@ describe('the results of a stop', () => {
   const CASES = [
     { count: 0, code: 2, end: W.X4(HASH) },
     { count: 1, code: 0, end: W.T5Posted('stopped') },
-    { count: 2, code: 2, end: `${refused(STOPS, RESULTS)}\n${stopMay(HASH)}` },
-    { count: 100, code: 2, end: `${refused(STOPS, RESULTS)}\n${stopMay(HASH)}` },
+    { count: 2, code: 2, end: `${refusedLine(STOPS, RESULTS)}\n${stopMay(HASH)}` },
+    { count: 100, code: 2, end: `${refusedLine(STOPS, RESULTS)}\n${stopMay(HASH)}` },
   ];
   for (const { count, code, end } of CASES) {
     it(`${count} for the one hash asked: exit ${code}, with ${count > 1 ? 'no list walked' : 'the list read'}`, async () => {
@@ -295,20 +297,33 @@ describe('the results of a stop', () => {
   }
 });
 
-describe('an answer over the bound, command by command', () => {
-  /** Holds a run to exit 2 with these last lines, and to a screen that names no address and no password. */
-  const ends = (e: Example, r: { code: number; out: string }, lines: string[]): void => {
-    assert.equal(r.code, 2, r.out);
-    assert.ok(r.out.endsWith(`${lines.join('\n')}\n`), r.out);
-    for (const secret of [e.courier.server.origin, e.chain.server.origin, PASSWORD]) assert.ok(!r.out.includes(secret));
-  };
+describe('the results of a stop of two orders', () => {
+  for (const { count, kind } of [{ count: 2, kind: 'answer' }, { count: 3, kind: 'over' }]) {
+    it(`${count} results: ${kind === 'over' ? 'refused, by the count of the orders asked about' : 'read'}`, async () => {
+      const results = Array.from({ length: count }, () => ({ orderHash: HASH, status: 'stopped' }));
+      const answer = streamed(cut(JSON.stringify({ account: MAKER.address, results }), PIECE)).response;
+      const courier = new Courier({ ...world({ env: {}, origins: [] }).ctx, fetch: () => Promise.resolve(answer) }, 'http://127.0.0.1');
+      const read = await courier.postStop('{}', 2);
+      assert.equal(read.kind, kind);
+      if (read.kind === 'over') assert.equal(read.over, 'more results than the 2 orders asked about');
+    });
+  }
+});
 
+/** Holds a run to exit 2 with these last lines, and to a screen that names no address and no password. */
+function ends(e: Example, r: { code: number; out: string }, lines: string[]): void {
+  assert.equal(r.code, 2, r.out);
+  assert.ok(r.out.endsWith(`${lines.join('\n')}\n`), r.out);
+  for (const secret of [e.courier.server.origin, e.chain.server.origin, PASSWORD]) assert.ok(!r.out.includes(secret));
+}
+
+describe('an answer over the bound, command by command', () => {
   it('the status, before a password is asked for: nothing is signed', async () => {
     await withExample(async (e) => {
       const honest = e.courier.status;
       e.courier.status = () => tooLong(honest());
       const r = await runWith(e, [PASSWORD, 'yes'], quoteArgs(e));
-      ends(e, r, [refused(STATUS, BYTES)]);
+      ends(e, r, [refusedLine(STATUS, OVER_BYTES)]);
       assert.deepEqual([r.w.trace.includes('unlock'), signatures(r.w), e.courier.orderPosts.length], [false, 0, 0]);
     });
   });
@@ -319,7 +334,7 @@ describe('an answer over the bound, command by command', () => {
       const honest = e.courier.book;
       e.courier.book = (q) => tooLong(honest(q));
       const r = await runWith(e, [PASSWORD, 'yes'], betArgs(e));
-      ends(e, r, [refused(BOOK, BYTES)]);
+      ends(e, r, [refusedLine(BOOK, OVER_BYTES)]);
       assert.deepEqual([signatures(r.w), e.courier.orderPosts.length], [0, 0]);
     });
   });
@@ -329,7 +344,7 @@ describe('an answer over the bound, command by command', () => {
       const honest = e.courier.postOrder;
       e.courier.postOrder = (body, hash) => tooLong(honest(body, hash));
       const r = await runWith(e, [PASSWORD, 'yes'], quoteArgs(e));
-      ends(e, r, [refused(ORDERS, BYTES), quoteMay(HASH)]);
+      ends(e, r, [refusedLine(ORDERS, OVER_BYTES), quoteMay(HASH)]);
       assert.deepEqual([e.courier.orderPosts.length, signatures(r.w)], [1, 1]);
     });
   });
@@ -339,7 +354,7 @@ describe('an answer over the bound, command by command', () => {
       const honest = e.courier.book;
       e.courier.book = (q) => tooLong(honest(q));
       const r = await runWith(e, [PASSWORD, 'yes'], quoteArgs(e));
-      ends(e, r, [refused(BOOK, BYTES), quoteMay(HASH)]);
+      ends(e, r, [refusedLine(BOOK, OVER_BYTES), quoteMay(HASH)]);
       assert.ok(r.out.includes(`${W.Q14}\n`), r.out);
       assert.deepEqual([e.courier.orderPosts.length, signatures(r.w)], [1, 1]);
     });
@@ -359,7 +374,7 @@ describe('an answer over the bound, command by command', () => {
         e.courier.postOrder = (body, hash) => tooLong(answer(honest(body, hash)));
         const r = await runWith(e, [PASSWORD, 'yes', 'yes'], betArgs(e));
         assert.deepEqual([e.courier.orderPosts.length, signatures(r.w)], [1, 1]);
-        ends(e, r, [refused(ORDERS, BYTES), betMay(lastPostedHash(e)!)]);
+        ends(e, r, [refusedLine(ORDERS, OVER_BYTES), betMay(lastPostedHash(e)!)]);
       });
     });
   }
@@ -369,7 +384,7 @@ describe('an answer over the bound, command by command', () => {
       bookQuote(e);
       scriptBets(e, () => [{ status: 200, raw: padded({}, MOST_BYTES + 1) }]);
       const r = await runWith(e, [PASSWORD, 'yes', 'yes'], betArgs(e));
-      ends(e, r, [refused(RECORD, BYTES), betMay(lastPostedHash(e)!)]);
+      ends(e, r, [refusedLine(RECORD, OVER_BYTES), betMay(lastPostedHash(e)!)]);
       assert.deepEqual([e.courier.orderPosts.length, signatures(r.w)], [1, 1]);
     });
   });
@@ -377,33 +392,18 @@ describe('an answer over the bound, command by command', () => {
   it('a stop the courier took: it may have happened, and it is posted once', async () => {
     await withExample(async (e) => {
       const r = await stopWith(e, tooLong);
-      ends(e, r, [refused(STOPS, BYTES), stopMay(HASH)]);
+      ends(e, r, [refusedLine(STOPS, OVER_BYTES), stopMay(HASH)]);
       assert.deepEqual([e.courier.stopPosts.length, signatures(r.w)], [1, 1]);
     });
   });
 
-  for (const crosses of [true, false]) {
-    it(`take, whose bet then ${crosses ? 'fills' : 'fills nothing'}: posted once, and its end is read from the chain`, async () => {
-      await withTake(async (t) => {
-        t.crosses = crosses;
-        const honest = t.e.courier.postOrder;
-        t.e.courier.postOrder = (body, hash) => tooLong(honest(body, hash));
-        const r = await t.take();
-        assert.ok(r.stderr.includes(`${refused(ORDERS, BYTES)}\n${TAKE_MAY}\n`), r.stderr);
-        assert.deepEqual([r.result.state, r.result.refusal, r.result.order?.hash], [crosses ? 'filled' : 'not filled', null, t.lastHash]);
-        assert.deepEqual([t.posted.length, t.signings.length], [1, 1]);
-        assert.ok(!r.stderr.includes(t.e.courier.server.origin), r.stderr);
-      });
-    });
-  }
-
-  it("take's read of the book, before anything is signed: refused by the name an unreadable answer has", async () => {
-    await withTake(async (t) => {
-      const honest = t.e.courier.book;
-      t.e.courier.book = (q) => tooLong(honest(q));
-      const r = await t.take();
-      assert.deepEqual([r.code, r.result.state, r.result.refusal, t.signings.length], [1, 'refused', 'COURIER_UNREADABLE', 0], r.stderr);
-      assert.ok(r.stderr.includes(`${refused(BOOK, BYTES)}\n`), r.stderr);
+  it('a post whose answer is let go reaches the courier once: none follows it while the courier stays up', async () => {
+    await withExample(async (e) => {
+      const honest = e.courier.postOrder;
+      e.courier.postOrder = (body, hash) => tooLong(honest(body, hash));
+      await runWith(e, [PASSWORD, 'yes'], quoteArgs(e));
+      await sleep(AFTER_MS);
+      assert.equal(e.courier.orderPosts.length, 1);
     });
   });
 
