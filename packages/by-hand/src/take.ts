@@ -324,7 +324,7 @@ async function settle(run: Run, node: Node, entry: TakeEntry, order: OspexOrder,
   const fate = await fateOf(run, node, entry, order);
   const times = { ...entry.times, proved: run.time() };
   const unnamed = fate.outcome.state === 'unfilled' && entry.refusal === null;
-  const refusal = unnamed && courier !== null ? run.writable(await recordedRefusal(courier, entry.hash as Hex, order)) : entry.refusal;
+  const refusal = unnamed && courier !== null ? run.writable(await recordedRefusal(run.ctx, courier, entry.hash as Hex, order)) : entry.refusal;
   const settled: Settled = { ...entry, ...fate, times, refusal, told: courier === null };
   try {
     await run.save(settled);
@@ -509,13 +509,14 @@ async function post(ctx: Context, node: Node, courier: Courier, body: string): P
   return answer.kind === 'refusal' || answer.kind === 'unknown code' ? answer.code : null;
 }
 
-/** The name the courier's record gives for an order that filled nothing, or null: it explains, and decides nothing. */
-async function recordedRefusal(courier: Courier, hash: Hex, order: OspexOrder): Promise<string | null> {
+/** The name the courier's record gives for an order that filled nothing, or null: it explains, and decides nothing. An answer over a bound is said. */
+async function recordedRefusal(ctx: Context, courier: Courier, hash: Hex, order: OspexOrder): Promise<string | null> {
   try {
     const record = await courier.record(hash);
     if (record === null || !recordIsOurs(record, hash, 'take', order)) return null;
     return codeName(record.verdictCode ?? record.cross?.reason);
   } catch (err) {
+    if (err instanceof CourierUnreadable && err.over !== null) say(ctx, err.line);
     if (err instanceof CourierSilent || err instanceof CourierUnreadable || err instanceof DeadlinePassed) return null;
     throw err;
   }
