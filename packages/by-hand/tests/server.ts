@@ -11,7 +11,13 @@ export interface Received {
   body: string;
 }
 
-export type Reply = { status: number; body: unknown } | { status: number; raw: string } | { redirect: string } | { drop: true };
+/** An answer: a body to write as JSON; the bytes themselves, with any headers of their own; the start of a body whose end never comes; a redirect; or a dropped connection. */
+export type Reply =
+  | { status: number; body: unknown }
+  | { status: number; raw: string | Buffer; headers?: Record<string, string> }
+  | { status: number; unended: string }
+  | { redirect: string }
+  | { drop: true };
 
 export class FakeServer {
   readonly received: Received[] = [];
@@ -54,8 +60,13 @@ export class FakeServer {
       res.end();
       return;
     }
+    if ('unended' in reply) {
+      res.writeHead(reply.status, { 'content-type': 'application/json' });
+      res.write(reply.unended);
+      return;
+    }
     const text = 'raw' in reply ? reply.raw : JSON.stringify(reply.body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
-    res.writeHead(reply.status, { 'content-type': 'application/json' });
+    res.writeHead(reply.status, { 'content-type': 'application/json', ...('raw' in reply ? reply.headers : {}) });
     res.end(text);
   }
 }

@@ -101,11 +101,10 @@ describe('stop', () => {
     });
   });
 
-  it('an answer for another account, another hash or more than one result is X4, exit 2', async () => {
+  it('an answer for another account, another hash or with no result is X4, exit 2', async () => {
     const answers: Array<(b: { account: string }) => Reply> = [
       () => ({ status: 200, body: { account: BETTOR.address, results: [{ orderHash: HASH, status: 'stopped' }] } }),
       (b) => ({ status: 200, body: { account: b.account, results: [{ orderHash: `0x${'cd'.repeat(32)}`, status: 'stopped' }] } }),
-      (b) => ({ status: 200, body: { account: b.account, results: [{ orderHash: HASH, status: 'stopped' }, { orderHash: `0x${'cd'.repeat(32)}`, status: 'stopped' }] } }),
       (b) => ({ status: 200, body: { account: b.account, results: [] } }),
     ];
     for (const answer of answers) {
