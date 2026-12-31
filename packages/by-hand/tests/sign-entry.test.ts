@@ -372,7 +372,7 @@ describe('what a run puts out', () => {
     it(`a result that would hold ${name} is held back whole and ends refused, and with another value the same result goes out byte for byte`, async () => {
       await withEntry(async (w) => {
         const held = await signing(w, await set(w, value));
-        assert.deepEqual([held.code, held.stdout], [1, HELD_BACK]);
+        assert.deepEqual([held.code, held.stdout === HELD_BACK], [1, true], 'the one line is that of a result held back');
         assert.deepEqual([leftIn(held, shapes(value)), /nothing was signed/i.test(held.stderr)], [[], false], 'the value is nowhere, and a signature that was made is not denied');
 
         const { code, stdout } = await signing(w, await set(w, other));
