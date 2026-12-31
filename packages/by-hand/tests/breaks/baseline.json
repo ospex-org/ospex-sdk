@@ -1,5 +1,5 @@
 {
- "observedIn": null,
+ "observedIn": "GitHub Actions run 53026371848, attempt 1, at e1c5edba98219d2984b3654a23f301862bfe52e9",
  "rows": [
   {
    "id": "N1-1",
@@ -219,71 +219,71 @@
   },
   {
    "id": "N49",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N50",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N51",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N52",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N53",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N54",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N55",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N56",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N57",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N58",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N59",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N60",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N61",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N62",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N63",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N64",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N65",
-   "class": "survived"
+   "class": "red"
   }
  ]
 }
