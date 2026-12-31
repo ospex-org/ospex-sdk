@@ -4,17 +4,33 @@
 
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
 import { z } from 'zod';
+import { asRecord } from './chain.js';
 import { checkInterrupt, Interrupted, type Context } from './context.js';
-import { KNOWN_CODES } from './words.js';
+import { commas } from './render.js';
+import { KNOWN_CODES, OVER, X11, X6 } from './words.js';
+
+/** The most bytes taken in of one answer, counted as they arrive from `fetch`, which has unpacked them by then. */
+const ANSWER_BYTES = 1_048_576;
+/** The most quotes on one side of a page of the book: what is asked for, and what is taken. */
+const PAGE_QUOTES = 50;
+const OVER_BYTES = OVER.bytes(commas(ANSWER_BYTES));
 
 /** The courier gave no usable answer to a GET after two requests: X3b. */
 export class CourierSilent {
   constructor(readonly route: string) {}
 }
 
-/** The courier's answer is not one this tool can read: X6. */
+/** The courier's answer is not one this tool can read: X6; or, with `over`, it was refused for what it holds: X11. */
 export class CourierUnreadable {
-  constructor(readonly route: string) {}
+  constructor(
+    readonly route: string,
+    readonly over: string | null = null,
+  ) {}
+
+  /** The line that says it. */
+  get line(): string {
+    return this.over === null ? X6(this.route) : X11(this.route, this.over);
+  }
 }
 
 export const ROUTES = {
@@ -230,7 +246,36 @@ const StopAnswer = z.object({ account: AddressText, results: z.array(StopResult)
 
 // ── Requests ────────────────────────────────────────────────────────────
 
-type Exchange = { kind: 'answer'; status: number; body: unknown; json: boolean } | { kind: 'none' };
+/** An answer over a bound, refused whole: what it holds, as X11 says it. */
+type Over = { kind: 'over'; over: string };
+type Exchange = { kind: 'answer'; status: number; body: unknown; json: boolean } | { kind: 'none' } | Over;
+
+/** A body's text, or null once it passes ANSWER_BYTES: the rest is not taken, and what was taken is dropped. Throws once `ends` is aborted, also while the body stands still. */
+async function boundedText(body: ReadableStream<Uint8Array> | null, ends: AbortSignal): Promise<string | null> {
+  if (body === null) return '';
+  const held = new Uint8Array(ANSWER_BYTES);
+  let size = 0;
+  const reader = body.getReader();
+  const letGo = (): void => void reader.cancel().catch(() => undefined);
+  ends.addEventListener('abort', letGo, { once: true });
+  for (;;) {
+    const { done, value } = await reader.read();
+    ends.throwIfAborted();
+    if (done) return new TextDecoder().decode(held.subarray(0, size));
+    if (size + value.byteLength > ANSWER_BYTES) {
+      letGo();
+      return null;
+    }
+    held.set(value, size);
+    size += value.byteLength;
+  }
+}
+
+/** Whether a part of a parsed answer has under this name a list of more than `most` entries: asked before zod walks it. */
+function longer(part: unknown, name: string, most: number): boolean {
+  const list = asRecord(part)?.[name];
+  return Array.isArray(list) && list.length > most;
+}
 
 export class Courier {
   constructor(
@@ -238,18 +283,22 @@ export class Courier {
     private readonly base: string,
   ) {}
 
-  /** One physical request. */
+  /** One physical request, which its time-out and Ctrl+C can end up to the last byte of its answer. */
   private async once(method: 'GET' | 'POST', path: string, body?: string): Promise<Exchange> {
     checkInterrupt(this.ctx);
-    const signal = AbortSignal.any([this.ctx.signal, AbortSignal.timeout(this.ctx.timeoutMs)]);
+    const ends = new AbortController();
+    const end = (): void => ends.abort();
+    const timer = setTimeout(end, this.ctx.timeoutMs);
+    this.ctx.signal.addEventListener('abort', end, { once: true });
     try {
       const res = await this.ctx.fetch(`${this.base}${path}`, {
         method,
         redirect: 'error',
-        signal,
+        signal: ends.signal,
         ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body }),
       });
-      const text = await res.text();
+      const text = await boundedText(res.body, ends.signal);
+      if (text === null) return { kind: 'over', over: OVER_BYTES };
       try {
         return { kind: 'answer', status: res.status, body: JSON.parse(text) as unknown, json: true };
       } catch {
@@ -259,13 +308,17 @@ export class Courier {
       // The error names the courier's address: dropped here, whole.
       if (this.ctx.signal.aborted) throw new Interrupted();
       return { kind: 'none' };
+    } finally {
+      clearTimeout(timer);
+      this.ctx.signal.removeEventListener('abort', end);
     }
   }
 
-  /** A GET: at most two requests. A failed request is no answer, or a 5xx. */
+  /** A GET: at most two requests. A failed request is no answer, or a 5xx; an answer over the bound of bytes, whatever its status, is refused at once. */
   private async get(route: string, path: string, accept: (status: number) => boolean): Promise<{ status: number; body: unknown }> {
     for (let attempt = 0; attempt < 2; attempt++) {
       const ex = await this.once('GET', path);
+      if (ex.kind === 'over') throw new CourierUnreadable(route, ex.over);
       if (ex.kind === 'none' || ex.status >= 500) continue;
       if (!ex.json || !accept(ex.status)) throw new CourierUnreadable(route);
       return { status: ex.status, body: ex.body };
@@ -282,8 +335,9 @@ export class Courier {
 
   /** One page of one side of one market at one line. The answer must be for that game, market, line and side. */
   async bookPage(gameId: bigint, scorer: Address, lineTicks: number, side: 'A' | 'B', after: { oddsTick: number; recordNumber: number } | null): Promise<BookPage> {
-    const query = `gameId=${gameId}&scorer=${scorer}&lineTicks=${lineTicks}&side=${side}${after === null ? '' : `&after=${after.oddsTick}:${after.recordNumber}`}&limit=50`;
+    const query = `gameId=${gameId}&scorer=${scorer}&lineTicks=${lineTicks}&side=${side}${after === null ? '' : `&after=${after.oddsTick}:${after.recordNumber}`}&limit=${PAGE_QUOTES}`;
     const { body } = await this.get(ROUTES.book, `/v1/book?${query}`, (s) => s === 200);
+    if (Object.values(asRecord(asRecord(body)?.['sides']) ?? {}).some((page) => longer(page, 'quotes', PAGE_QUOTES))) throw new CourierUnreadable(ROUTES.book, OVER.quotes(PAGE_QUOTES));
     const parsed = Book.safeParse(body);
     if (!parsed.success) throw new CourierUnreadable(ROUTES.book);
     const b = parsed.data;
@@ -352,7 +406,7 @@ export class Courier {
   /** One POST of an order body. */
   async postOrder(body: string): Promise<PostAnswer> {
     const ex = await this.once('POST', '/v1/orders', body);
-    if (ex.kind === 'none') return { kind: 'none' };
+    if (ex.kind !== 'answer') return ex;
     if (!ex.json) return { kind: 'unreadable' };
     if (ex.status === 200 || ex.status === 201 || ex.status === 202) {
       const record = readRecord(ex.body);
@@ -361,12 +415,13 @@ export class Courier {
     return refusalOf(ex.status, ex.body);
   }
 
-  /** One POST of a stop. */
-  async postStop(body: string): Promise<StopPostAnswer> {
+  /** One POST of a stop of this many orders. */
+  async postStop(body: string, asked: number): Promise<StopPostAnswer> {
     const ex = await this.once('POST', '/v1/stops', body);
-    if (ex.kind === 'none') return { kind: 'none' };
+    if (ex.kind !== 'answer') return ex;
     if (!ex.json) return { kind: 'unreadable' };
     if (ex.status === 200) {
+      if (longer(ex.body, 'results', asked)) return { kind: 'over', over: OVER.results(asked) };
       const parsed = StopAnswer.safeParse(ex.body);
       if (!parsed.success) return { kind: 'unreadable' };
       return {
@@ -399,9 +454,10 @@ function refusalOf(status: number, body: unknown): Refused {
   return { kind: 'refusal', status, code: parsed.data.code, prose: parsed.data.error !== undefined };
 }
 
-export type PostAnswer = { kind: 'none' } | { kind: 'record'; status: 200 | 201 | 202 | number; record: OrderRecord } | Refused;
+export type PostAnswer = { kind: 'none' } | Over | { kind: 'record'; status: 200 | 201 | 202 | number; record: OrderRecord } | Refused;
 
 export type StopPostAnswer =
   | { kind: 'none' }
+  | Over
   | { kind: 'answer'; account: Address; results: Array<{ orderHash: Hex; status: string; code: string | undefined; handOff: boolean; prose: boolean }> }
   | Refused;

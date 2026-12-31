@@ -3,7 +3,7 @@ import { packNonce, type OspexOrder, type TypedDataSigner } from '@ospex/rules';
 import { decodeEventLog, encodeEventTopics, type Address, type Hex } from 'viem';
 import { DeadlinePassed, NodeSilent, pause, Unexpected, type Block, type Log, type Node } from './chain.js';
 import { Halt, Interrupted, newRunState, type Context, type HeldLock, type Short } from './context.js';
-import { codeName, Courier, CourierSilent, CourierUnreadable } from './courier.js';
+import { codeName, Courier, CourierSilent, CourierUnreadable, ROUTES } from './courier.js';
 import { precheck, readStart, STARTED, startedBy } from './game.js';
 import { exists, flockLocker, isOwnFile, LOG_SPAN, MINUTE_MS, readPassword, readPaths } from './headless.js';
 import { openChain, sameSet } from './open.js';
@@ -195,7 +195,7 @@ function nameOf(err: unknown): { name: string; line: string | null } {
   if (err instanceof DeadlinePassed) return { name: 'DEADLINE', line: T.deadline };
   if (err instanceof NodeSilent) return { name: 'NODE_SILENT', line: W.X3(err.method) };
   if (err instanceof CourierSilent) return { name: 'COURIER_SILENT', line: W.X3b(err.route) };
-  if (err instanceof CourierUnreadable) return { name: 'COURIER_UNREADABLE', line: W.X6(err.route) };
+  if (err instanceof CourierUnreadable) return { name: 'COURIER_UNREADABLE', line: err.line };
   if (err instanceof SetRefused) return { name: 'SET_REFUSED', line: W.X1(err.check) };
   return { name: UNEXPECTED, line: W.E1 };
 }
@@ -324,7 +324,7 @@ async function settle(run: Run, node: Node, entry: TakeEntry, order: OspexOrder,
   const fate = await fateOf(run, node, entry, order);
   const times = { ...entry.times, proved: run.time() };
   const unnamed = fate.outcome.state === 'unfilled' && entry.refusal === null;
-  const refusal = unnamed && courier !== null ? run.writable(await recordedRefusal(courier, entry.hash as Hex, order)) : entry.refusal;
+  const refusal = unnamed && courier !== null ? run.writable(await recordedRefusal(run.ctx, courier, entry.hash as Hex, order)) : entry.refusal;
   const settled: Settled = { ...entry, ...fate, times, refusal, told: courier === null };
   try {
     await run.save(settled);
@@ -502,16 +502,21 @@ async function post(ctx: Context, node: Node, courier: Courier, body: string): P
     ctx.trace?.('post');
     answer = await courier.postOrder(body);
   }
+  if (answer.kind === 'over') {
+    say(ctx, W.X11(ROUTES.post, answer.over));
+    say(ctx, T.mayBeOnRecord);
+  }
   return answer.kind === 'refusal' || answer.kind === 'unknown code' ? answer.code : null;
 }
 
-/** The name the courier's record gives for an order that filled nothing, or null: it explains, and decides nothing. */
-async function recordedRefusal(courier: Courier, hash: Hex, order: OspexOrder): Promise<string | null> {
+/** The name the courier's record gives for an order that filled nothing, or null: it explains, and decides nothing. An answer over a bound is said. */
+async function recordedRefusal(ctx: Context, courier: Courier, hash: Hex, order: OspexOrder): Promise<string | null> {
   try {
     const record = await courier.record(hash);
     if (record === null || !recordIsOurs(record, hash, 'take', order)) return null;
     return codeName(record.verdictCode ?? record.cross?.reason);
   } catch (err) {
+    if (err instanceof CourierUnreadable && err.over !== null) say(ctx, err.line);
     if (err instanceof CourierSilent || err instanceof CourierUnreadable || err instanceof DeadlinePassed) return null;
     throw err;
   }

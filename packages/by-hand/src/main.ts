@@ -444,6 +444,12 @@ export async function run(argv: readonly string[], ctx: Context): Promise<number
   }
 }
 
+/** The line that names the record to read after an unreadable answer: once an order was posted, a refused answer says that the order may be on record. */
+function readNext(state: RunState, err: CourierUnreadable, command: Args['command']): (hash: Hex) => string {
+  if (err.over === null || !state.posted) return W.X6Read;
+  return command === 'quote' ? W.Q21 : W.B22;
+}
+
 /**
  * How a command that threw ends: the printed lines, then the code. No error's own text is ever printed. `command` is
  * the one that ran: a command that sent a transaction is named in S17.
@@ -467,8 +473,8 @@ export function ending(ctx: Context, state: RunState, err: unknown, command: Arg
     return 2;
   }
   if (err instanceof CourierUnreadable) {
-    say(ctx, W.X6(err.route));
-    if (state.knownHash !== null) say(ctx, W.X6Read(state.knownHash));
+    say(ctx, err.line);
+    if (state.knownHash !== null) say(ctx, readNext(state, err, command)(state.knownHash));
     return 2;
   }
   if (err instanceof SetRefused) {

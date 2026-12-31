@@ -1,0 +1,2 @@
+      letGo();
+      return new TextDecoder().decode(held.subarray(0, size));
