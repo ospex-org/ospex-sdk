@@ -11,11 +11,12 @@ export interface Received {
   body: string;
 }
 
-/** An answer: a body to write as JSON; the bytes themselves, with any headers of their own; the start of a body whose end never comes; a redirect; or a dropped connection. */
+/** An answer: a body to write as JSON; the bytes themselves, with any headers of their own; the start of a body whose end never comes; nothing at all, with the connection kept; a redirect; or a dropped connection. */
 export type Reply =
   | { status: number; body: unknown }
   | { status: number; raw: string | Buffer; headers?: Record<string, string> }
   | { status: number; unended: string }
+  | { silent: true }
   | { redirect: string }
   | { drop: true };
 
@@ -60,6 +61,7 @@ export class FakeServer {
       res.end();
       return;
     }
+    if ('silent' in reply) return;
     if ('unended' in reply) {
       res.writeHead(reply.status, { 'content-type': 'application/json' });
       res.write(reply.unended);

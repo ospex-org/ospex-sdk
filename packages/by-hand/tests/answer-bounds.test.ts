@@ -2,6 +2,8 @@ import './guard.js';
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import type { Hex } from 'viem';
 import { z } from 'zod';
@@ -42,6 +44,10 @@ const READ_TIMEOUT_MS = 200;
 const POST_TIMEOUT_MS = 1000;
 const LONG_TIMEOUT_MS = 20_000;
 const MOST_WAIT_MS = 10_000;
+/** How often the memory is collected in the cases that collect it. */
+const COLLECT_EVERY_MS = 20;
+/** The start of a body whose end never comes. */
+const UNENDED = '{"orderHash":';
 /** Lengths that an answer names and does not have. */
 const SHORT_LENGTH = '5';
 const LONG_LENGTH = '99999999999';
@@ -88,6 +94,17 @@ function inTime<T>(work: Promise<T>): Promise<T> {
     late.catch(() => undefined);
     over.abort();
   });
+}
+
+/** Runs this while the memory is collected again and again, so that whatever is held only weakly is gone. */
+async function whileCollecting(body: () => Promise<void>): Promise<void> {
+  setFlagsFromString('--expose-gc');
+  const every = setInterval(runInNewContext('gc') as () => void, COLLECT_EVERY_MS);
+  try {
+    await body();
+  } finally {
+    clearInterval(every);
+  }
 }
 
 /** Runs `record` on the example's quote with a stand-in for the courier; `asked` is how many requests it made. */
@@ -193,12 +210,12 @@ describe('the bytes of an answer', () => {
 describe('what the bound leaves as it was', () => {
   it('a body that stands still past the time-out is no answer, on a read and after a post', async () => {
     await withExample(async (e) => {
-      e.courier.serveRecords(HASH, [{ status: 200, unended: '{"orderHash":' }]);
+      e.courier.serveRecords(HASH, [{ status: 200, unended: UNENDED }]);
       const { code, out } = await inTime(runWith(e, [], ['record', HASH], {}, { timeoutMs: READ_TIMEOUT_MS }));
       assert.deepEqual({ code, out, asked: e.courier.received.length }, { code: 2, out: `${W.X3b(RECORD)}\n${W.X3bRead(HASH)}\n`, asked: 2 });
     });
     await withExample(async (e) => {
-      e.courier.postOrder = () => ({ status: 201, unended: '{"orderHash":' });
+      e.courier.postOrder = () => ({ status: 201, unended: UNENDED });
       const { w, code, out } = await inTime(runWith(e, [PASSWORD, 'yes'], quoteArgs(e), {}, { timeoutMs: POST_TIMEOUT_MS }));
       assert.equal(code, 2, out);
       assert.ok(out.endsWith(`${W.Q20(HASH)}\n`), out);
@@ -209,12 +226,34 @@ describe('what the bound leaves as it was', () => {
   it('Ctrl+C while a body stands still ends the command, exit 130', async () => {
     await withExample(async (e) => {
       const w = e.world([], { timeoutMs: LONG_TIMEOUT_MS });
-      e.courier.serveRecords(HASH, [{ status: 200, unended: '{"orderHash":' }]);
+      e.courier.serveRecords(HASH, [{ status: 200, unended: UNENDED }]);
       setTimeout(() => w.controller.abort(), READ_TIMEOUT_MS);
       assert.equal(await inTime(run(['record', HASH], w.ctx)), 130, w.screen());
       assert.equal(e.courier.received.length, 1);
     });
   });
+
+  const STILL: Array<{ name: string; reply: Reply }> = [
+    { name: 'no headers come', reply: { silent: true } },
+    { name: 'a body stands still', reply: { status: 200, unended: UNENDED } },
+  ];
+  for (const { name, reply } of STILL) {
+    it(`the time-out and Ctrl+C end a request also when the memory is collected while ${name}`, async () => {
+      await whileCollecting(async () => {
+        await withExample(async (e) => {
+          e.courier.serveRecords(HASH, [reply]);
+          const { code, out } = await inTime(runWith(e, [], ['record', HASH], {}, { timeoutMs: READ_TIMEOUT_MS }));
+          assert.deepEqual({ code, out }, { code: 2, out: `${W.X3b(RECORD)}\n${W.X3bRead(HASH)}\n` });
+        });
+        await withExample(async (e) => {
+          const w = e.world([], { timeoutMs: LONG_TIMEOUT_MS });
+          e.courier.serveRecords(HASH, [reply]);
+          setTimeout(() => w.controller.abort(), READ_TIMEOUT_MS);
+          assert.equal(await inTime(run(['record', HASH], w.ctx)), 130, w.screen());
+        });
+      });
+    });
+  }
 });
 
 /** This many quotes that a home bet meets, each with its own hash. */

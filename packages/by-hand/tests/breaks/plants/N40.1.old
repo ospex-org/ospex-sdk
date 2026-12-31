@@ -1,1 +1,1 @@
-      const text = await boundedText(res.body);
+      const text = await boundedText(res.body, ends.signal);

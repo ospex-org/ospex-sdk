@@ -1244,9 +1244,9 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "b99682bfd6a09ffcea089d4f76a6024fd9704040342ea5da4b9fcbb664af2aff",
-     "afterSha256": "fa41528a010352077a0bd001661271e1baec9f3fabf9634b42d3e4eda05498ba",
-     "spanBeforeSha256": "4293c01815b38d22d6deee8eee3954c70901d30d5b42099366c46f5506034f9a",
+     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
+     "afterSha256": "7cce8cd10f3377c630a16e467f52cbccee63ba3f2175c2dcf5b2cb4c55796628",
+     "spanBeforeSha256": "1ae58a0677dffd18d36a911f9263efe557ca763952585ca1b7c327d5f8bb6e7b",
      "spanAfterSha256": "4596a31d9d6904d72dbe5e97a54f00043be89437b86bd7b76b7a0738244f4e44"
     }
    ],
@@ -1254,7 +1254,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "the bytes of an answer > the length an answer names decides nothing: a small one does not pass a long answer, and a large one does not refuse a short one",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:152"
+    "frame": "tests/answer-bounds.test.ts:169"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1271,17 +1271,17 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "b99682bfd6a09ffcea089d4f76a6024fd9704040342ea5da4b9fcbb664af2aff",
-     "afterSha256": "8d3865a81a9a6d4f0b1320b3057fc1cc439de8b5a1c2e2ebf8d6da76da7310c4",
-     "spanBeforeSha256": "69a596922f75899a48ce1f7775e0ed5c664a5b4c0f99617e001331e566203d7c",
-     "spanAfterSha256": "8b086636ffd47fbc2461006d7bf96976048d1d0869a4aad6d68755e25b605d51"
+     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
+     "afterSha256": "da9afa5eda40bd9a118bdd6758a57ef1013dd9ca28b885fd5676d823a721e0ec",
+     "spanBeforeSha256": "9c01cdd9c81f0b47202524e22ed5234f2bd8fcc82c26488a73ca570e0235c200",
+     "spanAfterSha256": "07833f8e94d39cceb8ebc2ed3028a2dae33631a0b4078d75c6c10bf4310e26c5"
     }
    ],
    "witness": {
     "file": "tests/answer-bounds.test.ts",
     "test": "the bytes of an answer > over the bound the read ends there: the rest is not taken, the body is let go, and nothing of it is parsed",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:175"
+    "frame": "tests/answer-bounds.test.ts:192"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1298,8 +1298,8 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "b99682bfd6a09ffcea089d4f76a6024fd9704040342ea5da4b9fcbb664af2aff",
-     "afterSha256": "6a68f39f74dc06e340380fa75e6b7e89fa1b65b7cc7f052656ad949cf6dd856d",
+     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
+     "afterSha256": "b63930178590d58bfff84faea70bf97daa0e2d5acf14a7eb2b4f61845eb9a173",
      "spanBeforeSha256": "dcad2993fb301187b1eed1b6ab6951850581e48896fa599f2f787d689430dcdd",
      "spanAfterSha256": "0d54258ca4705462e635c9ece69372e29dd4b91654a9f7d9b2ff659798a1e104"
     }
@@ -1308,7 +1308,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "the quotes on a side of a book > the side not asked for: fifty are read, and fifty-one are refused with no list walked and nothing signed",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:257"
+    "frame": "tests/answer-bounds.test.ts:296"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1325,8 +1325,8 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "b99682bfd6a09ffcea089d4f76a6024fd9704040342ea5da4b9fcbb664af2aff",
-     "afterSha256": "987b3c0f460433b08cb5ed84d1bb07ffb2c1430969bf535eae4f94d43dd21237",
+     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
+     "afterSha256": "2088820672ce8c990d6b6f836d0a28481394a7624e7219368aec95d984fb92a9",
      "spanBeforeSha256": "911dfc6c9e689eddac31e0a2d6db0dc081440dca42723c25a0fc7fb2c2ce5451",
      "spanAfterSha256": "2743314ac238af2037ca18db803d9f1701ea756ade7eb0af9c353c8575bc4930"
     }
@@ -1335,7 +1335,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "the results of a stop > 2 for the one hash asked: exit 2, with no list walked",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:291"
+    "frame": "tests/answer-bounds.test.ts:330"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1352,17 +1352,17 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "b99682bfd6a09ffcea089d4f76a6024fd9704040342ea5da4b9fcbb664af2aff",
-     "afterSha256": "04ff39587d13a4771481c21fe6b39f3d66e26e88ade91b3cb41f68a3f0d0500e",
-     "spanBeforeSha256": "9aef7e26dbd93ccfcf18a5529143ac2041f5d5d63a5654a1e52dd5ceb6020a1b",
-     "spanAfterSha256": "f51b42dc114a0e2abbaca6e16181d9c670f7ffd86dbe31a921d9528d96c26c57"
+     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
+     "afterSha256": "bdc1d1681b0fdc93ffcb9e2b683eba63fcbf87c71bdccaf0ea1a3b815234327e",
+     "spanBeforeSha256": "503d9d8043491e8b6424117eb2a5e54d9ebf94c8a795bbdf4f67a329e7881a86",
+     "spanAfterSha256": "62886ee027d055fd09e78371f351eedd5ce28e17230767de9a9b29938c9c9564"
     }
    ],
    "witness": {
     "file": "tests/answer-bounds.test.ts",
     "test": "the bytes of an answer > an answer of exactly the bound is read, and one byte more is refused and never cut short",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:148"
+    "frame": "tests/answer-bounds.test.ts:165"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1389,7 +1389,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "an answer over the bound, command by command > a bet's post, a 202 with its record: it may be on record, and there is one post and one signature",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:376"
+    "frame": "tests/answer-bounds.test.ts:415"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1406,8 +1406,8 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "b99682bfd6a09ffcea089d4f76a6024fd9704040342ea5da4b9fcbb664af2aff",
-     "afterSha256": "c037c39acff1987489dc902b003092a01966b76657bac98af5df0d7f9b527fc5",
+     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
+     "afterSha256": "b4ec32f50936f6e783f2f6ff8ccc49fba4aadcf5a0167928c5991cab4de7b6b3",
      "spanBeforeSha256": "21d1c343e678a694af46bbe7c9ef46cb88742dc7f226135e3f7207cbda4fc64b",
      "spanAfterSha256": "9fbabd0decb55422550617c0d1f8fdbf0cc1abee9fd879a3f6a73ada65e7e767"
     }
@@ -1416,7 +1416,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "the bytes of an answer > an answer of exactly the bound is read, and one byte more is refused and never cut short",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:105"
+    "frame": "tests/answer-bounds.test.ts:122"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1433,28 +1433,48 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "b99682bfd6a09ffcea089d4f76a6024fd9704040342ea5da4b9fcbb664af2aff",
-     "afterSha256": "a5bb7b55a9603c35216c4539dc5cf7c525fbfd4322ae0919e832125341f4236d",
-     "spanBeforeSha256": "94aba9dbd0dd6ca4783741df43b8772c0f7e985cb29a8dc803e037bd38c542d4",
-     "spanAfterSha256": "e9fc4acb6237e0427aaeacc1b55914746d6ce3a48435f70b7bfb848531397cb2"
-    },
-    {
-     "target": "src/courier.ts",
-     "beforeSha256": "a5bb7b55a9603c35216c4539dc5cf7c525fbfd4322ae0919e832125341f4236d",
-     "afterSha256": "ad377de5277357b0e82d7b6fb80679ba6141ce6143bac0451359d4458d5ca9dd",
-     "spanBeforeSha256": "4293c01815b38d22d6deee8eee3954c70901d30d5b42099366c46f5506034f9a",
-     "spanAfterSha256": "a25e2d4c599fbf48cf3a993d3823a8683683fb60a6ec62a6327260966f7b9577"
+     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
+     "afterSha256": "da32327daa35199d3f75034bf0069b96f7708614f07ddef7cff53a70d9974471",
+     "spanBeforeSha256": "1ae58a0677dffd18d36a911f9263efe557ca763952585ca1b7c327d5f8bb6e7b",
+     "spanAfterSha256": "d31e50f70d89dadaa40a68f66a4e0b9483da158694a6fca43b42476e08b95621"
     }
    ],
    "witness": {
     "file": "tests/answer-bounds.test.ts",
     "test": "what the bound leaves as it was > a body that stands still past the time-out is no answer, on a read and after a post",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:86"
+    "frame": "tests/answer-bounds.test.ts:92"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
     "test": "what the bound leaves as it was > Ctrl+C while a body stands still ends the command, exit 130"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N48",
+   "guard": "A request's time-out and Ctrl+C let go of the answer's body themselves: a collection of the memory loses neither.",
+   "tests": [
+    "tests/answer-bounds.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/courier.ts",
+     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
+     "afterSha256": "c3da75a13aeeabf52a07620fbeb56c5ea39b05c95c3be0b9e9b7394820064a83",
+     "spanBeforeSha256": "80e16d9729c9550a419996672e41de1b4336161e2741a9898991bf1b123ee183",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/answer-bounds.test.ts",
+    "test": "what the bound leaves as it was > the time-out and Ctrl+C end a request also when the memory is collected while a body stands still",
+    "error": "AssertionError",
+    "frame": "tests/answer-bounds.test.ts:92"
+   },
+   "acceptance": {
+    "file": "tests/answer-bounds.test.ts",
+    "test": "what the bound leaves as it was > the time-out and Ctrl+C end a request also when the memory is collected while no headers come"
    },
    "hooks": []
   }

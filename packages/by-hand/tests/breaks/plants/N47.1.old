@@ -1,1 +1,1 @@
-    const signal = AbortSignal.any([this.ctx.signal, AbortSignal.timeout(this.ctx.timeoutMs)]);
+      const text = await boundedText(res.body, ends.signal);

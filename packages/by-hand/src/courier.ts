@@ -250,17 +250,20 @@ const StopAnswer = z.object({ account: AddressText, results: z.array(StopResult)
 type Over = { kind: 'over'; over: string };
 type Exchange = { kind: 'answer'; status: number; body: unknown; json: boolean } | { kind: 'none' } | Over;
 
-/** A body's text, or null once it passes ANSWER_BYTES: the rest is not taken, and what was taken is dropped. */
-async function boundedText(body: ReadableStream<Uint8Array> | null): Promise<string | null> {
+/** A body's text, or null once it passes ANSWER_BYTES: the rest is not taken, and what was taken is dropped. Throws once `ends` is aborted, also while the body stands still. */
+async function boundedText(body: ReadableStream<Uint8Array> | null, ends: AbortSignal): Promise<string | null> {
   if (body === null) return '';
   const held = new Uint8Array(ANSWER_BYTES);
   let size = 0;
   const reader = body.getReader();
+  const letGo = (): void => void reader.cancel().catch(() => undefined);
+  ends.addEventListener('abort', letGo, { once: true });
   for (;;) {
     const { done, value } = await reader.read();
+    ends.throwIfAborted();
     if (done) return new TextDecoder().decode(held.subarray(0, size));
     if (size + value.byteLength > ANSWER_BYTES) {
-      void reader.cancel().catch(() => undefined);
+      letGo();
       return null;
     }
     held.set(value, size);
@@ -280,18 +283,21 @@ export class Courier {
     private readonly base: string,
   ) {}
 
-  /** One physical request. */
+  /** One physical request, which its time-out and Ctrl+C can end up to the last byte of its answer. */
   private async once(method: 'GET' | 'POST', path: string, body?: string): Promise<Exchange> {
     checkInterrupt(this.ctx);
-    const signal = AbortSignal.any([this.ctx.signal, AbortSignal.timeout(this.ctx.timeoutMs)]);
+    const ends = new AbortController();
+    const end = (): void => ends.abort();
+    const timer = setTimeout(end, this.ctx.timeoutMs);
+    this.ctx.signal.addEventListener('abort', end, { once: true });
     try {
       const res = await this.ctx.fetch(`${this.base}${path}`, {
         method,
         redirect: 'error',
-        signal,
+        signal: ends.signal,
         ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body }),
       });
-      const text = await boundedText(res.body);
+      const text = await boundedText(res.body, ends.signal);
       if (text === null) return { kind: 'over', over: OVER_BYTES };
       try {
         return { kind: 'answer', status: res.status, body: JSON.parse(text) as unknown, json: true };
@@ -302,6 +308,9 @@ export class Courier {
       // The error names the courier's address: dropped here, whole.
       if (this.ctx.signal.aborted) throw new Interrupted();
       return { kind: 'none' };
+    } finally {
+      clearTimeout(timer);
+      this.ctx.signal.removeEventListener('abort', end);
     }
   }
 

@@ -183,34 +183,38 @@
   },
   {
    "id": "N40",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N41",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N42",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N43",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N44",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N45",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N46",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N47",
+   "class": "red"
+  },
+  {
+   "id": "N48",
    "class": "survived"
   }
  ]

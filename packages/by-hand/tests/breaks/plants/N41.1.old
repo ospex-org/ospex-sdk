@@ -1,1 +1,1 @@
-      void reader.cancel().catch(() => undefined);
+      letGo();

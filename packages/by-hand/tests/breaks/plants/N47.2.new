@@ -1,2 +1,0 @@
-      clearTimeout(timer);
-      const text = await boundedText(res.body);

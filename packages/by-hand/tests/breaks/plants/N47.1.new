@@ -1,3 +1,2 @@
-    const clock = new AbortController();
-    const timer = setTimeout(() => clock.abort(), this.ctx.timeoutMs);
-    const signal = AbortSignal.any([this.ctx.signal, clock.signal]);
+      clearTimeout(timer);
+      const text = await boundedText(res.body, ends.signal);
