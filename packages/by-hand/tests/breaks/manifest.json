@@ -1433,15 +1433,15 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "919d3b4c1cea7d31efbb5484272ae65f8e037ececa0150ea16c52a32eb4c14d8",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "a50c1ecde6870d1f79df2a3ec625dd514944633c5e3776fcc2cc342ec583454e",
      "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
      "spanAfterSha256": "2a114643d6f9f067958ab5522f71c133173068b62f9184cd43318a4bcd01a575"
     },
     {
      "target": "src/request.ts",
-     "beforeSha256": "919d3b4c1cea7d31efbb5484272ae65f8e037ececa0150ea16c52a32eb4c14d8",
-     "afterSha256": "1f35586a4f394c103c3241115dd11ca493e3761bf643164ab5cfe9cf7318a758",
+     "beforeSha256": "a50c1ecde6870d1f79df2a3ec625dd514944633c5e3776fcc2cc342ec583454e",
+     "afterSha256": "35c4f7e78959d7a9459ca5cc5f38bca9d1f4180e10f5f3c5c19474937a1be900",
      "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
      "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
     }
@@ -1467,8 +1467,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "69a3aa27b002003b76c6d76c22263244de84dc9ac4aa3b2bc0620edb0475557e",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "69342c9c1ca7cd86267bba2931e786b95c1e67887a3a823eb4934158a5be0cc1",
      "spanBeforeSha256": "80e16d9729c9550a419996672e41de1b4336161e2741a9898991bf1b123ee183",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -1970,7 +1970,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory collected",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:143"
+    "frame": "tests/node-requests.test.ts:147"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -1987,8 +1987,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "446698832c30c70f05bf4991102a2890790db4655743df5ea75558207730505d",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "7b83b6fd3a8e6afb6425769637d0b9eea2efbe0b219b040ba3608f95b1665f04",
      "spanBeforeSha256": "977bd7727ee19e21646204c68005ec2e59d9166f1c55ae013a4e059938e19b63",
      "spanAfterSha256": "442a4408c1f3ff8eb349c5bc3ce4e1c7aeb602cb97e226b4acbb0fcbeea5ecff"
     }
@@ -1997,7 +1997,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory collected",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:143"
+    "frame": "tests/node-requests.test.ts:147"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2014,15 +2014,15 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "919d3b4c1cea7d31efbb5484272ae65f8e037ececa0150ea16c52a32eb4c14d8",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "a50c1ecde6870d1f79df2a3ec625dd514944633c5e3776fcc2cc342ec583454e",
      "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
      "spanAfterSha256": "2a114643d6f9f067958ab5522f71c133173068b62f9184cd43318a4bcd01a575"
     },
     {
      "target": "src/request.ts",
-     "beforeSha256": "919d3b4c1cea7d31efbb5484272ae65f8e037ececa0150ea16c52a32eb4c14d8",
-     "afterSha256": "1f35586a4f394c103c3241115dd11ca493e3761bf643164ab5cfe9cf7318a758",
+     "beforeSha256": "a50c1ecde6870d1f79df2a3ec625dd514944633c5e3776fcc2cc342ec583454e",
+     "afterSha256": "35c4f7e78959d7a9459ca5cc5f38bca9d1f4180e10f5f3c5c19474937a1be900",
      "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
      "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
     }
@@ -2031,7 +2031,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory left alone",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:143"
+    "frame": "tests/node-requests.test.ts:147"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2048,15 +2048,15 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "31c7a5d5930e7c262cb2fe2c7e8d031676612239e2a601b07aabd828fb2d8e74",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "9d3ef4d881d21bf973c4b0597b3bb45a938f8f5b43ef40d57f0c4966e2c955cd",
      "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
      "spanAfterSha256": "94043c4f449ba8b55d799fe7eab6a80798941c43f1fb72541dd12d9be93dbf9b"
     },
     {
      "target": "src/request.ts",
-     "beforeSha256": "31c7a5d5930e7c262cb2fe2c7e8d031676612239e2a601b07aabd828fb2d8e74",
-     "afterSha256": "bbc5fd1dde2bce469bf1eba27c2d34287bee9fdfc1f170d438e202518d393c6d",
+     "beforeSha256": "9d3ef4d881d21bf973c4b0597b3bb45a938f8f5b43ef40d57f0c4966e2c955cd",
+     "afterSha256": "c9ef4ce34d806191d5a008399d677811b1c3daf8771816d9aae66d960df584bd",
      "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
      "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
     }
@@ -2065,7 +2065,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > its time-out counts from its start: neither headers that come late nor a body's bytes start it again",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:201"
+    "frame": "tests/node-requests.test.ts:205"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2082,8 +2082,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "176d9357588559fec59ab73fe29ce0e712a4e3971b2d7260c486a38e4a2b5aae",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "a8fde3009515dcb65ea7d0bc1b8f85735f77245c7f86d37d95b320a76d57c5ff",
      "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2092,7 +2092,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > at Ctrl+C, while no headers come, with the memory left alone",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:156"
+    "frame": "tests/node-requests.test.ts:160"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2109,8 +2109,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "791f013791ba9810471c034fd2cb4a13ce188de364300c5ee3a9e40f4d4566c1",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "ca670ce126bd706804c11442cfcd5c75618d404cf4a90f03d8d8b3eddb4312c1",
      "spanBeforeSha256": "8ba9870ca4d1fd351e84f89c12cfec97dc2ea27c60b6d7c22ed47b7740220d51",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2119,7 +2119,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > at a Ctrl+C that comes with its headers",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:185"
+    "frame": "tests/node-requests.test.ts:189"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2136,8 +2136,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "bd7586696bde2231af5e59a11f716904aa44a050e9016e29eaacbd0961fcbf05",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "41ea67adc0ab3c0bb80b189ff3c4969d308b4e51ff6083e3ccf01a03855fa33f",
      "spanBeforeSha256": "ab06349f43b1cff1b4b5f27c8339a2fa82008fa247c5a3271ecfebdffca5de51",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2146,7 +2146,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > at its time-out, with no answer from a body that came whole but for its end, with the memory collected",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:170"
+    "frame": "tests/node-requests.test.ts:174"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2163,8 +2163,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "f280b3fbad560c4cba38c5851ca3ea841a96e10538e0c3029670ec4ba4101c4c",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "5dacc6da0e89821df8db7f2992b34f46fa6f3b6480abb3f1112e7222eb3fd356",
      "spanBeforeSha256": "cded5c5f7f74160048b7891511c55920b80fc620feb8752b462a7836f522d8b4",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2173,7 +2173,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a whole answer",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:324"
+    "frame": "tests/node-requests.test.ts:328"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2190,8 +2190,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "4feb6bccd210ea28250656e25a6694ae132b961805a43e392705caca9bdbbcdb",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "4eac0b240ca2f04c246f7c1776f76cc27b37c72c5c1d82b62e98701770fa45c7",
      "spanBeforeSha256": "cdc9ec1234dbc88ac2777ace477fd83673b573e70cf7197030e7a968e67ad3c1",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2200,7 +2200,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a whole answer",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:323"
+    "frame": "tests/node-requests.test.ts:327"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2217,8 +2217,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "63cfbea4ea7d92fb46d73c5e975a2aa67647569b2386e83c45c009e9172b2abb",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "10633b37ae6d3723c9e0c4791c8d733602a68bf88c17584d937ba06272f624ba",
      "spanBeforeSha256": "379bf09621eb82b8cd1a5f7f58b266f16b5fcf0abfabf7eb7ab423b600761e3a",
      "spanAfterSha256": "c3821d4a3d4874c1516732819a62a298b4c9557bb643541b4173c85155def9be"
     }
@@ -2227,7 +2227,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a length over the transport's limit, with the body not read",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:321"
+    "frame": "tests/node-requests.test.ts:325"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2244,8 +2244,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "d16a4d23976b55088103694e3c20d32cbfabf8d2d2276472f094e065f915926e",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "6ad06bf62bc86c1f62106f3962c8db4090ef409522db4608923c425e16b08adf",
      "spanBeforeSha256": "15d17c12c4a90f37fd4eb5159eba89f49538e3739fcccf944c6ca335a3512466",
      "spanAfterSha256": "a39ad6d99cba9d085c4fb73490e8bb2109cbbf6d9cc933dc05afc097b6580adb"
     }
@@ -2254,7 +2254,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a whole answer",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:321"
+    "frame": "tests/node-requests.test.ts:325"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2271,8 +2271,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "b0a72c54d64607de83956f06e36f5a04f140f75c1a00c3853786272546e0b428",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "35fcc1bcd31dfd567705d4ae041368cb5a4cc1d70d2a14f475322d8c0929e83d",
      "spanBeforeSha256": "4ebc28dfd17a77c1427c3479809775650f4c3e544a9a4de0a4aae144c34752a6",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2308,7 +2308,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request at the node's deadline > a failure before a time-out that it cut short is no answer, and so is a whole time-out before it",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:258"
+    "frame": "tests/node-requests.test.ts:262"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2335,7 +2335,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request at the node's deadline > a time-out that it cut short is the deadline, with the clock not moved, while a body stands still",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:251"
+    "frame": "tests/node-requests.test.ts:255"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2362,7 +2362,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory left alone",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:143"
+    "frame": "tests/node-requests.test.ts:147"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2389,7 +2389,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "what a request gives for each answer of a node > a failed status with no RPC error: no answer, after one physical request",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:377"
+    "frame": "tests/node-requests.test.ts:381"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2406,8 +2406,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "49d80c01cc222f9b6326d1fd01a2d0dcde24897ffea3549c889ab20b37cb8fbc",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "69cc25703894f5be6b8c22d1948240221a3c3de3738e703de1f121ed3d2f8c77",
      "spanBeforeSha256": "4b51a76fee7c4dfe5f85ee47edddc9d993536619f47d0c2cd5972e47662a278f",
      "spanAfterSha256": "ad249d313b53b71212aa81599ec24928da0da94a258bd9ebf984f3fae53cf6e2"
     }
@@ -2416,7 +2416,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "a request to the node ends while its answer has not ended > at Ctrl+C, while no headers come, with the memory left alone",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:156"
+    "frame": "tests/node-requests.test.ts:160"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",
@@ -2433,8 +2433,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "902691c26188f223cb0dd49a6aadae482c56e390ea3d1cec7c6c79b3a5a174c9",
-     "afterSha256": "f7aaf24c5dc90cd25594326eb88116b8b3aaecabe9401cce2d55f561e31baf8e",
+     "beforeSha256": "e2eb19ee6c4b3e00fe795d89bfec85dbff9acef16421bc44156311a14b7deffa",
+     "afterSha256": "3e0ada1a8de010be586ac760ecef28748e72841ee2c32f969b1fab0e873b9b16",
      "spanBeforeSha256": "40119d8452c80c1b6922ebf4b62bfe5ee91faf760bccbd5b537459825095e04a",
      "spanAfterSha256": "edd3d5dc837c2818e2dc241ee96339dcc3aba8216b5c7702f05b553e53604e47"
     }
@@ -2443,7 +2443,7 @@
     "file": "tests/node-requests.test.ts",
     "test": "what a request gives for each answer of a node > a body that is no JSON: no answer, after one physical request",
     "error": "AssertionError",
-    "frame": "tests/node-requests.test.ts:377"
+    "frame": "tests/node-requests.test.ts:381"
    },
    "acceptance": {
     "file": "tests/node-requests.test.ts",

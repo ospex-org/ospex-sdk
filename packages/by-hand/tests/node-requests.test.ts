@@ -41,6 +41,10 @@ const HEADERS_AFTER_MS = 700;
 const LATE_END_MS = 1650;
 /** How many requests one context makes in a row. */
 const IN_A_ROW = 10_000;
+/** How many requests one context makes with a pause before each, and how long one takes that waits for a timer of the runtime's own. */
+const AFTER_PAUSES = 20;
+const PAUSE_MS = 20;
+const STALL_MS = 100;
 /** The transport's own limit on an answer's bytes, and a length over it. */
 const TRANSPORT_BYTES = 10_485_760;
 const LONG_LENGTH = '99999999999';
@@ -377,6 +381,19 @@ describe('what a request gives for each answer of a node', () => {
         assert.deepEqual([await endOf(n.node.once(METHOD, [])), n.server.received.length], [end, 1]);
       }));
   }
+
+  it(`${AFTER_PAUSES} requests, each after a pause, do not wait for anything else to wake the runtime`, () =>
+    withNode(() => ({ status: 200, body: ANSWER }), { timeoutMs: MOST_WAIT_MS }, async (n) => {
+      const took: number[] = [];
+      for (let i = 0; i < AFTER_PAUSES; i++) {
+        await sleep(PAUSE_MS);
+        const began = performance.now();
+        assert.deepEqual(await endOf(n.node.once(METHOD, [])), READ);
+        took.push(performance.now() - began);
+      }
+      const slow = took.filter((ms) => ms > STALL_MS);
+      assert.ok(slow.length < AFTER_PAUSES / 4, `${slow.length} of them took over ${STALL_MS} ms`);
+    }));
 
   it('a call that the contract refuses is its refusal, and a read with an RPC error is a silent node after two requests', async () => {
     await withNode(() => ({ status: 200, body: REVERTED }), { timeoutMs: MOST_WAIT_MS }, async (n) => {

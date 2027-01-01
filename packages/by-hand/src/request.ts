@@ -41,6 +41,9 @@ export function endingFetch(door: typeof fetch): typeof fetch {
   };
 }
 
+/** Keeps the event loop from sleeping until a request begun in this turn is sent: Node 26 sends it over a connection used before from an immediate that does not hold the loop. */
+const stayAwake = (): void => void setImmediate(() => undefined);
+
 /**
  * Makes one request with `ask`, whose signal aborts `ms` from now and at Ctrl+C. A failure is no answer, and its error is
  * dropped whole: it can name the address. Throws Interrupted at Ctrl+C. Once it settles it holds no timer, no listener
@@ -56,6 +59,7 @@ export async function request<T>(ctx: Context, ms: number, ask: (ends: AbortSign
     end();
   }, ms);
   ctx.signal.addEventListener('abort', end, { once: true });
+  stayAwake();
   try {
     const answer = await ask(ends.signal);
     return { answer, timedOut };
