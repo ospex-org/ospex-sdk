@@ -2,10 +2,11 @@ import './guard.js';
 import assert from 'node:assert/strict';
 import { createHook } from 'node:async_hooks';
 import { getEventListeners } from 'node:events';
-import { describe, it } from 'node:test';
+import { before, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DeadlinePassed, isRevert, Node, NodeSilent } from '../src/chain.js';
 import { Interrupted, type Context } from '../src/context.js';
+import { request } from '../src/request.js';
 import { padded } from './bounds.js';
 import { MEMORY } from './collector.js';
 import { orLate } from './or-late.js';
@@ -109,6 +110,9 @@ async function comes(isSo: () => boolean): Promise<boolean> {
   return isSo();
 }
 
+/** What a case says whose request ended before it came to the state that the case tests. Give each `assert.ok` its words: without them Node 20 reads them out of the compiled source, which can take minutes. */
+const NOT_REACHED = 'the request did not come to the state that is tested';
+
 /** Whether a state is reached: its request at the node, its headers in, and some of its body where the body is paced. */
 const reached = (n: Asked, { reply, headers }: (typeof UNFINISHED)[number]): Promise<boolean> =>
   comes(() => n.server.received.length === 1 && n.headers === headers && (!('paced' in reply) || n.server.pieces > 1));
@@ -133,6 +137,15 @@ async function timersLeft(body: () => Promise<void>): Promise<number> {
 
 const interruptsHeard = (n: { ctx: Context }): number => getEventListeners(n.ctx.signal, 'abort').length;
 
+/** How many immediates are set that have not run yet. Read it before anything else waits for the event loop, which runs them. */
+const immediatesSet = (): number => process.getActiveResourcesInfo().filter((name) => name === 'Immediate').length;
+
+/** Makes one request that is answered, so that no case's time-out runs out while the runtime loads what a first request needs. */
+const warmUp = (): Promise<void> =>
+  withNode(() => ({ status: 200, body: ANSWER }), { timeoutMs: MOST_WAIT_MS }, async (n) => assert.equal(await n.node.chainId(), CHAIN));
+
+before(warmUp);
+
 describe('a request to the node ends while its answer has not ended', () => {
   for (const { memory, during } of MEMORY) {
     for (const state of UNFINISHED) {
@@ -141,7 +154,7 @@ describe('a request to the node ends while its answer has not ended', () => {
           withNode(() => state.reply, { timeoutMs: TIMEOUT_MS }, async (n) => {
             const began = performance.now();
             const end = endOf(n.node.once(METHOD, []));
-            assert.ok(await reached(n, state));
+            assert.ok(await reached(n, state), NOT_REACHED);
             const answer = await end;
             const ms = performance.now() - began;
             assert.deepEqual([answer, n.server.received.length], [null, 1]);
@@ -154,7 +167,7 @@ describe('a request to the node ends while its answer has not ended', () => {
         during(() =>
           withNode(() => state.reply, { timeoutMs: UNUSED_MS }, async (n) => {
             const end = endOf(n.node.once(METHOD, []));
-            assert.ok(await reached(n, state));
+            assert.ok(await reached(n, state), NOT_REACHED);
             await sleep(HELD_MS);
             n.w.controller.abort();
             assert.deepEqual([await end, n.server.received.length], ['Interrupted', 1]);
@@ -168,7 +181,7 @@ describe('a request to the node ends while its answer has not ended', () => {
         during(() =>
           withNode(() => ({ status: 200, unended: JSON.stringify(ANSWER) }), { timeoutMs: by === 'Ctrl+C' ? UNUSED_MS : TIMEOUT_MS }, async (n) => {
             const end = endOf(n.node.once(METHOD, []));
-            assert.ok(await comes(() => n.headers === 1));
+            assert.ok(await comes(() => n.headers === 1), NOT_REACHED);
             await sleep(HELD_MS);
             if (by === 'Ctrl+C') n.w.controller.abort();
             assert.equal(await end, by === 'Ctrl+C' ? 'Interrupted' : null);
@@ -316,7 +329,7 @@ describe('what a request lets go of when it settles', () => {
         const timers = await timersLeft(async () => {
           const ended = endOf(n.node.once(METHOD, []));
           if (by === 'Ctrl+C') {
-            assert.ok(await comes(() => n.server.received.length === 1));
+            assert.ok(await comes(() => n.server.received.length === 1), NOT_REACHED);
             await sleep(HELD_MS);
             n.w.controller.abort();
           }
@@ -329,7 +342,36 @@ describe('what a request lets go of when it settles', () => {
       }));
   }
 
-  it(`${IN_A_ROW} requests in a row on one context pile up no timer and no listener, and bring no warning`, async () => {
+  const AT_ONCE: ReadonlyArray<{ name: string; ask: (w: World) => Promise<unknown>; end: unknown }> = [
+    { name: 'an answer', ask: async () => READ, end: { answer: READ, timedOut: false } },
+    { name: 'a failure', ask: () => Promise.reject(new Error('refused')), end: { answer: null, timedOut: false } },
+    {
+      name: 'Ctrl+C',
+      ask: async (w) => {
+        w.controller.abort();
+        w.ctx.signal.throwIfAborted();
+      },
+      end: 'Interrupted',
+    },
+  ];
+  for (const { name, ask, end } of AT_ONCE) {
+    it(`its immediate, after ${name} in the same turn of the event loop`, async () => {
+      const w = world({ env: {}, origins: [], timeoutMs: UNUSED_MS });
+      const before = immediatesSet();
+      let during = before;
+      const ended = await endOf(
+        request(w.ctx, UNUSED_MS, () => {
+          during = immediatesSet();
+          return ask(w);
+        }),
+      );
+      const after = immediatesSet();
+      assert.deepEqual(ended, end);
+      assert.deepEqual([during - before, after - before], [1, 0], 'its immediate is still set');
+    });
+  }
+
+  it(`${IN_A_ROW} requests in a row on one context pile up no timer, no immediate and no listener, and bring no warning`, async () => {
     const w = world({ env: {}, origins: [], timeoutMs: UNUSED_MS });
     const text = JSON.stringify(ANSWER);
     let asked = 0;
@@ -346,11 +388,14 @@ describe('what a request lets go of when it settles', () => {
     process.on('warning', warned);
     try {
       const heard = interruptsHeard({ ctx });
+      let immediates = -immediatesSet();
       const timers = await timersLeft(async () => {
         for (let i = 0; i < IN_A_ROW; i++) if ((await node.chainId()) !== CHAIN) assert.fail(`request ${i} has another answer`);
+        immediates += immediatesSet();
       });
       assert.equal(asked, IN_A_ROW);
       assert.equal(timers, 0, 'timers are still set');
+      assert.equal(immediates, 0, 'immediates are still set');
       assert.equal(interruptsHeard({ ctx }), heard, 'listeners for Ctrl+C are still there');
       assert.deepEqual(warnings, []);
     } finally {
@@ -398,7 +443,7 @@ describe('what a request gives for each answer of a node', () => {
   it('a call that the contract refuses is its refusal, and a read with an RPC error is a silent node after two requests', async () => {
     await withNode(() => ({ status: 200, body: REVERTED }), { timeoutMs: MOST_WAIT_MS }, async (n) => {
       const refusal = await n.node.callRaw(TO, '0x', 'latest');
-      assert.ok(isRevert(refusal) && refusal.data === REVERTED.error.data);
+      assert.ok(isRevert(refusal) && refusal.data === REVERTED.error.data, 'it is not the refusal');
       assert.equal(n.server.received.length, 1);
     });
     await withNode(() => ({ status: 200, body: RPC_ERROR }), { timeoutMs: MOST_WAIT_MS }, async (n) => {

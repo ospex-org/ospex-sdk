@@ -34,7 +34,7 @@ describe('a command whose node does not end its answer', () => {
             const ended = await orLate(runWith(e, [], quoteArgs(e), {}, { timeoutMs: READ_TIMEOUT_MS }), MOST_WAIT_MS);
             assert.ok(ended !== LATE, NOT_ENDED);
             assert.deepEqual([ended.code, ended.out, e.chain.requests.length], [1, `${W.X3(METHOD)}\n`, 2]);
-            assert.ok(!ended.out.includes(new URL(e.chain.server.origin).host));
+            assert.ok(!ended.out.includes(new URL(e.chain.server.origin).host), 'it names the node');
           }),
         ));
 

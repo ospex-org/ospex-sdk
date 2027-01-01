@@ -50,7 +50,7 @@ describe("an entry's send whose answer stands still", () => {
         const [first, second] = w.sent;
         assert.ok(first !== undefined && second !== undefined, r.stderr);
         assert.deepEqual([second.nonce, second.input, second.to], [first.nonce, first.input, first.to]);
-        assert.ok(feeOf(second.raw) > feeOf(first.raw));
+        assert.ok(feeOf(second.raw) > feeOf(first.raw), 'its fee is not higher');
         assert.deepEqual([states(r.result), rawSends(w.e), signed()], [[['pick', 'recorded', null]], 2, 2], r.stderr);
         assert.deepEqual(w.kept('ended', pick.id)?.transactions, [first.raw, second.raw]);
       }));
