@@ -18,6 +18,7 @@ import {
   type PublicClient,
 } from 'viem';
 import { checkInterrupt, Interrupted, type Context } from './context.js';
+import { endingFetch, request } from './request.js';
 
 /** The node gave no usable answer to `method` after two requests. */
 export class NodeSilent {
@@ -224,7 +225,7 @@ export class Node {
         retryCount: 0,
         batch: false,
         raw: true,
-        fetchFn: ctx.fetch,
+        fetchFn: endingFetch(ctx.fetch),
         fetchOptions: { redirect: 'error' },
       }),
     }) as PublicClient;
@@ -252,16 +253,8 @@ export class Node {
   async once(method: string, params: unknown[], until = this.until): Promise<RawAnswer | null> {
     checkInterrupt(this.ctx);
     const limit = within(this.ctx, this.ctx.timeoutMs, until);
-    const timeout = AbortSignal.timeout(limit);
-    const signal = AbortSignal.any([this.ctx.signal, timeout]);
-    let answer: unknown;
-    try {
-      answer = await this.client.request({ method, params } as never, { retryCount: 0, signal });
-    } catch {
-      // The transport's error names the node's address: dropped here, whole.
-      checkInterrupt(this.ctx);
-    }
-    if (this.ctx.now() >= until || (timeout.aborted && limit < this.ctx.timeoutMs)) throw new DeadlinePassed();
+    const { answer, timedOut } = await request<unknown>(this.ctx, limit, (signal) => this.client.request({ method, params } as never, { retryCount: 0, signal }));
+    if (this.ctx.now() >= until || (timedOut && limit < this.ctx.timeoutMs)) throw new DeadlinePassed();
     return asRecord(answer) ?? null;
   }
 

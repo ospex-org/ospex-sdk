@@ -2,8 +2,6 @@ import './guard.js';
 import assert from 'node:assert/strict';
 import { describe, it, mock } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { setFlagsFromString } from 'node:v8';
-import { runInNewContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import type { Hex } from 'viem';
 import { z } from 'zod';
@@ -11,8 +9,10 @@ import { Courier } from '../src/courier.js';
 import { run } from '../src/main.js';
 import * as W from '../src/words.js';
 import { BOOK, MOST_BYTES, ORDERS, OVER_BYTES, padded, refusedLine, tooLong } from './bounds.js';
+import { whileCollecting } from './collector.js';
 import { keystoresFlag, MAKER, MAKER_LABEL, PASSWORD, type Example } from './example.js';
 import { record, wireQuote } from './fake-courier.js';
+import { LATE, NOT_ENDED, orLate } from './or-late.js';
 import { betArgs, bookQuote, exampleQuoteHash, exampleQuoteOrder, lastPostedHash, quoteArgs, runWith, scriptBets, signatures, withExample } from './runs.js';
 import type { Reply } from './server.js';
 import { world } from './world.js';
@@ -44,8 +44,6 @@ const READ_TIMEOUT_MS = 200;
 const POST_TIMEOUT_MS = 1000;
 const LONG_TIMEOUT_MS = 20_000;
 const MOST_WAIT_MS = 10_000;
-/** How often the memory is collected in the cases that collect it. */
-const COLLECT_EVERY_MS = 20;
 /** The start of a body whose end never comes. */
 const UNENDED = '{"orderHash":';
 /** Lengths that an answer names and does not have. */
@@ -87,24 +85,9 @@ function streamed(pieces: Iterator<Uint8Array>, options: { status?: number; head
 }
 
 /** What this gives, or a failed case once MOST_WAIT_MS are over. */
-function inTime<T>(work: Promise<T>): Promise<T> {
-  const over = new AbortController();
-  const late = sleep(MOST_WAIT_MS, undefined, { signal: over.signal }).then(() => assert.fail('the command did not end'));
-  return Promise.race([work, late]).finally(() => {
-    late.catch(() => undefined);
-    over.abort();
-  });
-}
-
-/** Runs this while the memory is collected again and again, so that whatever is held only weakly is gone. */
-async function whileCollecting(body: () => Promise<void>): Promise<void> {
-  setFlagsFromString('--expose-gc');
-  const every = setInterval(runInNewContext('gc') as () => void, COLLECT_EVERY_MS);
-  try {
-    await body();
-  } finally {
-    clearInterval(every);
-  }
+async function inTime<T>(work: Promise<T>): Promise<T> {
+  const end = await orLate(work, MOST_WAIT_MS);
+  return end === LATE ? assert.fail(NOT_ENDED) : end;
 }
 
 /** Runs `record` on the example's quote with a stand-in for the courier; `asked` is how many requests it made. */

@@ -22,7 +22,7 @@ import {
   type Address,
   type Hex,
 } from 'viem';
-import { FakeServer, type Reply } from './server.js';
+import { FakeServer, UNENDED_RPC, type Reply } from './server.js';
 
 const fakeAddress = (n: number): Address => getAddress(`0x${'0'.repeat(32)}c055${n.toString(16).padStart(4, '0')}`);
 
@@ -235,8 +235,8 @@ export function accountIn(state: ChainState, address: string): FakeAccount {
 /** What a node answers when a request names a block it does not have. */
 export const NO_BLOCK = { error: { code: -32000, message: 'header not found' } } as const;
 
-/** What a test does with a raw send: answer with its hash, another hash, an error, or nothing. */
-export type SendAnswer = 'hash' | 'other hash' | 'error' | 'drop';
+/** What a test does with a raw send: answer with its hash, another hash, an error, nothing, or the start of an answer whose end never comes. */
+export type SendAnswer = 'hash' | 'other hash' | 'error' | 'drop' | 'unended';
 
 export class FakeChain {
   chainId = 137n;
@@ -523,6 +523,8 @@ export class FakeChain {
         return { error: { code: -32000, message: 'already known' } };
       case 'drop':
         return { reply: { drop: true } };
+      case 'unended':
+        return { reply: { status: 200, unended: UNENDED_RPC } };
     }
   }
 

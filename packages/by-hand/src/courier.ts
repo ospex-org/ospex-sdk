@@ -5,8 +5,9 @@
 import { getAddress, isAddress, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { asRecord } from './chain.js';
-import { checkInterrupt, Interrupted, type Context } from './context.js';
+import type { Context } from './context.js';
 import { commas } from './render.js';
+import { endingFetch, request } from './request.js';
 import { KNOWN_CODES, OVER, X11, X6 } from './words.js';
 
 /** The most bytes taken in of one answer, counted as they arrive from `fetch`, which has unpacked them by then. */
@@ -250,20 +251,17 @@ const StopAnswer = z.object({ account: AddressText, results: z.array(StopResult)
 type Over = { kind: 'over'; over: string };
 type Exchange = { kind: 'answer'; status: number; body: unknown; json: boolean } | { kind: 'none' } | Over;
 
-/** A body's text, or null once it passes ANSWER_BYTES: the rest is not taken, and what was taken is dropped. Throws once `ends` is aborted, also while the body stands still. */
-async function boundedText(body: ReadableStream<Uint8Array> | null, ends: AbortSignal): Promise<string | null> {
+/** A body's text, or null once it passes ANSWER_BYTES: the rest is not taken, and what was taken is dropped. */
+async function boundedText(body: ReadableStream<Uint8Array> | null): Promise<string | null> {
   if (body === null) return '';
   const held = new Uint8Array(ANSWER_BYTES);
   let size = 0;
   const reader = body.getReader();
-  const letGo = (): void => void reader.cancel().catch(() => undefined);
-  ends.addEventListener('abort', letGo, { once: true });
   for (;;) {
     const { done, value } = await reader.read();
-    ends.throwIfAborted();
     if (done) return new TextDecoder().decode(held.subarray(0, size));
     if (size + value.byteLength > ANSWER_BYTES) {
-      letGo();
+      await reader.cancel();
       return null;
     }
     held.set(value, size);
@@ -285,33 +283,22 @@ export class Courier {
 
   /** One physical request, which its time-out and Ctrl+C can end up to the last byte of its answer. */
   private async once(method: 'GET' | 'POST', path: string, body?: string): Promise<Exchange> {
-    checkInterrupt(this.ctx);
-    const ends = new AbortController();
-    const end = (): void => ends.abort();
-    const timer = setTimeout(end, this.ctx.timeoutMs);
-    this.ctx.signal.addEventListener('abort', end, { once: true });
-    try {
-      const res = await this.ctx.fetch(`${this.base}${path}`, {
+    const { answer } = await request<Exchange>(this.ctx, this.ctx.timeoutMs, async (signal) => {
+      const res = await endingFetch(this.ctx.fetch)(`${this.base}${path}`, {
         method,
         redirect: 'error',
-        signal: ends.signal,
+        signal,
         ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body }),
       });
-      const text = await boundedText(res.body, ends.signal);
+      const text = await boundedText(res.body);
       if (text === null) return { kind: 'over', over: OVER_BYTES };
       try {
         return { kind: 'answer', status: res.status, body: JSON.parse(text) as unknown, json: true };
       } catch {
         return { kind: 'answer', status: res.status, body: null, json: false };
       }
-    } catch {
-      // The error names the courier's address: dropped here, whole.
-      if (this.ctx.signal.aborted) throw new Interrupted();
-      return { kind: 'none' };
-    } finally {
-      clearTimeout(timer);
-      this.ctx.signal.removeEventListener('abort', end);
-    }
+    });
+    return answer ?? { kind: 'none' };
   }
 
   /** A GET: at most two requests. A failed request is no answer, or a 5xx; an answer over the bound of bytes, whatever its status, is refused at once. */

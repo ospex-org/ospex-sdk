@@ -11,17 +11,35 @@ export interface Received {
   body: string;
 }
 
-/** An answer: a body to write as JSON; the bytes themselves, with any headers of their own; the start of a body whose end never comes; nothing at all, with the connection kept; a redirect; or a dropped connection. */
+/** An answer: a body to write as JSON; the bytes themselves, with any headers of their own; the start of a body whose end never comes, with any headers of its own; a piece of a body that comes again and again, with no end; nothing at all, with the connection kept; a redirect; or a dropped connection. */
 export type Reply =
   | { status: number; body: unknown }
   | { status: number; raw: string | Buffer; headers?: Record<string, string> }
-  | { status: number; unended: string }
+  | { status: number; unended: string; headers?: Record<string, string> }
+  | { status: number; paced: string }
   | { silent: true }
   | { redirect: string }
   | { drop: true };
 
+/** The start of a node's answer, for a body whose end never comes. */
+export const UNENDED_RPC = '{"jsonrpc":';
+
+/** What a node can leave a request in, and how many answers have their headers in by then. */
+export const UNFINISHED: ReadonlyArray<{ name: string; reply: Reply; headers: number }> = [
+  { name: 'no headers come', reply: { silent: true }, headers: 0 },
+  { name: 'a body stands still', reply: { status: 200, unended: UNENDED_RPC }, headers: 1 },
+  { name: 'a body comes a little at a time', reply: { status: 200, paced: ' ' }, headers: 1 },
+];
+
+/** How often the next piece of a paced body comes. */
+const PACE_MS = 10;
+
 export class FakeServer {
   readonly received: Received[] = [];
+  /** How many pieces of paced bodies were sent. */
+  pieces = 0;
+  /** How many answers lost their connection before they were whole. */
+  cutOff = 0;
   private server: Server | null = null;
   origin = '';
 
@@ -51,6 +69,9 @@ export class FakeServer {
     for await (const c of req) chunks.push(c as Buffer);
     const r: Received = { method: req.method ?? '', path: req.url ?? '', body: Buffer.concat(chunks).toString('utf8') };
     this.received.push(r);
+    res.once('close', () => {
+      if (!res.writableFinished) this.cutOff += 1;
+    });
     const reply = await this.handle(r);
     if ('drop' in reply) {
       req.socket.destroy();
@@ -63,8 +84,17 @@ export class FakeServer {
     }
     if ('silent' in reply) return;
     if ('unended' in reply) {
-      res.writeHead(reply.status, { 'content-type': 'application/json' });
+      res.writeHead(reply.status, { 'content-type': 'application/json', ...reply.headers });
       res.write(reply.unended);
+      return;
+    }
+    if ('paced' in reply) {
+      res.writeHead(reply.status, { 'content-type': 'application/json' });
+      const every = setInterval(() => {
+        this.pieces += 1;
+        res.write(reply.paced);
+      }, PACE_MS);
+      res.once('close', () => clearInterval(every));
       return;
     }
     const text = 'raw' in reply ? reply.raw : JSON.stringify(reply.body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
