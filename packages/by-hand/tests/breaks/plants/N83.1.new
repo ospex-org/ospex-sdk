@@ -1,0 +1,4 @@
+  } catch (err) {
+    end();
+    checkInterrupt(ctx);
+    throw err;

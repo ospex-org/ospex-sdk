@@ -1,0 +1,2 @@
+  ctx.signal.addEventListener('abort', end, { once: true });
+  ends.signal.addEventListener('headers', () => void timer.refresh(), { once: true });
