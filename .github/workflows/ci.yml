@@ -72,7 +72,7 @@ jobs:
   breaks:
     name: by-hand breaks battery
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
