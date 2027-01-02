@@ -1433,15 +1433,15 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "4a73b259b870c4d29086ddd089f6e5ff7a498148807c6ea7f811954bb9a4809f",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "ef0a233282f661d7c18a2e02116b24568203f5c198fdd179745c2e6af16a937e",
      "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
      "spanAfterSha256": "2a114643d6f9f067958ab5522f71c133173068b62f9184cd43318a4bcd01a575"
     },
     {
      "target": "src/request.ts",
-     "beforeSha256": "4a73b259b870c4d29086ddd089f6e5ff7a498148807c6ea7f811954bb9a4809f",
-     "afterSha256": "b24cd57bf0997f1a384fce519df0910dabce4dae59479e9310a53597651f03a9",
+     "beforeSha256": "ef0a233282f661d7c18a2e02116b24568203f5c198fdd179745c2e6af16a937e",
+     "afterSha256": "8d72658e7fa36ee006ddb971347a22e53398b56f1534a6e95e82a2b039d122f3",
      "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
      "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
     }
@@ -1467,8 +1467,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "c21963304f87979563391e61467d9ed35077c0451b2615b01e1bc231873e5eb4",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "d05717401b92b9dec0e2c62625a481206967e42bc5cd9ccdcde05327303aeeae",
      "spanBeforeSha256": "80e16d9729c9550a419996672e41de1b4336161e2741a9898991bf1b123ee183",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -1987,8 +1987,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "1406c13ee22ebfb7270057b17acca94badd9563c15321c82794ea3f47bf99ed0",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "22c816536355132bb650df34b148dd95f20833f87f59e2554a7c2ce2d56be0b2",
      "spanBeforeSha256": "977bd7727ee19e21646204c68005ec2e59d9166f1c55ae013a4e059938e19b63",
      "spanAfterSha256": "442a4408c1f3ff8eb349c5bc3ce4e1c7aeb602cb97e226b4acbb0fcbeea5ecff"
     }
@@ -2014,15 +2014,15 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "4a73b259b870c4d29086ddd089f6e5ff7a498148807c6ea7f811954bb9a4809f",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "ef0a233282f661d7c18a2e02116b24568203f5c198fdd179745c2e6af16a937e",
      "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
      "spanAfterSha256": "2a114643d6f9f067958ab5522f71c133173068b62f9184cd43318a4bcd01a575"
     },
     {
      "target": "src/request.ts",
-     "beforeSha256": "4a73b259b870c4d29086ddd089f6e5ff7a498148807c6ea7f811954bb9a4809f",
-     "afterSha256": "b24cd57bf0997f1a384fce519df0910dabce4dae59479e9310a53597651f03a9",
+     "beforeSha256": "ef0a233282f661d7c18a2e02116b24568203f5c198fdd179745c2e6af16a937e",
+     "afterSha256": "8d72658e7fa36ee006ddb971347a22e53398b56f1534a6e95e82a2b039d122f3",
      "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
      "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
     }
@@ -2048,15 +2048,15 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "1d3aa5da7cfdc6f6beb5dda79ea8ce1433da9913cf64cb5085f6ca54fbab93e1",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "db99fe7c23dfdeafa78d2ecac70fc5bf9732a34551b0824b27bdc685eeb866f9",
      "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
      "spanAfterSha256": "94043c4f449ba8b55d799fe7eab6a80798941c43f1fb72541dd12d9be93dbf9b"
     },
     {
      "target": "src/request.ts",
-     "beforeSha256": "1d3aa5da7cfdc6f6beb5dda79ea8ce1433da9913cf64cb5085f6ca54fbab93e1",
-     "afterSha256": "6a6f5d2de6f59a2667577b38a508e60d4ab52f49fc71f21f98ac2133855e420f",
+     "beforeSha256": "db99fe7c23dfdeafa78d2ecac70fc5bf9732a34551b0824b27bdc685eeb866f9",
+     "afterSha256": "e592b490eb3ee845b73c616174a1ddb11020fb2377bf690ae2d877c9a1808b77",
      "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
      "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
     }
@@ -2082,8 +2082,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "91cac867e735238efef22e8b0607ff39584cacbdeb1d340531bb2f1bf8958ce2",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "ba1afeb62baf229f32cf717e5b58badedfe566da3c8206c9994cec0cc1964462",
      "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2109,8 +2109,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "b3f7e380badf6ffd688a7b803d8122b41b25e1c657e5d72ed84fed0863abaa1d",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "c458302d3e06b38c2d9f30b19ed7eecac8f9b3941a1ec1f4847b0eac54bab06f",
      "spanBeforeSha256": "8ba9870ca4d1fd351e84f89c12cfec97dc2ea27c60b6d7c22ed47b7740220d51",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2136,8 +2136,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "7f54979dff359bc9b79b4497c77e317ec9be90cf17bd7d7baa1e997528ab4b7b",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "9d2aad906b943d11e2a1611b6a422874929163fa702fa9a9ca72e8844db79e60",
      "spanBeforeSha256": "ab06349f43b1cff1b4b5f27c8339a2fa82008fa247c5a3271ecfebdffca5de51",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2163,8 +2163,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "e1b43a08d86587e4b4428a115fcf50fe0b3c1c0c83814fff7e4b9c68fe40f206",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "61d66902adffd164825236141079a4aa567ef0284ad74983d30862b754e67b22",
      "spanBeforeSha256": "cded5c5f7f74160048b7891511c55920b80fc620feb8752b462a7836f522d8b4",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2190,8 +2190,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "685939c2a3f1afd35a3d4bd8bfafd73b482f2e8202d943ca87ace47c99eb98ee",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "5b2828571378090adb89d5d6ebb1d78a2aec5270ee98d01fe071b90463e0bcc4",
      "spanBeforeSha256": "cdc9ec1234dbc88ac2777ace477fd83673b573e70cf7197030e7a968e67ad3c1",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2217,8 +2217,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "d8d9b0178be2e05e00e298aa7d246046f803f43e3f388dda3ab0902630769c1c",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "9f88a74a1b335b616e5fbf364aeb5d5bbdf0961c9e8720622d42aa2a405c0955",
      "spanBeforeSha256": "379bf09621eb82b8cd1a5f7f58b266f16b5fcf0abfabf7eb7ab423b600761e3a",
      "spanAfterSha256": "c3821d4a3d4874c1516732819a62a298b4c9557bb643541b4173c85155def9be"
     }
@@ -2244,8 +2244,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "77fb245429c47f2c4f10b67b53e187da03c3b5e092684464d91bbd3c37c6de68",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "f59542fe79943902d7a7fbdf0622472335cf16db9b6694b84a2bc9627e35eede",
      "spanBeforeSha256": "15d17c12c4a90f37fd4eb5159eba89f49538e3739fcccf944c6ca335a3512466",
      "spanAfterSha256": "a39ad6d99cba9d085c4fb73490e8bb2109cbbf6d9cc933dc05afc097b6580adb"
     }
@@ -2271,8 +2271,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "fd57595b9a7bc61688a9bb00c7c33f503a149c034e5581b27c84aaa610719153",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "476b079f193fe9fca6c6df99c8ebbec2db79a274ef3434320aff9f6136849bb5",
      "spanBeforeSha256": "4ebc28dfd17a77c1427c3479809775650f4c3e544a9a4de0a4aae144c34752a6",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -2406,8 +2406,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "8cd8875a72027e7c54f6d569a21166e7afa9a4a9ea2d0721fdf79ffc7a7c67e2",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "9bbae9e02c371c57f60816b262733f68f2ab3e66105f6bad93bf99dffaa728df",
      "spanBeforeSha256": "4b51a76fee7c4dfe5f85ee47edddc9d993536619f47d0c2cd5972e47662a278f",
      "spanAfterSha256": "ad249d313b53b71212aa81599ec24928da0da94a258bd9ebf984f3fae53cf6e2"
     }
@@ -2433,8 +2433,8 @@
    "sites": [
     {
      "target": "src/request.ts",
-     "beforeSha256": "3fbd98704020889c6b417a27946c54a5a6b4e81b3418965dc5a6008e5dc85729",
-     "afterSha256": "2789eedc4d7e824e8ed9153c8576dc73c1a201de3233b4f4b830fc73fc2a4976",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "b5106ceb3f18aa5a4f02c02918598ff76431ddec70e29675126ae634898cc43a",
      "spanBeforeSha256": "40119d8452c80c1b6922ebf4b62bfe5ee91faf760bccbd5b537459825095e04a",
      "spanAfterSha256": "edd3d5dc837c2818e2dc241ee96339dcc3aba8216b5c7702f05b553e53604e47"
     }
@@ -2448,6 +2448,33 @@
    "acceptance": {
     "file": "tests/node-requests.test.ts",
     "test": "what a request gives for each answer of a node > an RPC error: read whole, after one physical request"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N84",
+   "guard": "A request that settled leaves no immediate.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "21811371067d9f42a4b6308d4d139877ac0486460dd9885e6e84fcaec8df2e26",
+     "spanBeforeSha256": "7caaff817300f0faac75fc5d7fec6e68e60b2b13c1df21710adac3e17bae8a74",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its immediate, after an answer in the same turn of the event loop",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:370"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a whole answer"
    },
    "hooks": []
   }

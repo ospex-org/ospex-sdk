@@ -41,7 +41,12 @@ export function endingFetch(door: typeof fetch): typeof fetch {
   };
 }
 
-/** Keeps the event loop from sleeping until a request begun in this turn is sent: Node 26.7.0 sends it over a connection used before from an immediate that does not hold the loop. Clear what it gives once the request settles. */
+/**
+ * Keeps the event loop from sleeping until a request begun in this turn is sent. Node 26.7.0 sends it over a connection
+ * used before from an immediate that does not hold the loop, so that it waits for something else to wake it; 20.20.2 and
+ * 26.15.1 do not. Clear what it gives once the request settles. It can go when no Node that runs this package has that
+ * flaw.
+ */
 const stayAwake = (): NodeJS.Immediate => setImmediate(() => undefined);
 
 /**

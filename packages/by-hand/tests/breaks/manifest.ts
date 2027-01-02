@@ -6,8 +6,13 @@ import { CLASSES, CREDITED, equalsBaseline, FAULT, RED_ELSEWHERE, sha256 } from 
 import type { Case, Expected, Failure, FailureShown, Hook, Observed, Row, RowClass, Site } from './observe.js';
 import { fields, list, parsed, text, texts } from './shape.js';
 
-/** The census of the manifest's eighty-nine ids, in its order: a row added, dropped, renamed or moved changes it. */
-export const MANIFEST_IDS_SHA256 = 'f93e2b410fa2d58aadfcfc6e76222fd6eaf08b22897dbb3f9059cfb20a4b7999';
+/**
+ * The census of the manifest's ninety ids, in its order: a row added, dropped, renamed or moved changes it. The
+ * battery runs on Node 20, and a fault that Node 20 does not show has no row. That of `stayAwake` in src/request.ts is
+ * one: its witness is the suite's run on Node 26.7.0, by the case in tests/node-requests.test.ts of requests that each
+ * come after a pause.
+ */
+export const MANIFEST_IDS_SHA256 = 'ef9f85e70da8dcf088c25c6876776e0bdaba3c18d71ad0e032663e1a066ea17e';
 
 const SAFE_ID = /^N[0-9]+(?:-[0-9]+)?$/;
 const SAFE_NAME = '[A-Za-z0-9_][A-Za-z0-9._-]*';
