@@ -947,8 +947,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "d9a2ae09d847fbb12143ecaaa912d8d4125a154b52294346f10af1ec046a7221",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "15d3423524533e1a479fae7e0a57babc4432ce54c3a02828eacf9662ccef0826",
      "spanBeforeSha256": "21ce53f7166dc45bad43b60bf888433e6672cd74d777e0595e15991735dc483c",
      "spanAfterSha256": "ecd686118ad4ea0cfc1e4bdfca6e19f6da2e9ecd4911f8fa51da92581d9ccaaf"
     }
@@ -957,7 +957,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "send-entries after a stop > sends the saved transaction where the stop came between its save and its send",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:180"
+    "frame": "tests/send-entries.test.ts:181"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -974,8 +974,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "30156b5efa4831cb745d13d0e27ca46acfe374c8262ad10e618025d5f5830409",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "6f003535cc6cec2c45ef7fcb5d9d748dae3ad65fdab80abfe08fee1714dee468",
      "spanBeforeSha256": "88800f3a121d63d30b1dcacee0428abd440107866f09209d49d82b085156e8e8",
      "spanAfterSha256": "011e81e46bfee8ce894e4fa2696de429e905c43b3c3452cef24ba36a0529e7e9"
     }
@@ -984,7 +984,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "what the chain says of an entry > is not recorded while only a block after the final one has it",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:707"
+    "frame": "tests/send-entries.test.ts:708"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1001,8 +1001,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "63f7d89b5f53c560cc86ef430d11807cec347236f9c8cdaa06e7710cf8233d85",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "92a77afaf5dc7f27d548d0dcab70b9f7aabe09ed5594c51309fc18a7bb269fef",
      "spanBeforeSha256": "c8e2ebe15c7d4e30463eeaec656a600e275197226bb7bd0d2ffeea9fba1115ba",
      "spanAfterSha256": "dd5fa164fc30f7bbe6e821ba5036cd21c53af74d98cd85b7fabc6e00e9a0163e"
     }
@@ -1011,7 +1011,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "what an entry may cost > leaves an entry that is over the cap and goes on with the others",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:598"
+    "frame": "tests/send-entries.test.ts:599"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1028,8 +1028,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "0dd785027b744dbde8a65ca8b36a1aafc4cd08fad79006d1afd2a166278b81ea",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "3612d7fa5137fb1a4eaee9fcb282a534840054774fd5cdff3e7f39933ed23548",
      "spanBeforeSha256": "40b940ef357ac5224d304cbe84260e39251845cd2986da8c9cc818fd9d97a9da",
      "spanAfterSha256": "c9b69dc94ac40d9f157ec0ade4fa67eb07eee5bfb5bc830dbeb890620a1c7097"
     }
@@ -1038,7 +1038,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "an entry that waits > has a line in each later pass that is not given its file, and goes out when nothing holds it any more",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:1001"
+    "frame": "tests/send-entries.test.ts:1002"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1065,7 +1065,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the pass's own files > signs nothing for an entry whose file is under a name that is no hash, leaves that file as it is, sends the others, and goes on when it is put right",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:883"
+    "frame": "tests/send-entries.test.ts:884"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1082,8 +1082,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "55a1d6a164c0cf4173e2ecc1bdec9a26a2a94fd636ae159289ef785661aa8cdc",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "4e1f25f8fb88909a08d63516475f6425a8a4d03b6b276058ef282bb64a5bc341",
      "spanBeforeSha256": "c91b71e6429d9420085b2a4fe100fff81c4988fda6fd94a4eac89a7a8f5f3635",
      "spanAfterSha256": "5acd4ecde3c2e5983c99b819ee183d30a9d4a2a0832b26f7ca6dc67e1f3d0282"
     }
@@ -1092,7 +1092,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the caller was stopped before it kept the line, and its caller holds the entry back",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:264"
+    "frame": "tests/send-entries.test.ts:265"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1109,8 +1109,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "60adfcb650f601e7b9c6055660095ebbe14c8070ca92b2c3bd1e2e3ed3b2813f",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "d8e68a7f1c234a50d1d8bc16e3f6fab9cd57c349b059766e61b3546780b320c3",
      "spanBeforeSha256": "efb02a16ed8ab4c6de45a4dc8b8974d51cd576702fc5c4445b0d9762971a584c",
      "spanAfterSha256": "5802458100b515aea2229dd4969e03bc0bfe76a1f5ddb20febfc96fbd3ff53cb"
     }
@@ -1119,7 +1119,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the pass that proved it was stopped as its line went out, and its caller holds the entry back",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:264"
+    "frame": "tests/send-entries.test.ts:265"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1136,8 +1136,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "cb34fb49464499229b83ef183856e7ad6da713fc2d0eb9fedaa0d3d4899ec9b3",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "be2f2252dd9d9eebdbbea468ddc27303099d8651ea67c68653dac9afdd4e07f1",
      "spanBeforeSha256": "7dfba62712c616542c7aa0d0ff0408b4a0ef6e2b9454699e88d3f1bee0c4e945",
      "spanAfterSha256": "1cbd467094433d9f3b68ebfe01278df7f760fa99ce2575b873565537a4dcda8b"
     }
@@ -1146,7 +1146,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the end of an entry > has nothing sent or signed after it was said, also where a node that is behind does not show it: a recorded one",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:418"
+    "frame": "tests/send-entries.test.ts:419"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1163,8 +1163,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "7d83a53d73207d1a88152ef221931a026188941963b67f6f1b8db5192a96150f",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "991b6beb9e859af1ee6a2f8bbc8441a033498a5ec8f9a5610b8bdfee06d2aa52",
      "spanBeforeSha256": "3793a90d818390f56d1147b86eff8ac4fb53323c017c93c469b03c9afc1dcb27",
      "spanAfterSha256": "80b9337b2ebd6c3d2d830a5d34dccdaa8a6c916d52aed2e3fc40273349f00e7c"
     }
@@ -1173,7 +1173,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the caller was stopped before it kept the line, and its caller holds the entry back",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:78"
+    "frame": "tests/send-entries.test.ts:79"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1190,8 +1190,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "7f5279094492985256281e54b51542d025cedf5fea94e5b6200545531b5148c8",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "b930d23f642faf89cf14925f6d0b5c01eeab4ee318d5f22cbf97f7dc5ca77ee4",
      "spanBeforeSha256": "c91b71e6429d9420085b2a4fe100fff81c4988fda6fd94a4eac89a7a8f5f3635",
      "spanAfterSha256": "72bf4bfef102a90ed9e4af80fc21690dd110d6d76184be5b901991154dbfa04c"
     }
@@ -1200,7 +1200,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the end of an entry > is in the line of the next pass, with no wallet opened and nothing sent, and then leaves no work behind: the caller was stopped before it kept the line, and its caller holds the entry back",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:266"
+    "frame": "tests/send-entries.test.ts:267"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1217,8 +1217,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "e14a3db93d817ba695be2f11e0690123191b0ee3d302f71cbd0752b1306833b7",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "c1fc349e08dbdf7a1b3b756dc9fc779447b85b01b62a9bd64bd75ddcda633d0b",
      "spanBeforeSha256": "4b4a59f14dac8f3423718f10b6a710fe5a00bdfa1b3dc8b8a4f6a9f13cb25cc9",
      "spanAfterSha256": "50a6bbe1f7d54fd8d8e61e4b2db3a3fcc50c6520bddaa81af6432476b9d5b1ab"
     }
@@ -1227,7 +1227,7 @@
     "file": "tests/send-entries.test.ts",
     "test": "the end of an entry > does not count as said until the whole line is out, and the lock is held until then: the second one",
     "error": "AssertionError",
-    "frame": "tests/send-entries.test.ts:287"
+    "frame": "tests/send-entries.test.ts:288"
    },
    "acceptance": {
     "file": "tests/send-entries.test.ts",
@@ -1487,15 +1487,15 @@
    "sites": [
     {
      "target": "src/sign-entry.ts",
-     "beforeSha256": "cabd87bd5d6d44b0911224240ac2502734173d1b82f5da9e706dbd1f51381106",
-     "afterSha256": "cd83aa8ad332dc0347b4c090604f670a770ce4a32ce8e4b6bfe4243bb42e9886",
+     "beforeSha256": "fd0551f86b2c28b7419ed10231174acb876f4589251c625b488f14a8302cac1d",
+     "afterSha256": "51e223fee21a1689d6bd90b776981e87e7988e17f2a9e7aa3ea1a629e65c80be",
      "spanBeforeSha256": "c7365e6cfe8854980521f346716d77c4ef292e801701c8196e2e39bf9d39187e",
      "spanAfterSha256": "7a83bbf4e0a4d5febedf3fbfd054128fa30f46a1211e217a9eb9f9dcb8108afc"
     },
     {
      "target": "src/sign-entry.ts",
-     "beforeSha256": "cd83aa8ad332dc0347b4c090604f670a770ce4a32ce8e4b6bfe4243bb42e9886",
-     "afterSha256": "90fc090625fe52a035958248fb57364629311d79d2e1cc54cef15ee62cb02d08",
+     "beforeSha256": "51e223fee21a1689d6bd90b776981e87e7988e17f2a9e7aa3ea1a629e65c80be",
+     "afterSha256": "77cef375ce6bc7624e6de16f423bbbb648753d286e5a1db0df255999c3c8e1e7",
      "spanBeforeSha256": "a78c16ecdfaf8858f1e90b73f1988e808829217031bef07b1bd6987d90f7cc45",
      "spanAfterSha256": "423d014ded819dda760ec81ecf47d066054f1c0ce4866cd3c4b11ae0e2fc3c05"
     }
@@ -1504,7 +1504,7 @@
     "file": "tests/sign-entry.test.ts",
     "test": "what a run puts out > a result that would hold the password is held back whole and ends refused, and with another value the same result goes out byte for byte",
     "error": "AssertionError",
-    "frame": "tests/sign-entry.test.ts:376"
+    "frame": "tests/sign-entry.test.ts:421"
    },
    "acceptance": {
     "file": "tests/sign-entry.test.ts",
@@ -1521,8 +1521,8 @@
    "sites": [
     {
      "target": "src/sign-entry.ts",
-     "beforeSha256": "cabd87bd5d6d44b0911224240ac2502734173d1b82f5da9e706dbd1f51381106",
-     "afterSha256": "bd107602305762ab5b5e67eba7520e7e09eba6d5303d195d506f43dbf23ca9e4",
+     "beforeSha256": "fd0551f86b2c28b7419ed10231174acb876f4589251c625b488f14a8302cac1d",
+     "afterSha256": "78826dec782a1e620069e8b8d4a364e029aef13b42c5d01002b23fc6a0ea7536",
      "spanBeforeSha256": "9be92c2572b9e2b5a3f9eea42a8a455c3b1fe6576bd39bde087a1bccfdc293ee",
      "spanAfterSha256": "011779a0dbb2a31f43b1bd6912dd65547aacb29345202e3c90fd73a2db863161"
     }
@@ -1531,7 +1531,7 @@
     "file": "tests/sign-entry.test.ts",
     "test": "what a run puts out > words that would hold the password are left out, with the same result beside them, and with another label they go out",
     "error": "AssertionError",
-    "frame": "tests/sign-entry.test.ts:395"
+    "frame": "tests/sign-entry.test.ts:440"
    },
    "acceptance": {
     "file": "tests/sign-entry.test.ts",
@@ -1548,8 +1548,8 @@
    "sites": [
     {
      "target": "src/sign-entry.ts",
-     "beforeSha256": "cabd87bd5d6d44b0911224240ac2502734173d1b82f5da9e706dbd1f51381106",
-     "afterSha256": "e1e207b9f454939a9bd56122e32e9810db6b82421bfc5243de556c72a093e118",
+     "beforeSha256": "fd0551f86b2c28b7419ed10231174acb876f4589251c625b488f14a8302cac1d",
+     "afterSha256": "7c9b99a57412500e0c0a5d6c0eaa4afb7cbf85e8a951fbd8324ee9a6a4157db9",
      "spanBeforeSha256": "6f12dba99148c7242e08085aba9f329a050bb3f2962e9781f14761ab0aad32cf",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -1558,7 +1558,7 @@
     "file": "tests/sign-entry.test.ts",
     "test": "what a run puts out > a refusal keeps its name and leaves out the words with the label where the label holds the password and names no keystore",
     "error": "AssertionError",
-    "frame": "tests/sign-entry.test.ts:417"
+    "frame": "tests/sign-entry.test.ts:462"
    },
    "acceptance": {
     "file": "tests/sign-entry.test.ts",
@@ -1575,8 +1575,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "5cca6299c69e0c37e15b039599c982a9035154ed9c829dade4a1929018252573",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "d5997faf1b0a516080c5ca1d2430aa5240680baeaa9d80cd5e87d4649c4e96ae",
      "spanBeforeSha256": "13f71f5651943f186bd54c7a19f0fa1620faf2f1ec10ba6d6575a33cbc171fb9",
      "spanAfterSha256": "68a7e7d5f6cb682f1ae525cdb6d95a3c527b658dd6e3f158cefbc2b948f08daf"
     }
@@ -1612,7 +1612,7 @@
     "file": "tests/sign-entry.test.ts",
     "test": "what it reaches > the formats that it takes are the recorder's own list, each by its name and its id, and no other",
     "error": "AssertionError",
-    "frame": "tests/sign-entry.test.ts:581"
+    "frame": "tests/sign-entry.test.ts:626"
    },
    "acceptance": {
     "file": "tests/sign-entry.test.ts",
@@ -1629,8 +1629,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "2c7eb332d7fe938b47b7b6df448b74428ddb1852ee4c0f3c4b41a5b05111bc3e",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "b283cf69062f10880c670271fca6e63eec5b8093ebfe60ba8c387190e8db39f2",
      "spanBeforeSha256": "13f71f5651943f186bd54c7a19f0fa1620faf2f1ec10ba6d6575a33cbc171fb9",
      "spanAfterSha256": "0a47a38116b375051628eac349d57ef687a4ca6b52925032745c8333337f0b45"
     }
@@ -1710,8 +1710,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "5908bbe1e85cf3e6f31bbc5830bef2d5cf858938c768b25869126bbd48d4e2a9",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "958d396740bc579327e7503e2eee0d18a5dbb2ab67cbbe0fad0f81ed732d3460",
      "spanBeforeSha256": "89e5148200b50dc7a3321bb45740e373de3daf301942191d3bb9e117a996af8a",
      "spanAfterSha256": "d856239dda0c27a250ca615e7f8e6691b2de1198617c3a6abddd302ffce3f9bb"
     }
@@ -1737,8 +1737,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "6160b6ad96db5e8af66da2c4f565ff9f597f8a3860aef446644274b552765f90",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "e8d86f6edc9015525010028209c224951f69dd8495c234e36fecf44c0706cfb6",
      "spanBeforeSha256": "83992ede9c87650c95e74223c5413385432d302848b22bac97cec99e05350e0a",
      "spanAfterSha256": "e4b562d57a1ee77773713c19ea3602b74ff8baf1cee4a4153ef96b853203edd3"
     }
@@ -1764,8 +1764,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "0b0cebd31566b4d32a4ffd1cc8008b36d747bf3cb55bcc305101d6dcb7ae46fb",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "6fb9ebdc39f854ba751fc2e3718408cb4cc0682661bc526a4bfe5405de137b24",
      "spanBeforeSha256": "f934fe460433dd902ebd39bff397814a76f159ad7c34c496978de72065a17bb3",
      "spanAfterSha256": "fd144af7b858b0a6fe8a6196d09fb0776e3d8607a37015d941361d0a6924b6d1"
     }
@@ -1791,8 +1791,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "c486eaa76cdc05768af0d4a3e58247280beffd8745712417cec884c8322a3050",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "57b285cb1feb0fc2fc8b1a4516cdfba5946dc290c3a8fc010cfe2b4b0b23e604",
      "spanBeforeSha256": "233f2fc37e76f19ea1c4adf172c57df8780d018f430fe2fbd2eb1eed7342406f",
      "spanAfterSha256": "633d7cfba630a082b1be055958556807714f22678ebf9ae6dc226139dae2233e"
     }
@@ -1882,7 +1882,7 @@
     "file": "tests/sign-entry.test.ts",
     "test": "what stops a run > a password file that its group can read is refused and nothing is signed, and one that its owner alone can read signs",
     "error": "AssertionError",
-    "frame": "tests/sign-entry.test.ts:500"
+    "frame": "tests/sign-entry.test.ts:545"
    },
    "acceptance": {
     "file": "tests/sign-entry.test.ts",
@@ -1926,8 +1926,8 @@
    "sites": [
     {
      "target": "src/send-entries.ts",
-     "beforeSha256": "ec2ecbc63f7db3ee3abf8a86da2b669f63d48c6485e5f08d9c29c6a6d73c744e",
-     "afterSha256": "7ee5be8729e3522bc9702741363603718e4b313f408f1a16c29496fd003a4a36",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "7668740824fe38ecb488aae3d25899399718b216e59e5853dae298043d037dd6",
      "spanBeforeSha256": "caffeac0d452a906bcbdfea48b080ac46197e435f508ab3f4c30b35a492f52bd",
      "spanAfterSha256": "05dd77c2d15f376b990d5424514b41d7eeab4986504048babe64d23e62b5335b"
     }
@@ -1941,6 +1941,168 @@
    "acceptance": {
     "file": "tests/send-guards.test.ts",
     "test": "a send whose answer says little > was saved before it, says nothing of the entry, and holds its nonce: the transaction's own hash, and the transaction is in a block since"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N84",
+   "guard": "The recorder is the one at the address that it was deployed at.",
+   "tests": [
+    "tests/sign-entry.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/recorder.ts",
+     "beforeSha256": "e12e3d9883751d1113f01caa1b8f78f4f4916ad0f48570de2212cbf3570aea96",
+     "afterSha256": "cb1a76616fa2699448bcac7da229d6be48cbeeb50a8924ef5e197868dc91cf89",
+     "spanBeforeSha256": "1287584fdc3fb750dbf6e7199579fdd1d4084f1ae7f0cb5efc3cd79e99ba7a96",
+     "spanAfterSha256": "aadd896d4a59474c6752e69c2239e25b26534deb44b648e2541089ca4a80e142"
+    }
+   ],
+   "witness": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "the recorder's address > is the one that it was deployed at, and is in the source once",
+    "error": "AssertionError",
+    "frame": "tests/sign-entry.test.ts:85"
+   },
+   "acceptance": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "the recorder's worked example > its digest, its commitment and its signature are the ones that its README and its tests hold"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N85",
+   "guard": "The recorder's games set is held to the games set's own entry of the signpost.",
+   "tests": [
+    "tests/sign-entry.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/recorder.ts",
+     "beforeSha256": "e12e3d9883751d1113f01caa1b8f78f4f4916ad0f48570de2212cbf3570aea96",
+     "afterSha256": "a2d9513300a93e13d219388ef2ed016cf1ec90bac95b74d842059ab4e612c589",
+     "spanBeforeSha256": "bfcf43b31bd55fe4065a9d54c4f051762fba508edad4b9c5378c6f23f645a4e1",
+     "spanAfterSha256": "5dd43df22977fdf0c8058ff464ebd60f77240a19c0ae7dbf54ba94236bcf5810"
+    }
+   ],
+   "witness": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "the recorder's address > its games set is held to the signpost's entry 1",
+    "error": "AssertionError",
+    "frame": "tests/sign-entry.test.ts:95"
+   },
+   "acceptance": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "the recorder's worked example > its digest, its commitment and its signature are the ones that its README and its tests hold"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N86",
+   "guard": "sign-entry signs nothing for a recorder that names another games set than the signpost.",
+   "tests": [
+    "tests/sign-entry.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/sign-entry.ts",
+     "beforeSha256": "fd0551f86b2c28b7419ed10231174acb876f4589251c625b488f14a8302cac1d",
+     "afterSha256": "7622e70df9e9c7ac0e9fa0375e75423ebddb92564013b2f6a869172da0f3d549",
+     "spanBeforeSha256": "12a1e05e825e1f9715d18d8f77d98e82ed5e27711e6c94e65815056fab2d2181",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "an entry that is signed > a recorder that names another games set than the signpost is refused with both, and one that names the signpost's signs",
+    "error": "AssertionError",
+    "frame": "tests/sign-entry.test.ts:207"
+   },
+   "acceptance": {
+    "file": "tests/sign-entry.test.ts",
+    "test": "an entry that is signed > an entry is signed whatever becomes of the betting set: one that is retired, and one whose contracts are gone"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N87",
+   "guard": "send-entries sends nothing to a recorder that names another games set than the signpost.",
+   "tests": [
+    "tests/send-entries.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "8c464beef98adc64b70d174ac635a5ac30d120cd491f6537e59889d978fe5432",
+     "spanBeforeSha256": "15b771c5b7503f899a588f0974ddd85d8a2cba270d409d35e942fea6b41570c8",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-entries.test.ts",
+    "test": "a pass that is refused > gives each entry a line and sends nothing: a recorder that names another games set than the signpost",
+    "error": "AssertionError",
+    "frame": "tests/send-entries.test.ts:1277"
+   },
+   "acceptance": {
+    "file": "tests/send-entries.test.ts",
+    "test": "send-entries > sends each entry once, the soonest game first, the next one after the receipt of the one before, and proves them at a final block"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N88",
+   "guard": "send-entries reads the recorder's games set and the signpost's at the same final block.",
+   "tests": [
+    "tests/send-entries.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/send-entries.ts",
+     "beforeSha256": "5675e3921ab0f9a7e20562324d76e7e358469a9eb487eef56f2b63d6ad125cb1",
+     "afterSha256": "b5fb93f599391f6da98d83678673b06902de1011bef3840578429b6c554e876a",
+     "spanBeforeSha256": "409a771716f11d4a5ac606fd2bed7a0e7a07901afcf00530a6d8d4e540fc1860",
+     "spanAfterSha256": "fe08505fac4c4865f71b1f33f12c019ca552bbada6201988a0bb799dbd7314e2"
+    }
+   ],
+   "witness": {
+    "file": "tests/send-entries.test.ts",
+    "test": "a pass that is refused > holds the recorder's games set to the one that the signpost names at the same final block, and not at a later one",
+    "error": "AssertionError",
+    "frame": "tests/send-entries.test.ts:1303"
+   },
+   "acceptance": {
+    "file": "tests/send-entries.test.ts",
+    "test": "a pass that is refused > gives each entry a line and sends nothing: a recorder that names another games set than the signpost"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N89",
+   "guard": "read-entries reads no entry of a recorder that names another games set than the signpost.",
+   "tests": [
+    "tests/read-entries.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/read-entries.ts",
+     "beforeSha256": "1dfd85e20ecf7e6af73a3acccda848d06dddcf4ffd27ec0ef51130c74a207251",
+     "afterSha256": "6c8212d2da9ece89c10b0122414ca4c6a30ebf0fd1cfc9212e259db32602de68",
+     "spanBeforeSha256": "27c57c9c2de44babd7c11c709fd6a6eb41c9865f23eebcbe2e21235c7e1b3b7a",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/read-entries.test.ts",
+    "test": "what stops a read > a recorder that names another games set than the signpost is refused with both before an event is read, and one that names the signpost's is read",
+    "error": "AssertionError",
+    "frame": "tests/read-entries.test.ts:463"
+   },
+   "acceptance": {
+    "file": "tests/read-entries.test.ts",
+    "test": "what stops a read > a read that is stopped gives no entries"
    },
    "hooks": []
   }

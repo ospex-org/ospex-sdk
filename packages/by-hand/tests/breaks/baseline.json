@@ -1,5 +1,5 @@
 {
- "observedIn": "GitHub Actions run 53026371848, attempt 1, at e1c5edba98219d2984b3654a23f301862bfe52e9",
+ "observedIn": null,
  "rows": [
   {
    "id": "N1-1",
@@ -284,6 +284,30 @@
   {
    "id": "N65",
    "class": "red"
+  },
+  {
+   "id": "N84",
+   "class": "survived"
+  },
+  {
+   "id": "N85",
+   "class": "survived"
+  },
+  {
+   "id": "N86",
+   "class": "survived"
+  },
+  {
+   "id": "N87",
+   "class": "survived"
+  },
+  {
+   "id": "N88",
+   "class": "survived"
+  },
+  {
+   "id": "N89",
+   "class": "survived"
   }
  ]
 }
