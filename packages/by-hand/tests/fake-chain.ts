@@ -18,6 +18,7 @@ import {
   toBytes,
   toFunctionSelector,
   toHex,
+  zeroAddress,
   type Abi,
   type Address,
   type Hex,
@@ -193,6 +194,7 @@ export type ClaimAnswer = bigint | 'NoPayout' | 'AlreadyClaimed' | 'NotSettled' 
 const STATE_FIELDS = [
   'entryCount',
   'entry',
+  'gamesEntry',
   'code',
   'modules',
   'coreGames',
@@ -260,6 +262,8 @@ export class FakeChain {
     status: 0,
     reason: '',
   };
+  /** The signpost's entry 1, the games set's. */
+  gamesEntry = { ...this.entry, kind: 0, coin: zeroAddress, contracts: [SET.games] as Address[] };
   readonly code = new Map<string, Hex>();
   modules: Record<(typeof MODULE_NAMES)[number], Address> = {
     MARKET_MODULE: SET.markets,
@@ -577,6 +581,7 @@ export class FakeChain {
     if (to === SET.signpost) {
       const c = decodeFunctionData({ abi: SIGNPOST, data });
       if (c.functionName === 'entryCount') return r(SIGNPOST, 'entryCount', state.entryCount);
+      if (c.args[0] === 1n) return r(SIGNPOST, 'getEntry', state.gamesEntry);
       if (c.args[0] !== 2n) return revert('0x');
       return r(SIGNPOST, 'getEntry', { ...state.entry, commit: state.entry.commit });
     }

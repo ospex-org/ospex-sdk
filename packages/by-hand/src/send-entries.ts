@@ -14,7 +14,7 @@ import { AUTHORIZATION, authorizationOver, openForCall, type Authorization, type
 import { parsePol } from './payout.js';
 import { HASH } from './payout-state.js';
 import type { BlockNamed } from './pick.js';
-import { openCommitment, RECORD_STATES, RECORDER, RECORDER_ABI } from './recorder.js';
+import { holdGames, openCommitment, RECORD_STATES, RECORDER, RECORDER_ABI } from './recorder.js';
 import { checkText, pol, Protected, say, writeOut } from './render.js';
 import { SEND_ENTRIES_EXIT, sendEntriesLine, sendEntriesRefused, sendEntriesUnnamed, unread, type EntryLine, type SendEntriesArgs, type SendEntriesResult } from './send-result.js';
 import { endedSending, ENTRY_NAME, entryId, isUnread, leaveOpen, makeSendFolders, openFile, openSendings, reopenSending, saveEnded, saveSending, SEND_LOCK, type Sending, type Unread } from './send-state.js';
@@ -299,7 +299,6 @@ async function pass(ctx: Context, args: SendEntriesArgs, report: Report): Promis
   report.refuseNames();
   const settings = readSettings(ctx);
   const recorder = ctx.seams?.recorder ?? RECORDER;
-  if (recorder === null) throw new Refused('NO_RECORDER', S.noRecorder);
   if (!(await exists(settings.folder))) throw new Refused('STATE_FOLDER', S.folder(SEND_SETTINGS.state));
   report.lock = await takeLock(ctx, settings.folder);
   report.folder = settings.folder;
@@ -312,6 +311,7 @@ async function pass(ctx: Context, args: SendEntriesArgs, report: Report): Promis
   if ((await node.code(recorder, final.number)) === '0x') throw new Refused('NO_RECORDER_CODE', S.noCode);
   const games = getAddress(await node.view<Address>(RECORDER_ABI, recorder, 'games', [], final.number));
   report.set = { recorder, games };
+  await holdGames(node, games, S.gamesDiffer, final.number);
   report.begun = true;
   const run: Run = { ctx, settings, node, recorder, games, report, nextNonce: 0 };
 

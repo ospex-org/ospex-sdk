@@ -62,6 +62,10 @@ export const README_EXAMPLE = {
 export const AUTHOR_KEY: Hex = keccak256(toBytes("a made-up author for the recorder's tests"));
 export const AUTHOR = privateKeyToAccount(AUTHOR_KEY);
 export const RECORDER: Address = README_EXAMPLE.recorder;
+/** Where the recorder is on Polygon, written out here: no test takes it from the package. Nothing is signed for it in a test. */
+export const DEPLOYED: Address = '0xDc27b8506FBDef5722611711aD619a622606c1EE';
+/** A games set that the fake signpost does not name. */
+export const OTHER_GAMES: Address = README_EXAMPLE.games;
 
 /** The formats of the recorder's own list, each name with its id: `formats/names.json` of ospex-recorder at commit 5b0a193ba878558c3bb3516ec407c74004d51d7e. */
 export const RECORDER_FORMATS = {
@@ -173,6 +177,10 @@ export function signerOf({ author, gameId, format, answer, expiry, signature }: 
 
 /** The recorder's answers over a fake chain: it names the chain's own games set, which refuses a game whose start is not written. */
 export class FakeRecorder {
+  /** Where it is on the chain. */
+  address: Address = RECORDER;
+  /** The games set that it names. Another one than the chain's own gives the same starts. */
+  games: Address = SET.games;
   /** The blocks that the recorder, the games set's starts and the records were each read at, in order. */
   readonly reads: Array<{ of: 'recorder' | 'start' | 'record'; at: unknown }> = [];
   /** What each `getRecord` was asked with, in order, as its calldata says. */
@@ -233,19 +241,21 @@ export class FakeRecorder {
 
   private call({ to, data }: Call, at: unknown): Answer | undefined {
     if (to === undefined || data === undefined) return undefined;
-    if (getAddress(to) === RECORDER) return this.answer(data, at);
-    if (getAddress(to) !== SET.games || !data.startsWith(toFunctionSelector(GAMES[0]))) return undefined;
+    if (getAddress(to) === this.address) return this.answer(data, at);
+    const isChains = getAddress(to) === SET.games;
+    if (!(isChains || getAddress(to) === this.games) || !data.startsWith(toFunctionSelector(GAMES[0]))) return undefined;
     this.reads.push({ of: 'start', at });
     const id = BigInt(`0x${data.slice(10)}`);
     const block = this.blockAt(at);
-    if (block === undefined || this.chain.stateAt(block).games.get(id)?.start !== 0n) return undefined;
-    return reverted(encodeErrorResult({ abi: GAMES, errorName: 'OspexGames__StartNotWritten', args: [id] }));
+    const start = block === undefined ? undefined : this.chain.stateAt(block).games.get(id)?.start;
+    if (start === 0n) return reverted(encodeErrorResult({ abi: GAMES, errorName: 'OspexGames__StartNotWritten', args: [id] }));
+    return start === undefined || isChains ? undefined : { result: encodeFunctionResult({ abi: GAMES, functionName: 'getGameStart', result: start }) };
   }
 
   private answer(data: Hex, at: unknown): Answer | undefined {
     if (data === toFunctionSelector(RECORDER_ABI[0])) {
       this.reads.push({ of: 'recorder', at });
-      return { result: encodeFunctionResult({ abi: RECORDER_ABI, functionName: 'games', result: SET.games }) };
+      return { result: encodeFunctionResult({ abi: RECORDER_ABI, functionName: 'games', result: this.games }) };
     }
     const block = this.blockAt(at);
     if (block === undefined) return NO_BLOCK;

@@ -546,9 +546,11 @@ export const TAKE = {
 export const SIGN_ENTRY_USAGE =
   "sign-entry <label> <entry file> [--keystores <folder>]. It checks the entry's text, format, game.id and author, and nothing else, so a file that is no good entry of its format can still be signed.";
 
+const gamesDiffer = (its: string, signposts: string): string => `The recorder names another games set: its own is ${its}, the signpost's is ${signposts}. Report it.`;
+
 /** `sign-entry`'s own lines: each is written to stderr, beside the result's one line on stdout. */
 export const SIGN_ENTRY = {
-  noRecorder: 'This version holds no address for the recorder yet. Nothing was signed.',
+  gamesDiffer: (its: string, signposts: string): string => `${gamesDiffer(its, signposts)} Nothing was signed.`,
   file: 'The entry file could not be read. Nothing was signed.',
   size: (most: number): string => `An entry is 1 to ${most} bytes, and this file is not. Nothing was signed.`,
   text: 'The entry is not UTF-8 text, or it starts with a byte-order mark. Nothing was signed.',
@@ -569,7 +571,7 @@ export const READ_ENTRIES_USAGE = 'read-entries <entrants file> --from <block>';
 
 /** `read-entries`' own lines: each is written to stderr, beside the result's one line on stdout. */
 export const READ_ENTRIES = {
-  noRecorder: 'This version holds no address for the recorder yet. Nothing was read.',
+  gamesDiffer: (its: string, signposts: string): string => `${gamesDiffer(its, signposts)} Nothing was read.`,
   noCode: "There is no contract at the recorder's address on this chain.",
   entrants: 'The entrants file must be a JSON list, with an entrant, an address in lower case, a first block and a last block or null in each row. Nothing was read.',
   notFinal: (from: bigint, final: bigint): string => `Block ${from} is not final yet: the last final block is ${final}. Nothing was read.`,
@@ -609,7 +611,7 @@ const andBehind = (behind: readonly string[]): string => (behind.length === 0 ? 
 
 /** `send-entries`' own lines: each is written to stderr, beside the result's one line on stdout. */
 export const SEND_ENTRIES = {
-  noRecorder: 'This version holds no address for the recorder yet. Nothing was sent.',
+  gamesDiffer: (its: string, signposts: string): string => `${gamesDiffer(its, signposts)} Nothing was sent.`,
   noCode: "There is no contract at the recorder's address on this chain.",
   folder: (name: string): string => `${name} must name a folder that is already there. Nothing was sent.`,
   noLock: 'This system gave no lock, so nothing was sent.',
