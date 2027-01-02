@@ -1,0 +1,2 @@
+    const ends = init?.signal;
+    ends?.dispatchEvent(new Event('headers'));

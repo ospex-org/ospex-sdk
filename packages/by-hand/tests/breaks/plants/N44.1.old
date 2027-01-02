@@ -1,2 +1,2 @@
-      letGo();
+      await reader.cancel();
       return null;
