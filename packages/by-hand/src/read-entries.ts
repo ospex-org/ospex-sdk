@@ -22,7 +22,7 @@ import {
   type ReadEntry,
   type ReadEvent,
 } from './read-result.js';
-import { commitmentOf, RECORD_STATES, RECORDER, RECORDER_ABI, type RecordState } from './recorder.js';
+import { commitmentOf, holdGames, RECORD_STATES, RECORDER, RECORDER_ABI, type RecordState } from './recorder.js';
 import { say } from './render.js';
 import { NODE_SETTING, readSetting } from './settings.js';
 import { atFinal } from './transaction.js';
@@ -115,13 +115,13 @@ async function read(ctx: Context, { entrants: path, from }: ReadEntriesArgs): Pr
   const setting = readSetting(ctx.env, NODE_SETTING);
   if (!setting.ok) throw new Refused('SETTINGS', setting.line);
   const recorder = ctx.seams?.recorder ?? RECORDER;
-  if (recorder === null) throw new Refused('NO_RECORDER', S.noRecorder);
   const entrants = await readEntrants(path);
   const node = await openPolygon(ctx, setting.url);
   const { value } = await atFinal(node, async (at, final) => {
     if (from > final.number) throw new Refused('NOT_FINAL', S.notFinal(from, final.number));
     if ((await node.code(recorder, at)) === '0x') throw new Refused('NO_RECORDER_CODE', S.noCode);
     const games = getAddress(await node.view<Address>(RECORDER_ABI, recorder, 'games', [], at));
+    await holdGames(node, games, S.gamesDiffer, at);
     const scanned = await scan(node, [{ address: recorder, topics: [RECORDED_TOPIC] }], from, final.number, LOG_SPAN);
     const { placed, through } = await inBlocks(
       node,

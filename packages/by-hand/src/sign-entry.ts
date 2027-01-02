@@ -8,7 +8,7 @@ import { Refused, refusalOf } from './entry-refusal.js';
 import { SIGN_ENTRY_EXIT, signEntryLine, signEntryRefused, type SignEntryArgs, type SignEntryResult } from './entry-result.js';
 import { ownPassword, readPaths } from './headless.js';
 import { openPolygon } from './open.js';
-import { isSignedByAuthor, MAX_ANSWER_BYTES, openCommitment, RECORDER, RECORDER_ABI, signOpen } from './recorder.js';
+import { holdGames, isSignedByAuthor, MAX_ANSWER_BYTES, openCommitment, RECORDER, RECORDER_ABI, signOpen } from './recorder.js';
 import { Protected, say } from './render.js';
 import { GAMES_ABI } from './set.js';
 import { NODE_SETTING, readSetting } from './settings.js';
@@ -81,7 +81,6 @@ export async function signEntry(outer: Context, args: SignEntryArgs): Promise<nu
 async function sign(ctx: Context, args: SignEntryArgs, held: Held): Promise<SignEntryResult> {
   const { nodeUrl, passwordFile } = readSettings(ctx);
   const recorder = ctx.seams?.recorder ?? RECORDER;
-  if (recorder === null) throw new Refused('NO_RECORDER', S.noRecorder);
   held.own.password((await ownPassword(passwordFile)) ?? '');
   const entry = await entryIn(args.file);
 
@@ -131,10 +130,11 @@ async function entryIn(file: string): Promise<Entry> {
   return entry;
 }
 
-/** The games set that the recorder names, and the game's start there: both at one block, the latest. */
+/** The games set that the recorder and the signpost name, and the game's start there: all at one block, the latest. */
 async function readGame(node: Node, recorder: Address, gameId: bigint): Promise<{ games: Address; start: bigint; block: Block }> {
   const block = await node.block('latest');
   const games = getAddress(await node.view<Address>(RECORDER_ABI, recorder, 'games', [], block.number));
+  await holdGames(node, games, S.gamesDiffer, block.number);
   const start = await node.call<bigint>(GAMES_ABI, games, 'getGameStart', [gameId], block.number);
   if (isRevert(start)) throw new Refused('NO_WRITTEN_START', S.noStart(gameId.toString()));
   return { games, start, block };

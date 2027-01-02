@@ -1,7 +1,7 @@
 import './guard.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmod, mkdir, readdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import { KeystoreSigner } from '@ospex/sdk/signers/keystore';
@@ -9,13 +9,14 @@ import { concat, hashTypedData, keccak256, pad, recoverTypedDataAddress, toBytes
 import { formatId, FORMATS, readEntry } from '../src/entry.js';
 import { signEntryLine, signEntryRefused } from '../src/entry-result.js';
 import { ENTRY_PASSWORD_SETTING } from '../src/sign-entry.js';
-import { openCommitment, openTypedData, signOpen } from '../src/recorder.js';
+import { GAMES_ENTRY, openCommitment, openTypedData, RECORDER as PACKAGE_RECORDER, signOpen } from '../src/recorder.js';
 import { Protected } from '../src/render.js';
 import { openSigner, typedSigner } from '../src/unlock.js';
 import * as W from '../src/words.js';
+import { ASKED_ELSEWHERE, runBuilt } from './built.js';
 import { ENTRANT, entryFields, entryText, FITTING, GAME, PASSWORD, withEntry, type EntryWorld, type PutOut, type SignOptions } from './entry-world.js';
 import { BETTOR_LABEL, SET, START } from './example.js';
-import { AUTHOR, AUTHOR_KEY, README_EXAMPLE, RECORDER, RECORDER_FORMATS, type RecorderFormat } from './fake-recorder.js';
+import { AUTHOR, AUTHOR_KEY, DEPLOYED, OTHER_GAMES, README_EXAMPLE, RECORDER, RECORDER_FORMATS, type RecorderFormat } from './fake-recorder.js';
 import { STRANGER, STRANGER_KEY } from './keys.js';
 import { keystoreText } from './keystore-maker.js';
 import { DIST, reachedBy, TEXTS } from './reach.js';
@@ -77,6 +78,21 @@ describe("the recorder's worked example", () => {
     assert.ok(opened.ok && opened.address === author);
     assert.equal(await signOpen(typedSigner(opened.address, opened.signer), recorder, entry, expiry), README_EXAMPLE.signature);
   });
+});
+
+describe("the recorder's address", () => {
+  it('is the one that it was deployed at, and is in the source once', async () => {
+    assert.equal(PACKAGE_RECORDER, DEPLOYED);
+    const source = join(DIST, '..', 'src');
+    const held: Array<[string, number]> = [];
+    for (const file of await readdir(source)) {
+      const count = (await readFile(join(source, file), 'utf8')).toLowerCase().split(DEPLOYED.toLowerCase()).length - 1;
+      if (count > 0) held.push([file, count]);
+    }
+    assert.deepEqual(held, [['recorder.ts', 1]]);
+  });
+
+  it("its games set is held to the signpost's entry 1", () => assert.equal(GAMES_ENTRY, 1n));
 });
 
 describe('an entry that is signed', () => {
@@ -182,11 +198,40 @@ describe('nothing but an Open for the recorder, on chain 137, by its own author'
     });
   });
 
-  it('with no address for the recorder nothing is read or asked, and with one it signs', async () => {
+  it("a recorder that names another games set than the signpost is refused with both, and one that names the signpost's signs", async () => {
     await withEntry(async (w) => {
-      const env = { POLYGON_RPC_URL: w.e.env.POLYGON_RPC_URL, [ENTRY_PASSWORD_SETTING]: w.passwordFile };
-      const r = spawnSync(process.execPath, [join(DIST, 'main.js'), 'sign-entry', ENTRANT, w.file, '--keystores', w.e.keystores.path], { env, input: '', encoding: 'utf8' });
-      assert.deepEqual([r.status, (JSON.parse(r.stdout) as { refusal: string }).refusal, w.e.chain.requests.length], [1, 'NO_RECORDER', 0], r.stderr);
+      await w.signsOnce();
+      w.recorder.games = OTHER_GAMES;
+      const r = await w.sign();
+      const line = `The recorder names another games set: its own is ${OTHER_GAMES}, the signpost's is ${SET.games}. Report it. Nothing was signed.\n`;
+      assert.deepEqual([r.code, r.result, r.stderr, w.signings.length], [1, signEntryRefused('GAMES_DIFFER'), line, 1]);
+      w.recorder.games = SET.games;
+      await w.signsOnce();
+    });
+  });
+
+  it('an entry is signed whatever becomes of the betting set: one that is retired, and one whose contracts are gone', async () => {
+    await withEntry(async (w) => {
+      const { chain } = w.e;
+      chain.entry.status = 2;
+      await w.signsOnce();
+      for (const contract of chain.entry.contracts) chain.code.delete(contract.toLowerCase());
+      await w.signsOnce();
+    });
+  });
+
+  it("the built command asks the recorder at its own address and no node but its setting's, and signs nothing where that names another games set", async () => {
+    await withEntry(async (w) => {
+      w.recorder.address = DEPLOYED;
+      w.recorder.games = OTHER_GAMES;
+      const node = w.e.chain.server.origin;
+      const argv = ['sign-entry', ENTRANT, w.file, '--keystores', w.e.keystores.path];
+      const env = { POLYGON_RPC_URL: node, [ENTRY_PASSWORD_SETTING]: w.passwordFile };
+      const r = await runBuilt(argv, env, node);
+      assert.deepEqual([r.status, r.stdout, w.recorder.reads.map(({ of }) => of)], [1, signEntryLine(signEntryRefused('GAMES_DIFFER')), ['recorder']], r.stderr);
+      assert.equal((await runBuilt(argv, env, 'https://node.invalid')).status, ASKED_ELSEWHERE, 'a run that asks another origin is ended');
+      w.recorder.address = RECORDER;
+      w.recorder.games = SET.games;
       await w.signsOnce();
     });
   });

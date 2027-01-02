@@ -1,10 +1,15 @@
 import type { TypedDataSigner } from '@ospex/rules';
 import { encodeAbiParameters, getAddress, keccak256, parseAbi, recoverTypedDataAddress, stringToBytes, zeroHash, type Address, type Hex } from 'viem';
+import type { At, Node } from './chain.js';
+import { Refused } from './entry-refusal.js';
 import { isChainSignature } from './order.js';
-import { CHAIN_ID } from './set.js';
+import { CHAIN_ID, SIGNPOST, SIGNPOST_ABI } from './set.js';
 
-/** The recorder's address on Polygon: null until it is deployed, and until then no command signs, sends or reads an entry. */
-export const RECORDER: Address | null = null;
+/** The recorder's address on Polygon: the one contract that entries are signed for, sent to and read from. It is a candidate, and the first entries that Ospex sends to it are tests. */
+export const RECORDER: Address = '0xDc27b8506FBDef5722611711aD619a622606c1EE';
+
+/** The number of the games set's entry on the signpost. The entry's first contract is the games set itself. */
+export const GAMES_ENTRY = 1n;
 
 /** The recorder's calls that this package makes, and the refusals of the one that is sent. */
 export const RECORDER_ABI = parseAbi([
@@ -28,6 +33,16 @@ export type RecordState = (typeof RECORD_STATES)[number];
 
 /** The most bytes that the recorder takes as one answer. */
 export const MAX_ANSWER_BYTES = 4096;
+
+/**
+ * Refuses a recorder whose games set, `games`, is at another address than the one that the signpost names at `at`, with
+ * the line that `differs` makes of the two. It compares the addresses and nothing else of the signpost's entry.
+ */
+export async function holdGames(node: Node, games: Address, differs: (its: Address, signposts: Address) => string, at: At): Promise<void> {
+  const { contracts } = await node.view<{ contracts: readonly [Address, ...Address[]] }>(SIGNPOST_ABI, SIGNPOST, 'getEntry', [GAMES_ENTRY], at);
+  const signposts = getAddress(contracts[0]);
+  if (games !== signposts) throw new Refused('GAMES_DIFFER', differs(games, signposts));
+}
 
 /** The first of the nine words of every commitment. */
 const COMMITMENT_DOMAIN = keccak256(stringToBytes('OspexRecorder.answer.v1'));

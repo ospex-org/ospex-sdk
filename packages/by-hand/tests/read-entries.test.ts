@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { toHex, zeroHash, type Hex } from 'viem';
+import { getAddress, toHex, zeroHash, type Hex } from 'viem';
 import { FORMATS } from '../src/entry.js';
-import { ACTIONS } from '../src/read-result.js';
+import { ACTIONS, readEntriesRefused } from '../src/read-result.js';
 import { RECORD_STATES } from '../src/recorder.js';
 import * as W from '../src/words.js';
 import { ENTRANT, entryFields, entryText, FITTING } from './entry-world.js';
-import { PASSWORD } from './example.js';
-import { AUTHOR, ACTION, keyOf, RECORD_STATE, RECORDER } from './fake-recorder.js';
+import { PASSWORD, SET } from './example.js';
+import { AUTHOR, ACTION, DEPLOYED, keyOf, OTHER_GAMES, RECORD_STATE, RECORDER } from './fake-recorder.js';
 import { STRANGER } from './keys.js';
 import { DIST, reachedBy, TEXTS } from './reach.js';
 import { faultsIn, FINAL, FIRST, GAME, idOf, MODEL, SALT, SECOND, SPAN, START, STARTED, THIRD, withReader, type KeptLog, type Put } from './read-world.js';
@@ -436,7 +436,10 @@ describe('what stops a read', () => {
       w.open();
       const { chain } = w.e;
       await w.refuses('SETTINGS', { settings: { POLYGON_RPC_URL: undefined } });
-      await w.refuses('NO_RECORDER', { seams: {} });
+      const before = chain.requests.length;
+      await w.refuses('NO_RECORDER_CODE', { seams: {} });
+      const asked = chain.requests.slice(before).flatMap(({ method, params: [at] }) => (method === 'eth_getCode' ? [getAddress(at as string)] : []));
+      assert.deepEqual(asked, [DEPLOYED], 'a run with no seam asks for the recorder at its own address');
       chain.chainId = 80_002n;
       await w.refuses('WRONG_CHAIN');
       chain.chainId = 137n;
@@ -448,6 +451,18 @@ describe('what stops a read', () => {
       await w.refuses('NODE_SILENT');
       chain.intercept = inner;
       await w.whole();
+    });
+  });
+
+  it("a recorder that names another games set than the signpost is refused with both before an event is read, and one that names the signpost's is read", async () => {
+    await withReader(async (w) => {
+      w.open();
+      w.recorder.games = OTHER_GAMES;
+      const r = await w.read();
+      const line = `The recorder names another games set: its own is ${OTHER_GAMES}, the signpost's is ${SET.games}. Report it. Nothing was read.\n`;
+      assert.deepEqual([r.code, r.result, r.stderr, w.ranges], [1, readEntriesRefused('GAMES_DIFFER'), line, []]);
+      w.recorder.games = SET.games;
+      assert.deepEqual(faultsIn(await w.whole()), [[]]);
     });
   });
 

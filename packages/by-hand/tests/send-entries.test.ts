@@ -6,20 +6,21 @@ import { basename, dirname, join } from 'node:path';
 import { describe, it } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { parseTransaction, serializeTransaction, type Hex } from 'viem';
+import { getAddress, parseTransaction, serializeTransaction, type Hex } from 'viem';
 import { SIGN_ENTRY_EXIT } from '../src/entry-result.js';
 import { FINAL_WAIT } from '../src/headless.js';
 import { command, world } from './world.js';
 import { SEND_ENTRIES_EXIT, sendEntriesRefused, unread, type SendEntriesResult } from '../src/send-result.js';
 import { SEND_SETTINGS, STUCK_AFTER } from '../src/send-entries.js';
 import * as W from '../src/words.js';
+import { runBuilt } from './built.js';
 import { ENTRANT } from './entry-world.js';
-import { BETTOR_LABEL, PASSWORD } from './example.js';
+import { BETTOR_LABEL, PASSWORD, SET } from './example.js';
 import { BETTOR_KEY } from './keys.js';
 import { found, shapes } from './scanner.js';
 import { accountIn, type SentTransaction } from './fake-chain.js';
 import { stepsOf, withNoRenameTo, writesOf } from './file-door.js';
-import { AUTHOR, AUTHOR_KEY, keyOf, openForIn, RECORD_STATE, RECORDER } from './fake-recorder.js';
+import { AUTHOR, AUTHOR_KEY, DEPLOYED, keyOf, openForIn, OTHER_GAMES, RECORD_STATE, RECORDER } from './fake-recorder.js';
 import { keystoreText } from './keystore-maker.js';
 import { GAME, named, PART, SENDER, START, states, withSender, type Kept, type SendOptions, type SendWorld, type Written } from './send-world.js';
 
@@ -470,7 +471,7 @@ describe('the end of an entry', () => {
       assert.deepEqual((await saysAlone(w)).sort(), [['four', recorded, null], ['three', recorded, null]]);
       const asked = new Map<string, number>();
       for (const { method } of chain.requests.slice(before)) asked.set(method, (asked.get(method) ?? 0) + 1);
-      assert.deepEqual(Object.fromEntries(asked), { eth_chainId: 1, eth_getBlockByNumber: 3, eth_getCode: 2, eth_call: 5, eth_getTransactionCount: 2 });
+      assert.deepEqual(Object.fromEntries(asked), { eth_chainId: 1, eth_getBlockByNumber: 3, eth_getCode: 2, eth_call: 6, eth_getTransactionCount: 2 });
     }));
 });
 
@@ -1258,6 +1259,15 @@ describe('a pass that is refused', () => {
         return { lock: async () => ({ release: async () => void chain.code.set(at, code) }) };
       },
     },
+    {
+      name: 'a recorder that names another games set than the signpost',
+      refusal: 'GAMES_DIFFER',
+      isRead: true,
+      options: ({ recorder }) => {
+        recorder.games = OTHER_GAMES;
+        return { lock: async () => ({ release: async () => void (recorder.games = SET.games) }), onSign: () => assert.fail('nothing is signed') };
+      },
+    },
   ];
   for (const { name, refusal, isRead = false, options } of refusals) {
     it(`gives each entry a line and sends nothing: ${name}`, () =>
@@ -1271,12 +1281,41 @@ describe('a pass that is refused', () => {
       }));
   }
 
-  it('the built command says that it has no address for the recorder, and asks the node nothing', () =>
+  it("sends nothing again for an entry on its way while the recorder names another games set, says both, and goes on once it names the signpost's", () =>
     withSender(async (w) => {
       const pick = await w.entry('pick');
-      const env = { POLYGON_RPC_URL: w.e.env.POLYGON_RPC_URL, [SEND_SETTINGS.password]: w.passwordFile, [SEND_SETTINGS.state]: w.state, [SEND_SETTINGS.cap]: '1' };
-      const r = spawnSync(process.execPath, [MAIN, 'send-entries', BETTOR_LABEL, pick.file, '--keystores', w.e.keystores.path], { env, input: '', encoding: 'utf8' });
-      assert.deepEqual([r.status, JSON.parse(r.stdout), w.e.chain.requests.length], [SEND_ENTRIES_EXIT.refused, sendEntriesRefused('NO_RECORDER', [unread(pick.name, 'NO_RECORDER', 'not known')]), 0], r.stderr);
+      await w.send([pick], STOPPED);
+      w.recorder.games = OTHER_GAMES;
+      const r = await w.send([pick], { onSign: () => assert.fail('nothing is signed') });
+      assert.deepEqual([r.code, r.result.refusal, states(r.result), w.sent.length], [SEND_ENTRIES_EXIT.refused, 'GAMES_DIFFER', [['pick', 'sent', 'GAMES_DIFFER']], 1]);
+      assert.ok(r.stderr.startsWith(`The recorder names another games set: its own is ${OTHER_GAMES}, the signpost's is ${SET.games}. Report it. Nothing was sent.\n`), r.stderr);
+      w.recorder.games = SET.games;
+      assert.deepEqual(states((await w.send([pick])).result), [['pick', recorded, null]]);
+    }));
+
+  it("holds the recorder's games set to the one that the signpost names at the same final block, and not at a later one", () =>
+    withSender(async (w) => {
+      const { chain } = w.e;
+      chain.changeFrom(chain.latest, (state) => {
+        state.gamesEntry.contracts = [OTHER_GAMES];
+      });
+      const pick = await w.entry('pick');
+      assert.deepEqual(states((await w.send([pick])).result), [['pick', recorded, null]]);
+      makeFinal(w);
+      assert.deepEqual([states((await w.send([pick])).result), w.sent.length], [[['pick', 'sent', 'GAMES_DIFFER']], 1]);
+    }));
+
+  it("the built command asks for the recorder at its own address and no node but its setting's, and sends nothing where the chain has no contract there", { skip: process.platform !== 'linux' }, () =>
+    withSender(async (w) => {
+      const pick = await w.entry('pick');
+      const { chain, keystores } = w.e;
+      const node = chain.server.origin;
+      const env = { POLYGON_RPC_URL: node, [SEND_SETTINGS.password]: w.passwordFile, [SEND_SETTINGS.state]: w.state, [SEND_SETTINGS.cap]: '1' };
+      const r = await runBuilt(['send-entries', BETTOR_LABEL, pick.file, '--keystores', keystores.path], env, node);
+      const asked = chain.requests.flatMap(({ method, params: [at] }) => (method === 'eth_getCode' ? [getAddress(at as string)] : []));
+      const result = JSON.parse(r.stdout) as SendEntriesResult;
+      assert.deepEqual([r.status, result.refusal, states(result), asked, w.sent.length], [SEND_ENTRIES_EXIT.refused, 'NO_RECORDER_CODE', [['pick', 'waiting', 'NO_RECORDER_CODE']], [DEPLOYED], 0], r.stderr);
+      assert.deepEqual(states((await w.send([pick])).result), [['pick', recorded, null]]);
     }));
 
   /** The options with which the wallet does not open, by the refusal of each. */
