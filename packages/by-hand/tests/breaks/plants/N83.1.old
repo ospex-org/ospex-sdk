@@ -1,0 +1,4 @@
+  } catch {
+    end();
+    checkInterrupt(ctx);
+    return { answer: null, timedOut };

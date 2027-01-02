@@ -1,2 +1,2 @@
-      clearTimeout(timer);
-      const text = await boundedText(res.body, ends.signal);
+  ctx.signal.addEventListener('abort', end, { once: true });
+  ends.signal.addEventListener('headers', () => void clearTimeout(timer), { once: true });

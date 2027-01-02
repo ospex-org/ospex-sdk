@@ -1,0 +1,1 @@
+fetchFn: endingFetch(ctx.fetch),

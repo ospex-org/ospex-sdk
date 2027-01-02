@@ -1244,17 +1244,17 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
-     "afterSha256": "7cce8cd10f3377c630a16e467f52cbccee63ba3f2175c2dcf5b2cb4c55796628",
-     "spanBeforeSha256": "1ae58a0677dffd18d36a911f9263efe557ca763952585ca1b7c327d5f8bb6e7b",
-     "spanAfterSha256": "4596a31d9d6904d72dbe5e97a54f00043be89437b86bd7b76b7a0738244f4e44"
+     "beforeSha256": "794a6e4c3ebff72c6cb0d6707aa8fc31d81d0416e8fb1f40067add6664817ecf",
+     "afterSha256": "be4067fa305051012a1232f184c6a73e78ab716f92d312d30c1e990d44724561",
+     "spanBeforeSha256": "4293c01815b38d22d6deee8eee3954c70901d30d5b42099366c46f5506034f9a",
+     "spanAfterSha256": "69c69ca284c7632873be9003a8b5611bfc8ec2565f14de9328e6cd5bc6cf4fda"
     }
    ],
    "witness": {
     "file": "tests/answer-bounds.test.ts",
     "test": "the bytes of an answer > the length an answer names decides nothing: a small one does not pass a long answer, and a large one does not refuse a short one",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:169"
+    "frame": "tests/answer-bounds.test.ts:152"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1271,17 +1271,17 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
-     "afterSha256": "da9afa5eda40bd9a118bdd6758a57ef1013dd9ca28b885fd5676d823a721e0ec",
-     "spanBeforeSha256": "9c01cdd9c81f0b47202524e22ed5234f2bd8fcc82c26488a73ca570e0235c200",
-     "spanAfterSha256": "07833f8e94d39cceb8ebc2ed3028a2dae33631a0b4078d75c6c10bf4310e26c5"
+     "beforeSha256": "794a6e4c3ebff72c6cb0d6707aa8fc31d81d0416e8fb1f40067add6664817ecf",
+     "afterSha256": "d56f011b43b2e4abce8f88313933dc678b355e6738fe7da84888e3b70463e4ae",
+     "spanBeforeSha256": "542ca2919d0b90c352328be52c782f91b38fe989e0f74599310ea8644289a3bd",
+     "spanAfterSha256": "d73afbc06d00ccfae5c938da4c565f10eafbd78101d7257c45ff97ea99b895cb"
     }
    ],
    "witness": {
     "file": "tests/answer-bounds.test.ts",
     "test": "the bytes of an answer > over the bound the read ends there: the rest is not taken, the body is let go, and nothing of it is parsed",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:192"
+    "frame": "tests/answer-bounds.test.ts:175"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1298,8 +1298,8 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
-     "afterSha256": "b63930178590d58bfff84faea70bf97daa0e2d5acf14a7eb2b4f61845eb9a173",
+     "beforeSha256": "794a6e4c3ebff72c6cb0d6707aa8fc31d81d0416e8fb1f40067add6664817ecf",
+     "afterSha256": "beb57d6f08e5d691e12ce41b2c31fd22f3b888f65e528339ded7d26499c32290",
      "spanBeforeSha256": "dcad2993fb301187b1eed1b6ab6951850581e48896fa599f2f787d689430dcdd",
      "spanAfterSha256": "0d54258ca4705462e635c9ece69372e29dd4b91654a9f7d9b2ff659798a1e104"
     }
@@ -1308,7 +1308,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "the quotes on a side of a book > the side not asked for: fifty are read, and fifty-one are refused with no list walked and nothing signed",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:296"
+    "frame": "tests/answer-bounds.test.ts:279"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1325,8 +1325,8 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
-     "afterSha256": "2088820672ce8c990d6b6f836d0a28481394a7624e7219368aec95d984fb92a9",
+     "beforeSha256": "794a6e4c3ebff72c6cb0d6707aa8fc31d81d0416e8fb1f40067add6664817ecf",
+     "afterSha256": "ff40aec881afb0c549b54ff8520bcb87d15a83442bb531131cdbe44c2950bc33",
      "spanBeforeSha256": "911dfc6c9e689eddac31e0a2d6db0dc081440dca42723c25a0fc7fb2c2ce5451",
      "spanAfterSha256": "2743314ac238af2037ca18db803d9f1701ea756ade7eb0af9c353c8575bc4930"
     }
@@ -1335,7 +1335,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "the results of a stop > 2 for the one hash asked: exit 2, with no list walked",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:330"
+    "frame": "tests/answer-bounds.test.ts:313"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1352,17 +1352,17 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
-     "afterSha256": "bdc1d1681b0fdc93ffcb9e2b683eba63fcbf87c71bdccaf0ea1a3b815234327e",
-     "spanBeforeSha256": "503d9d8043491e8b6424117eb2a5e54d9ebf94c8a795bbdf4f67a329e7881a86",
-     "spanAfterSha256": "62886ee027d055fd09e78371f351eedd5ce28e17230767de9a9b29938c9c9564"
+     "beforeSha256": "794a6e4c3ebff72c6cb0d6707aa8fc31d81d0416e8fb1f40067add6664817ecf",
+     "afterSha256": "7f6727a8c9f9d7ca9afcb197bca7c9796d44c9b40c8916fd378dc57f9994f303",
+     "spanBeforeSha256": "d36d1fa20662107dd2e2b8ec2fc6806649cd3e2e6e613f9d91a2e9d4ae32d464",
+     "spanAfterSha256": "9b7718dafbc725eefb518cfd8a647a26a073972aff0f3084d6530ee0a2bc5e4b"
     }
    ],
    "witness": {
     "file": "tests/answer-bounds.test.ts",
     "test": "the bytes of an answer > an answer of exactly the bound is read, and one byte more is refused and never cut short",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:165"
+    "frame": "tests/answer-bounds.test.ts:148"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1389,7 +1389,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "an answer over the bound, command by command > a bet's post, a 202 with its record: it may be on record, and there is one post and one signature",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:415"
+    "frame": "tests/answer-bounds.test.ts:398"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1406,8 +1406,8 @@
    "sites": [
     {
      "target": "src/courier.ts",
-     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
-     "afterSha256": "b4ec32f50936f6e783f2f6ff8ccc49fba4aadcf5a0167928c5991cab4de7b6b3",
+     "beforeSha256": "794a6e4c3ebff72c6cb0d6707aa8fc31d81d0416e8fb1f40067add6664817ecf",
+     "afterSha256": "6be794a641794a51c73423cb2073e7f54a518c69c6d4c1b43182563eb5790cd5",
      "spanBeforeSha256": "21d1c343e678a694af46bbe7c9ef46cb88742dc7f226135e3f7207cbda4fc64b",
      "spanAfterSha256": "9fbabd0decb55422550617c0d1f8fdbf0cc1abee9fd879a3f6a73ada65e7e767"
     }
@@ -1416,7 +1416,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "the bytes of an answer > an answer of exactly the bound is read, and one byte more is refused and never cut short",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:122"
+    "frame": "tests/answer-bounds.test.ts:105"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1432,18 +1432,25 @@
    ],
    "sites": [
     {
-     "target": "src/courier.ts",
-     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
-     "afterSha256": "da32327daa35199d3f75034bf0069b96f7708614f07ddef7cff53a70d9974471",
-     "spanBeforeSha256": "1ae58a0677dffd18d36a911f9263efe557ca763952585ca1b7c327d5f8bb6e7b",
-     "spanAfterSha256": "d31e50f70d89dadaa40a68f66a4e0b9483da158694a6fca43b42476e08b95621"
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "ef0a233282f661d7c18a2e02116b24568203f5c198fdd179745c2e6af16a937e",
+     "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
+     "spanAfterSha256": "2a114643d6f9f067958ab5522f71c133173068b62f9184cd43318a4bcd01a575"
+    },
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "ef0a233282f661d7c18a2e02116b24568203f5c198fdd179745c2e6af16a937e",
+     "afterSha256": "8d72658e7fa36ee006ddb971347a22e53398b56f1534a6e95e82a2b039d122f3",
+     "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
+     "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
     }
    ],
    "witness": {
     "file": "tests/answer-bounds.test.ts",
     "test": "what the bound leaves as it was > a body that stands still past the time-out is no answer, on a read and after a post",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:92"
+    "frame": "tests/answer-bounds.test.ts:90"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1459,9 +1466,9 @@
    ],
    "sites": [
     {
-     "target": "src/courier.ts",
-     "beforeSha256": "3c715a5bcbc1d1193f5de374982ec934c9e3b782e5db11a7ad0ae8f1a714cc84",
-     "afterSha256": "c3da75a13aeeabf52a07620fbeb56c5ea39b05c95c3be0b9e9b7394820064a83",
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "d05717401b92b9dec0e2c62625a481206967e42bc5cd9ccdcde05327303aeeae",
      "spanBeforeSha256": "80e16d9729c9550a419996672e41de1b4336161e2741a9898991bf1b123ee183",
      "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
@@ -1470,7 +1477,7 @@
     "file": "tests/answer-bounds.test.ts",
     "test": "what the bound leaves as it was > the time-out and Ctrl+C end a request also when the memory is collected while a body stands still",
     "error": "AssertionError",
-    "frame": "tests/answer-bounds.test.ts:92"
+    "frame": "tests/answer-bounds.test.ts:90"
    },
    "acceptance": {
     "file": "tests/answer-bounds.test.ts",
@@ -1941,6 +1948,533 @@
    "acceptance": {
     "file": "tests/send-guards.test.ts",
     "test": "a send whose answer says little > was saved before it, says nothing of the entry, and holds its nonce: the transaction's own hash, and the transaction is in a block since"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N66",
+   "guard": "The node's transport reads each answer through a body that its request's time-out and Ctrl+C end: a collection of the memory loses neither.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/chain.ts",
+     "beforeSha256": "d091875e3841306414fbf26d6790da32e6eb02396bb96ea4c3648a0cdc1d1cbc",
+     "afterSha256": "d984e19562d965f1b53a76f6d2936d8f7d380bae3662518980df1d8b45d8b093",
+     "spanBeforeSha256": "2f14d0ba4b1586042faf83ecd24c57b11643ec645b42ef7aec8fc41bd5951acb",
+     "spanAfterSha256": "6cb39e5fe57404b807bc032e047b2136578fffc6fc70184258c8585809c96ae2"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory collected",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:160"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while no headers come, with the memory collected"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N67",
+   "guard": "A request is ended by a controller that its own timer and listener hold, and by no signal that is held only weakly.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "22c816536355132bb650df34b148dd95f20833f87f59e2554a7c2ce2d56be0b2",
+     "spanBeforeSha256": "977bd7727ee19e21646204c68005ec2e59d9166f1c55ae013a4e059938e19b63",
+     "spanAfterSha256": "442a4408c1f3ff8eb349c5bc3ce4e1c7aeb602cb97e226b4acbb0fcbeea5ecff"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory collected",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:160"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request gives for each answer of a node > a result: read whole, after one physical request"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N68",
+   "guard": "A request's time-out covers the node's answer up to its last byte, and not its headers alone.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "ef0a233282f661d7c18a2e02116b24568203f5c198fdd179745c2e6af16a937e",
+     "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
+     "spanAfterSha256": "2a114643d6f9f067958ab5522f71c133173068b62f9184cd43318a4bcd01a575"
+    },
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "ef0a233282f661d7c18a2e02116b24568203f5c198fdd179745c2e6af16a937e",
+     "afterSha256": "8d72658e7fa36ee006ddb971347a22e53398b56f1534a6e95e82a2b039d122f3",
+     "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
+     "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory left alone",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:160"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while no headers come, with the memory left alone"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N69",
+   "guard": "A request's time-out counts from its start: what comes of the answer does not start it again.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "db99fe7c23dfdeafa78d2ecac70fc5bf9732a34551b0824b27bdc685eeb866f9",
+     "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
+     "spanAfterSha256": "94043c4f449ba8b55d799fe7eab6a80798941c43f1fb72541dd12d9be93dbf9b"
+    },
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "db99fe7c23dfdeafa78d2ecac70fc5bf9732a34551b0824b27bdc685eeb866f9",
+     "afterSha256": "e592b490eb3ee845b73c616174a1ddb11020fb2377bf690ae2d877c9a1808b77",
+     "spanBeforeSha256": "cf6ad8c0719e3ef6e63f468cc7e12e5b4911d60ad748a049e9775448fd101b52",
+     "spanAfterSha256": "700a0e1eac4ce256f8e7cc9f223fbc44b21a54864d50e076381479ac53f5704e"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > its time-out counts from its start: neither headers that come late nor a body's bytes start it again",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:218"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while a body comes a little at a time, with the memory left alone"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N70",
+   "guard": "Ctrl+C ends a request that is under way.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "ba1afeb62baf229f32cf717e5b58badedfe566da3c8206c9994cec0cc1964462",
+     "spanBeforeSha256": "5368a7aeca7544a7f98ca5664c6e31700f3f7dc3840cf2cf2fb3d2010447f779",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at Ctrl+C, while no headers come, with the memory left alone",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:173"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while no headers come, with the memory left alone"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N71",
+   "guard": "A request that is ended by the time its headers are in reads no body.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "c458302d3e06b38c2d9f30b19ed7eecac8f9b3941a1ec1f4847b0eac54bab06f",
+     "spanBeforeSha256": "8ba9870ca4d1fd351e84f89c12cfec97dc2ea27c60b6d7c22ed47b7740220d51",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at a Ctrl+C that comes with its headers",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:202"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at Ctrl+C, while a body stands still, with the memory left alone"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N72",
+   "guard": "A body that its request ended is not read as one that came to its own end.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "9d2aad906b943d11e2a1611b6a422874929163fa702fa9a9ca72e8844db79e60",
+     "spanBeforeSha256": "ab06349f43b1cff1b4b5f27c8339a2fa82008fa247c5a3271ecfebdffca5de51",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, with no answer from a body that came whole but for its end, with the memory collected",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:187"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory collected"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N73",
+   "guard": "A request that settled leaves no timer.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "61d66902adffd164825236141079a4aa567ef0284ad74983d30862b754e67b22",
+     "spanBeforeSha256": "cded5c5f7f74160048b7891511c55920b80fc620feb8752b462a7836f522d8b4",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a whole answer",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:341"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after its time-out, while no headers come"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N74",
+   "guard": "A request that settled no longer listens for Ctrl+C.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "5b2828571378090adb89d5d6ebb1d78a2aec5270ee98d01fe071b90463e0bcc4",
+     "spanBeforeSha256": "cdc9ec1234dbc88ac2777ace477fd83673b573e70cf7197030e7a968e67ad3c1",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a whole answer",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:340"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after Ctrl+C, while no headers come"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N75",
+   "guard": "A request that failed lets go of an answer whose body nobody read.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "9f88a74a1b335b616e5fbf364aeb5d5bbdf0961c9e8720622d42aa2a405c0955",
+     "spanBeforeSha256": "379bf09621eb82b8cd1a5f7f58b266f16b5fcf0abfabf7eb7ab423b600761e3a",
+     "spanAfterSha256": "c3821d4a3d4874c1516732819a62a298b4c9557bb643541b4173c85155def9be"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a length over the transport's limit, with the body not read",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:338"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a failed status"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N76",
+   "guard": "A request lets go of its answer's body at the last byte.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "f59542fe79943902d7a7fbdf0622472335cf16db9b6694b84a2bc9627e35eede",
+     "spanBeforeSha256": "15d17c12c4a90f37fd4eb5159eba89f49538e3739fcccf944c6ca335a3512466",
+     "spanAfterSha256": "a39ad6d99cba9d085c4fb73490e8bb2109cbbf6d9cc933dc05afc097b6580adb"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a whole answer",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:338"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after Ctrl+C, while a body stands still"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N77",
+   "guard": "A reader that takes no more of an answer's body lets it go.",
+   "tests": [
+    "tests/answer-bounds.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "476b079f193fe9fca6c6df99c8ebbec2db79a274ef3434320aff9f6136849bb5",
+     "spanBeforeSha256": "4ebc28dfd17a77c1427c3479809775650f4c3e544a9a4de0a4aae144c34752a6",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/answer-bounds.test.ts",
+    "test": "the bytes of an answer > over the bound the read ends there: the rest is not taken, the body is let go, and nothing of it is parsed",
+    "error": "AssertionError",
+    "frame": "tests/answer-bounds.test.ts:174"
+   },
+   "acceptance": {
+    "file": "tests/answer-bounds.test.ts",
+    "test": "the bytes of an answer > an answer of exactly the bound is read, and one byte more is refused and never cut short"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N78",
+   "guard": "A failure before a time-out that the deadline cut short is no answer, and not the deadline.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/chain.ts",
+     "beforeSha256": "d091875e3841306414fbf26d6790da32e6eb02396bb96ea4c3648a0cdc1d1cbc",
+     "afterSha256": "d960b19f5ad4433a8532b32ad356747773edb6fa1c50f46f68c485393289156d",
+     "spanBeforeSha256": "cc7c7088bf45df9c42ab53fccec468f75c9ad6bff4bf284b72f8d2137236f50d",
+     "spanAfterSha256": "d9c32e8da975e4da9a943fc0a6396b60d240205dcd6a34b25b5949cc73979a49"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request at the node's deadline > a failure before a time-out that it cut short is no answer, and so is a whole time-out before it",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:275"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request at the node's deadline > a time-out that it cut short is the deadline, with the clock not moved, while a body stands still"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N79",
+   "guard": "A time-out that the deadline cut short is the deadline, also where the clock still reads earlier.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/chain.ts",
+     "beforeSha256": "d091875e3841306414fbf26d6790da32e6eb02396bb96ea4c3648a0cdc1d1cbc",
+     "afterSha256": "04f8205d003cd6c986ee5ba247a20629f1199812dee10c24436020b98fe8cd7d",
+     "spanBeforeSha256": "e87d14aaea443412da8ff6287a79e452d3511efeda318e5b30d5c68bb535c729",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request at the node's deadline > a time-out that it cut short is the deadline, with the clock not moved, while a body stands still",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:268"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request at the node's deadline > an answer that comes at it or after it is dropped, and one that comes before it is read"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N80",
+   "guard": "A whole time-out is no answer, and not the deadline.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/chain.ts",
+     "beforeSha256": "d091875e3841306414fbf26d6790da32e6eb02396bb96ea4c3648a0cdc1d1cbc",
+     "afterSha256": "a18c40f53393ab6e534f9a025e19da0b781795981fd916d3dd6ea98d126a3c31",
+     "spanBeforeSha256": "cc7c7088bf45df9c42ab53fccec468f75c9ad6bff4bf284b72f8d2137236f50d",
+     "spanAfterSha256": "6b6903ccc327e408b17524c2e5f0fddeccd998226ba4dcfed9a49b1fadb60c10"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while a body stands still, with the memory left alone",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:160"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request at the node's deadline > a time-out that it cut short is the deadline, with the clock not moved, while a body stands still"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N81",
+   "guard": "A request to the node is one physical request: the transport makes no second one.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/chain.ts",
+     "beforeSha256": "d091875e3841306414fbf26d6790da32e6eb02396bb96ea4c3648a0cdc1d1cbc",
+     "afterSha256": "12a0c20e8fe3f71064dfa883e541eb834c6537617f5eff3966c3729b5820486d",
+     "spanBeforeSha256": "4adc48ef747bf73b2d5844867ca7ab37a51792af0e757d7716e70f922499cf38",
+     "spanAfterSha256": "4df6ece1a3b1996bb512d3024e227bd43bd411e24bf64285c361ee5a8e38c437"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request gives for each answer of a node > a failed status with no RPC error: no answer, after one physical request",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:426"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request gives for each answer of a node > a result: read whole, after one physical request"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N82",
+   "guard": "A request that Ctrl+C ended is an interruption, and never a request with no answer.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "9bbae9e02c371c57f60816b262733f68f2ab3e66105f6bad93bf99dffaa728df",
+     "spanBeforeSha256": "4b51a76fee7c4dfe5f85ee47edddc9d993536619f47d0c2cd5972e47662a278f",
+     "spanAfterSha256": "ad249d313b53b71212aa81599ec24928da0da94a258bd9ebf984f3fae53cf6e2"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at Ctrl+C, while no headers come, with the memory left alone",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:173"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "a request to the node ends while its answer has not ended > at its time-out, while no headers come, with the memory left alone"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N83",
+   "guard": "The transport's error, which can name the node, is dropped whole: what failed is a request with no answer.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "b5106ceb3f18aa5a4f02c02918598ff76431ddec70e29675126ae634898cc43a",
+     "spanBeforeSha256": "40119d8452c80c1b6922ebf4b62bfe5ee91faf760bccbd5b537459825095e04a",
+     "spanAfterSha256": "edd3d5dc837c2818e2dc241ee96339dcc3aba8216b5c7702f05b553e53604e47"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request gives for each answer of a node > a body that is no JSON: no answer, after one physical request",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:426"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request gives for each answer of a node > an RPC error: read whole, after one physical request"
+   },
+   "hooks": []
+  },
+  {
+   "id": "N84",
+   "guard": "A request that settled leaves no immediate.",
+   "tests": [
+    "tests/node-requests.test.ts"
+   ],
+   "sites": [
+    {
+     "target": "src/request.ts",
+     "beforeSha256": "0da64aa04f185a9618032588ff478ee41ff3d42705cc37f02e1f47c3b6df0012",
+     "afterSha256": "21811371067d9f42a4b6308d4d139877ac0486460dd9885e6e84fcaec8df2e26",
+     "spanBeforeSha256": "7caaff817300f0faac75fc5d7fec6e68e60b2b13c1df21710adac3e17bae8a74",
+     "spanAfterSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   ],
+   "witness": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its immediate, after an answer in the same turn of the event loop",
+    "error": "AssertionError",
+    "frame": "tests/node-requests.test.ts:370"
+   },
+   "acceptance": {
+    "file": "tests/node-requests.test.ts",
+    "test": "what a request lets go of when it settles > its timer, its hold on Ctrl+C and the body, after a whole answer"
    },
    "hooks": []
   }
