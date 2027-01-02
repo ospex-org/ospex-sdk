@@ -287,11 +287,11 @@
   },
   {
    "id": "N85",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N86",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N87",
@@ -299,15 +299,15 @@
   },
   {
    "id": "N88",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N89",
-   "class": "survived"
+   "class": "red"
   },
   {
    "id": "N90",
-   "class": "survived"
+   "class": "red"
   }
  ]
 }

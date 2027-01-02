@@ -2015,13 +2015,13 @@
    ],
    "witness": {
     "file": "tests/sign-entry.test.ts",
-    "test": "an entry that is signed > a recorder that names another games set than the signpost is refused with both, and one that names the signpost's signs",
+    "test": "nothing but an Open for the recorder, on chain 137, by its own author > a recorder that names another games set than the signpost is refused with both, and one that names the signpost's signs",
     "error": "AssertionError",
     "frame": "tests/sign-entry.test.ts:207"
    },
    "acceptance": {
     "file": "tests/sign-entry.test.ts",
-    "test": "an entry that is signed > an entry is signed whatever becomes of the betting set: one that is retired, and one whose contracts are gone"
+    "test": "nothing but an Open for the recorder, on chain 137, by its own author > an entry is signed whatever becomes of the betting set: one that is retired, and one whose contracts are gone"
    },
    "hooks": []
   },
