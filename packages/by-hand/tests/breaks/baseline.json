@@ -286,10 +286,6 @@
    "class": "red"
   },
   {
-   "id": "N84",
-   "class": "survived"
-  },
-  {
    "id": "N85",
    "class": "survived"
   },
@@ -307,6 +303,10 @@
   },
   {
    "id": "N89",
+   "class": "survived"
+  },
+  {
+   "id": "N90",
    "class": "survived"
   }
  ]

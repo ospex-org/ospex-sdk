@@ -7,7 +7,7 @@ import type { Case, Expected, Failure, FailureShown, Hook, Observed, Row, RowCla
 import { fields, list, parsed, text, texts } from './shape.js';
 
 /** The census of the manifest's seventy-seven ids, in its order: a row added, dropped, renamed or moved changes it. */
-export const MANIFEST_IDS_SHA256 = '6320dd3602c73e8c0ccf1869e5835c6aafcfa00cca2c4410e5a1a0f7bea7dfa5';
+export const MANIFEST_IDS_SHA256 = '137201d8b468916bf7a7b6943604e666c86144089fce4c71ed44327fbd80f2b1';
 
 const SAFE_ID = /^N[0-9]+(?:-[0-9]+)?$/;
 const SAFE_NAME = '[A-Za-z0-9_][A-Za-z0-9._-]*';

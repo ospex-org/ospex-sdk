@@ -1945,7 +1945,7 @@
    "hooks": []
   },
   {
-   "id": "N84",
+   "id": "N85",
    "guard": "The recorder is the one at the address that it was deployed at.",
    "tests": [
     "tests/sign-entry.test.ts"
@@ -1972,7 +1972,7 @@
    "hooks": []
   },
   {
-   "id": "N85",
+   "id": "N86",
    "guard": "The recorder's games set is held to the games set's own entry of the signpost.",
    "tests": [
     "tests/sign-entry.test.ts"
@@ -1999,7 +1999,7 @@
    "hooks": []
   },
   {
-   "id": "N86",
+   "id": "N87",
    "guard": "sign-entry signs nothing for a recorder that names another games set than the signpost.",
    "tests": [
     "tests/sign-entry.test.ts"
@@ -2026,7 +2026,7 @@
    "hooks": []
   },
   {
-   "id": "N87",
+   "id": "N88",
    "guard": "send-entries sends nothing to a recorder that names another games set than the signpost.",
    "tests": [
     "tests/send-entries.test.ts"
@@ -2053,7 +2053,7 @@
    "hooks": []
   },
   {
-   "id": "N88",
+   "id": "N89",
    "guard": "send-entries reads the recorder's games set and the signpost's at the same final block.",
    "tests": [
     "tests/send-entries.test.ts"
@@ -2080,7 +2080,7 @@
    "hooks": []
   },
   {
-   "id": "N89",
+   "id": "N90",
    "guard": "read-entries reads no entry of a recorder that names another games set than the signpost.",
    "tests": [
     "tests/read-entries.test.ts"
