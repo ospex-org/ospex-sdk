@@ -98,6 +98,8 @@ const PACKAGE_README = [
   '',
   "Set two things: POLYGON_RPC_URL and OSPEX_ENTRY_PASSWORD_FILE, the full path of the file that holds the keystore's password. That file is held to the checks that take holds its own to, above. It signs for the recorder at 0xDc27b8506FBDef5722611711aD619a622606c1EE and for no other. That contract is a candidate, and the first entries that Ospex sends to it are tests.",
   '',
+  "This command, send-entries and read-entries each hold the address of the recorder's games set to the one named by the signpost, Ospex's public list of each set of contracts, and are refused with GAMES_DIFFER where the two addresses differ.",
+  '',
   "It writes one line to stdout, a JSON object, and everything else to stderr. state is signed, with exit code 0, or refused, with exit code 1. refusal is a name, or null. The rest is null unless state is signed: author, game and format are the entry's own, commitment is the recorder's hash of the entry, expiry is the game's start in seconds, signature is the author's, and block is the one that the start was read at.",
   '',
   "Before a run writes a line to either stream (the lines of a wrong call and of an error that nothing caught are fixed texts that name no value), the line is checked against the node's address, and against the keystore's password and its key from the moment the run has read each. A line that holds any of them is left out. If the result is left out, the command prints a line with state refused and the refusal RESULT_HOLDS_SECRET, and a signature that was made is not given out.",
